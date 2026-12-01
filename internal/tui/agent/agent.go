@@ -178,8 +178,9 @@ type Model struct {
 	// tokensEst marks estimated numbers (streaming backends that report
 	// no usage block); the meter prefixes "~" so estimates never pose
 	// as measurements.
-	tokensEst bool
-	usage     usageState
+	tokensEst    bool
+	usage        usageState
+	sessionUsage *llm.SessionUsage
 
 	// live is the streamed reply already revealed to the transcript;
 	// liveQueue holds deltas received but not yet revealed, so a reply

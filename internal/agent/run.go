@@ -341,7 +341,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 	if a.cfg.Stream {
 		if s, ok := a.cfg.Client.(llm.Streamer); ok {
 			shown := false
-			resp, err := s.Stream(ctx, req, func(r string) {
+			onReasoning := func(r string) {
 				// Reasoning counts as shown. It reaches the screen too,
 				// so a stream that dies after thinking but before
 				// answering would otherwise be retried into a duplicate
@@ -350,11 +350,15 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 				if a.cfg.OnReasoning != nil {
 					a.cfg.OnReasoning(r)
 				}
-			}, func(d string) {
+			}
+			onContent := func(d string) {
 				shown = true
 				if a.cfg.OnDelta != nil {
 					a.cfg.OnDelta(d)
 				}
+			}
+			resp, err := llm.MeasureCall(ctx, func() (llm.ChatResponse, error) {
+				return s.Stream(ctx, req, onReasoning, onContent)
 			})
 			switch {
 			case err == nil:

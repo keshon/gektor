@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/keshon/gektor/internal/config"
@@ -164,6 +165,12 @@ func NewBackend(ctx context.Context, o BackendOptions) (*Backend, error) {
 
 		b.setDebug = func(w io.Writer) { c.Debug = w }
 		b.setDRY = func(v bool) { c.DRY = v }
+		if d.ID == "openai" && strings.TrimRight(o.URL, "/") == openai.API &&
+			(o.Model == "gpt-6.2-sol" || strings.HasPrefix(o.Model, "gpt-6.2-sol-") ||
+				o.Model == "gpt-6.2-astra" || strings.HasPrefix(o.Model, "gpt-6.2-astra-")) {
+			b.usageClient = responses.NewAPI(o.URL, o.Model, key, b.httpClient)
+			b.setDebug, b.setDRY = nil, nil
+		}
 	default:
 		return nil, fmt.Errorf("unsupported protocol %q", d.Protocol)
 	}

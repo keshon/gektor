@@ -65,6 +65,8 @@ func commands() []command {
 		{name: "/permissions", immediate: true, summary: "Show permission policy"},
 		{name: "/model", immediate: true, summary: "Show model and backend"},
 		{name: "/context", immediate: true, summary: "Show context usage"},
+		{name: "/usage", immediate: true, summary: "Show session usage and budget"},
+		{name: "/budget", arg: "tokens|off", immediate: true, summary: "Set the session token budget"},
 		{name: "/run", immediate: true, summary: "Show run stats"},
 		{name: "/activity", immediate: true, summary: "Show run activity"},
 		{name: "/about", immediate: true, summary: "About"},
@@ -294,6 +296,12 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "context":
 		return m.commandContext()
+	case "usage":
+		m.openUsage()
+		return m, nil
+	case "budget":
+		m.setUsageBudget(arg)
+		return m, nil
 	case "run":
 		rows := []string{m.stepLine(), "Elapsed: " + formatElapsed(m.elapsed)}
 		if !m.firstToken.IsZero() {

@@ -221,6 +221,9 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 				return m, tea.Batch(cmd, waitEvents(m))
 			}
 		}
+		if notice := usageNotice(m.runErr); notice != "" {
+			return m, tea.Batch(m.chrome.Notify(notice), waitEvents(m))
+		}
 		return m, waitEvents(m)
 	case sessionTitleMsg:
 		m.acceptSessionTitle(msg)

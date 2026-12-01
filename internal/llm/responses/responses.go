@@ -1,8 +1,10 @@
-// Package responses implements the ChatGPT OAuth Responses route.
+// Package responses implements the Responses protocol for ChatGPT and the API.
 package responses
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -21,12 +23,24 @@ type Client struct {
 	http           *http.Client
 	tokenSource    func(context.Context) (string, error)
 	replayScope    string
+	apiKeyRoute    bool
 
 	mu          sync.Mutex // guards usage totals
 	totalPrompt int
 	totalGen    int
 	totalCached int
 	totalCalls  int
+}
+
+// NewAPI uses a project key and the connection's HTTP transport.
+func NewAPI(baseURL, model, key string, client *http.Client) *Client {
+	scope := fmt.Sprintf("api:%x", sha256.Sum256([]byte(key)))
+	c := New(baseURL, model, scope, func(context.Context) (string, error) {
+		return key, nil
+	})
+	c.apiKeyRoute = true
+	c.http = client
+	return c
 }
 
 // New constructs the client and retains token for authentication on requests.

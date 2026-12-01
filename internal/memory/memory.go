@@ -269,16 +269,31 @@ func (s *Store) Reconnect(ctx context.Context, oldPath, newPath string) error {
 	if err != nil {
 		return err
 	}
-	previous = filepath.Clean(previous)
-	if runtime.GOOS == "windows" {
-		previous = strings.ToLower(previous)
-	}
 	_, err = os.Stat(previous)
 	if err == nil {
 		return fmt.Errorf("old workspace still exists; project memories are not shared between workspaces")
 	}
 	if !os.IsNotExist(err) {
 		return err
+	}
+	// Match the registry's resolved path even when the missing workspace
+	// was under a junction or a temporary directory with a short name.
+	for parent := filepath.Dir(previous); ; parent = filepath.Dir(parent) {
+		resolved, resolveErr := filepath.EvalSymlinks(parent)
+		if resolveErr == nil {
+			relative, relativeErr := filepath.Rel(parent, previous)
+			if relativeErr != nil {
+				return relativeErr
+			}
+			previous = filepath.Join(resolved, relative)
+			break
+		}
+		if !os.IsNotExist(resolveErr) || parent == filepath.Dir(parent) {
+			return resolveErr
+		}
+	}
+	if runtime.GOOS == "windows" {
+		previous = strings.ToLower(previous)
 	}
 	next, err := canonicalWorkspace(newPath)
 	if err != nil {

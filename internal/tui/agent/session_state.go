@@ -57,6 +57,7 @@ func (m *Model) resetRunFacts() {
 	m.steps, m.toolsUsed = 0, 0
 	m.progress.Phase = ""
 	m.clearContext()
+	m.sessionUsage = nil
 	m.tokensEst, m.interrupted = false, false
 	m.filesTouched = nil
 	m.elapsed = 0

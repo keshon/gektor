@@ -88,6 +88,56 @@ func TestResponsesStreamCompletesToolCallAndRecordsUsage(t *testing.T) {
 	}
 }
 
+func TestProjectKeyResponsesSendsOutputLimitAndTools(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/responses" || r.Header.Get("Authorization") != "Bearer project-key" {
+			t.Error("unexpected request", r.URL.Path)
+		}
+		var body map[string]json.RawMessage
+		err := json.NewDecoder(r.Body).Decode(&body)
+		if err != nil {
+			t.Error(err)
+		}
+		if string(body["max_output_tokens"]) != "100" || body["max_tokens"] != nil || body["temperature"] != nil || body["tools"] == nil {
+			t.Error("unexpected project-key request fields", body)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"call_1","name":"read_file","namespace":"gektor","arguments":"{}"}]}}`+"\n\n")
+	}))
+	defer server.Close()
+
+	c := NewAPI(server.URL, "gpt-6.2-sol", "project-key", server.Client())
+	result, err := c.Chat(t.Context(), llm.ChatRequest{
+		MaxTokens: 100,
+		Tools:     []llm.ToolDef{{Name: "read_file", Parameters: json.RawMessage(`{"type":"object"}`)}},
+	})
+	if err != nil || len(result.Message.ToolCalls) != 1 {
+		t.Fatalf("expected a tool call, got %+v, %v", result, err)
+	}
+}
+
+func TestProjectKeyOutputLimitKeepsUsageAndDropsToolCalls(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"function_call","call_id":"call_1","name":"read_file","arguments":"{}"}],"usage":{"input_tokens":20,"output_tokens":16}}}`+"\n\n")
+	}))
+	defer server.Close()
+
+	c := NewAPI(server.URL, "gpt-6.2-sol", "project-key", server.Client())
+	got, err := c.Chat(t.Context(), llm.ChatRequest{MaxTokens: 16})
+	if err != nil || got.FinishReason != "length" || got.Usage.CompletionTokens != 16 || len(got.Message.ToolCalls) != 0 {
+		t.Fatalf("unexpected incomplete response: %+v, %v", got, err)
+	}
+}
+
+func TestProjectKeyCreditExhaustionDoesNotRetry(t *testing.T) {
+	err := responseFailure(429, []byte(`{"error":{"code":"credit_balance_exhausted"}}`), "", true)
+	api, ok := llm.AsAPIError(err)
+	if !ok || api.Status != 429 || api.Retryable() {
+		t.Fatalf("unexpected quota error: %v", err)
+	}
+}
+
 func TestResponsesInterruptedOrFailedStreamNeverExecutesCalls(t *testing.T) {
 	for _, event := range []string{
 		`{"type":"response.output_item.added","item":{"type":"function_call","name":"write_file"}}`,
@@ -113,7 +163,7 @@ func TestResponsesInterruptedOrFailedStreamNeverExecutesCalls(t *testing.T) {
 		})
 	}
 
-	err := responseFailure(429, []byte(`{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}`), "request-1")
+	err := responseFailure(429, []byte(`{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}`), "request-1", false)
 	if api, ok := llm.AsAPIError(err); ok && api.Retryable() {
 		t.Fatal("plan limit retries automatically")
 	}

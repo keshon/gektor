@@ -59,7 +59,9 @@ func chatWithRetry(ctx context.Context, c Client, req ChatRequest, policy RetryP
 		if attempt == 0 && cause != nil {
 			err = cause
 		} else {
-			resp, err = c.Chat(ctx, req)
+			resp, err = MeasureCall(ctx, func() (ChatResponse, error) {
+				return c.Chat(ctx, req)
+			})
 		}
 		if err == nil {
 			return resp, nil

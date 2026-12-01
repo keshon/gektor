@@ -34,12 +34,15 @@ func GenerateSessionTitle(ctx context.Context, client llm.Client, request string
 		Messages:  []llm.Message{{Role: llm.RoleSystem, Content: prompts.SessionTitle}, {Role: llm.RoleUser, Content: string(text[:min(len(text), 2000)])}},
 		MaxTokens: 96, Temperature: 0.2, SkipReasoning: true, JSONSchema: sessionTitleSchema, Grammar: sessionTitleGrammar,
 	}
-	resp, err := client.Chat(ctx, req)
+	call := func() (llm.ChatResponse, error) {
+		return client.Chat(ctx, req)
+	}
+	resp, err := llm.MeasureCall(ctx, call)
 	if err == nil && ctx.Err() == nil && resp.FinishReason == "length" &&
 		strings.TrimSpace(resp.Message.Content) == "" && resp.Message.Reasoning != "" && len(resp.Message.ToolCalls) == 0 {
 		// Some reasoning models spend the entire small budget before writing the title.
 		req.MaxTokens = 1536
-		resp, err = client.Chat(ctx, req)
+		resp, err = llm.MeasureCall(ctx, call)
 	}
 	if err != nil {
 		return "", err

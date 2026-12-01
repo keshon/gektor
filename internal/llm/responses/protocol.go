@@ -183,8 +183,10 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 		}}
 	}
 
-	// This OAuth route rejects temperature and max_output_tokens. MaxTokens
-	// remains a harness budget; it is not misrepresented as a server limit.
+	// Only the project-key route accepts a server-side output limit.
+	if c.apiKeyRoute && req.MaxTokens > 0 {
+		wire["max_output_tokens"] = max(req.MaxTokens, 16)
+	}
 	body, err := json.Marshal(wire)
 
 	return body, fallback, err
@@ -237,7 +239,7 @@ func (c *Client) responses(ctx context.Context, req llm.ChatRequest, onReasoning
 
 	result, err := c.sendResponses(ctx, req, body, token, onReasoning, onContent)
 	if api, ok := llm.AsAPIError(err); fallback && ok && api.Status == http.StatusBadRequest && !api.Overflow {
-		err = fmt.Errorf("ChatGPT rejected normalized continuation after incompatible replay state was discarded; start a new session or restore the original account, model and unchanged history: %w", err)
+		err = fmt.Errorf("provider rejected normalized continuation after incompatible replay state was discarded; start a new session or restore the original connection, model and unchanged history: %w", err)
 	}
 
 	return result, err
@@ -272,7 +274,7 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 		req.OnProgress(llm.Progress{
 			Phase:    "waiting",
 			Subphase: "sending",
-			Detail:   "Sending request to ChatGPT",
+			Detail:   "Sending Responses request",
 		})
 	}
 
@@ -324,7 +326,7 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 	if resp.StatusCode != 200 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return llm.ChatResponse{}, responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"))
+		return llm.ChatResponse{}, responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"), c.apiKeyRoute)
 	}
 
 	if contentType := resp.Header.Get("Content-Type"); contentType != "" && !strings.Contains(contentType, "text/event-stream") {
@@ -414,11 +416,27 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 			return out, true, err
 		case "response.failed":
-			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(ev.Response.Error), resp.Header.Get("x-request-id"))
+			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(ev.Response.Error), resp.Header.Get("x-request-id"), c.apiKeyRoute)
 		case "response.incomplete":
+			if c.apiKeyRoute && ev.Response.Incomplete.Reason == "max_output_tokens" {
+				out, err := c.decodeResponse(ev.Response)
+				if err != nil {
+					return llm.ChatResponse{}, true, err
+				}
+				if out.Message.Content == "" {
+					out.Message.Content = partial.Content
+				}
+				if out.Message.Reasoning == "" {
+					out.Message.Reasoning = partial.Reasoning
+				}
+				out.Message.ToolCalls = nil
+				out.Message.ProviderState = nil
+				out.FinishReason = "length"
+				return out, true, nil
+			}
 			return llm.ChatResponse{FinishReason: "length"}, true, fmt.Errorf("ChatGPT response incomplete: %s", ev.Response.Incomplete.Reason)
 		case "error":
-			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(map[string]any{"code": ev.Code, "message": ev.Message}), resp.Header.Get("x-request-id"))
+			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(map[string]any{"code": ev.Code, "message": ev.Message}), resp.Header.Get("x-request-id"), c.apiKeyRoute)
 		}
 
 		return llm.ChatResponse{}, false, nil
@@ -458,7 +476,7 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 func mustJSON(v any) []byte { raw, _ := json.Marshal(v); return raw }
 
-func responseFailure(status int, raw []byte, requestID string) error {
+func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool) error {
 	var detail struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
@@ -470,6 +488,25 @@ func responseFailure(status int, raw []byte, requestID string) error {
 	_ = json.Unmarshal(raw, &detail)
 	if detail.Error.Code != "" {
 		detail.Code, detail.Message = detail.Error.Code, detail.Error.Message
+	}
+
+	if apiKeyRoute {
+		message := detail.Message
+		if message == "" {
+			message = "OpenAI API request failed"
+		}
+		if detail.Code != "" {
+			message += " (" + detail.Code + ")"
+		}
+		if status == 0 {
+			return fmt.Errorf("%s", message)
+		}
+		api := &llm.APIError{Status: status, Body: message, Overflow: detail.Code == "context_length_exceeded"}
+		switch detail.Code {
+		case "credit_balance_exhausted", "insufficient_quota", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
+			api.Permanent = true
+		}
+		return api
 	}
 
 	message := "ChatGPT request failed"

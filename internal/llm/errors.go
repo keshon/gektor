@@ -19,6 +19,7 @@ type APIError struct {
 	Body       string
 	RetryAfter time.Duration
 	Overflow   bool
+	Permanent  bool
 }
 
 func (e *APIError) Error() string {
@@ -32,7 +33,7 @@ func (e *APIError) Error() string {
 // never overflow (retrying a full context fills nothing) and never 4xx
 // otherwise.
 func (e *APIError) Retryable() bool {
-	if e.Overflow {
+	if e.Overflow || e.Permanent {
 		return false
 	}
 	return e.Status == http.StatusTooManyRequests || e.Status >= 500

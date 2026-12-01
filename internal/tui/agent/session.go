@@ -303,6 +303,7 @@ func (m *Model) startRun(run func(ctx context.Context) (string, error)) {
 		base = context.Background()
 	}
 	runCtx, cancel := context.WithCancel(base)
+	runCtx = llm.WithSessionUsage(runCtx, m.activeUsage())
 	m.cancel = cancel
 	titleRequest := m.sessionTitleRequest(runCtx)
 	m.state = stRunning
