@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -114,7 +115,7 @@ func (m *Model) handleMCPAction(a mcpActionMsg) tea.Cmd {
 				if s.OnLoad {
 					loading = "on load"
 				}
-				m.openForm(screen.Form{
+				edit := screen.Form{
 					Title:      "MCP / " + s.ID,
 					Hint:       "Bundled integration. Changes apply to this launch; browser flags select its profile and channel.",
 					ApplyLabel: "Apply",
@@ -123,7 +124,42 @@ func (m *Model) handleMCPAction(a mcpActionMsg) tea.Cmd {
 						{Key: "enabled", Label: "Enabled", Value: enabled},
 						{Key: "loading", Label: "Loading", Value: loading},
 					},
-				}, func(v map[string]string) error {
+				}
+				browser := m.baseEnv.Browser
+				cursorEditable := s.ID == "browser" && browser != nil && m.application != nil &&
+					!browser.Headless && !browser.CursorExplicit
+				if s.ID == "browser" && browser != nil {
+					value := "off"
+					if browser.CursorEnabled() {
+						value = "on"
+					}
+					if browser.Headless {
+						value = "off (headless)"
+					} else if browser.CursorExplicit {
+						value += " (launch flag)"
+					}
+					edit.Fields = append(edit.Fields, form.Field{
+						Key: "cursor", Label: "Show automation cursor", Value: value, ReadOnly: !cursorEditable,
+					})
+					if cursorEditable {
+						edit.Choices["cursor"] = []string{"on", "off"}
+					}
+				}
+				m.openForm(edit, func(v map[string]string) error {
+					if cursorEditable {
+						previous := browser.CursorEnabled()
+						next := v["cursor"] == "on"
+						if next != previous {
+							err := browser.SetCursorEnabled(next)
+							if err != nil {
+								return err
+							}
+							err = m.application.SaveBrowserCursor(next)
+							if err != nil {
+								return errors.Join(err, browser.SetCursorEnabled(previous))
+							}
+						}
+					}
 					s.Enabled = v["enabled"] == "on"
 					s.OnLoad = v["loading"] == "on load"
 					return m.mcp.Configure(s)

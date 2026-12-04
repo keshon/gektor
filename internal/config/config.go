@@ -26,13 +26,14 @@ type Network struct {
 // Preferences stores application choices. Profile is optional and caller-owned;
 // use Profile.Clone before editing a shared profile. No resources are retained.
 type Preferences struct {
-	Mode        string     `json:"mode,omitempty"`
-	Theme       string     `json:"theme,omitempty"`
-	Appearance  Appearance `json:"appearance,omitempty"`
-	Version     int        `json:"version"`
-	Workspace   string     `json:"workspace,omitempty"`
-	ProfilePath string     `json:"profile_path,omitempty"`
-	Profile     *Profile   `json:"profile,omitempty"`
-	Harness     Harness    `json:"harness,omitempty"`
-	Network     Network    `json:"network,omitempty"`
+	Mode              string     `json:"mode,omitempty"`
+	Theme             string     `json:"theme,omitempty"`
+	Appearance        Appearance `json:"appearance,omitempty"`
+	Version           int        `json:"version"`
+	Workspace         string     `json:"workspace,omitempty"`
+	ProfilePath       string     `json:"profile_path,omitempty"`
+	Profile           *Profile   `json:"profile,omitempty"`
+	Harness           Harness    `json:"harness,omitempty"`
+	Network           Network    `json:"network,omitempty"`
+	HideBrowserCursor bool       `json:"hide_browser_cursor,omitempty"`
 }

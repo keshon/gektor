@@ -241,7 +241,7 @@ fails closed. Rules are pattern tripwires, not process isolation. See
 | `-browser CHANNEL` | `chrome` | Select `chrome` or `msedge` for the bundled browser integration, always discoverable on demand through `enable_capability` with `id=browser`. Check prerequisites, prepare pinned Playwright MCP and load its tools only on activation. Setup failures are tool results. See [browser setup](../guide/browser.md) |
 | `-browser-profile NAME` | `default` | Dedicated persistent browser profile. Saved conversations restore their profile unless this flag explicitly overrides it. Browser files stay under `~/.gektor/browser-profiles/` |
 | `-browser-headless` | `false` | Hide the browser window for unattended checks. Interactive login uses the visible default mode |
-| `-browser-cursor` | `false` | Show pointer movement and click pulses in the visible browser |
+| `-browser-cursor` | Saved preference, on by default | Override the visible browser cursor for this launch. Use `-browser-cursor=false` to hide it |
 
 ## Output and debugging
 

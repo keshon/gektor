@@ -20,6 +20,34 @@ func TestLaunchDefaultsMatchFirstRunProfile(t *testing.T) {
 	}
 }
 
+func TestBrowserCursorPreferenceAndLaunchOverride(t *testing.T) {
+	for _, tt := range []struct {
+		flag string
+		hide bool
+		want bool
+	}{
+		{want: true},
+		{hide: true},
+		{flag: "-browser-cursor", hide: true, want: true},
+		{flag: "-browser-cursor=false"},
+	} {
+		var args []string
+		if tt.flag != "" {
+			args = append(args, tt.flag)
+		}
+		prefs := config.Preferences{HideBrowserCursor: tt.hide}
+		resolved, err := resolveLaunch(launchRequest{args: args, preferences: prefs})
+		if err != nil || resolved.browserCursor != tt.want {
+			t.Fatalf("%+v: cursor=%v, err=%v", tt, resolved.browserCursor, err)
+		}
+		options := relaunchOptions(resolved.launchOptions, prefs, false)
+		reopened, err := resolveLaunch(launchRequest{options: &options, preferences: prefs})
+		if err != nil || reopened.browserCursor != tt.want {
+			t.Fatalf("%+v after relaunch: cursor=%v, err=%v", tt, reopened.browserCursor, err)
+		}
+	}
+}
+
 // Flag parsing has three behaviours worth pinning: an explicit false, the
 // name a flag was typed under, and the task text.
 func TestParseLaunchOptionsKeepsExplicitNamesAndTaskText(t *testing.T) {

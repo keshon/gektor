@@ -36,7 +36,8 @@ func TestBrowserCursorLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options := browserLaunch{artifactDir: t.TempDir(), showCursor: true}
+	options := browserLaunch{artifactDir: t.TempDir()}
+	browser := &Browser{artifactDir: options.artifactDir}
 	tools, client, err := startBrowser(t.Context(), "chrome", root, options)
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,15 @@ func TestBrowserCursorLive(t *testing.T) {
 		return out
 	}
 	call("browser_navigate", map[string]any{"url": page.URL})
+	call("browser_run_code_unsafe", map[string]any{"code": `async page => {
+		await page.mouse.move(20, 20);
+		if (await page.locator("gektor-browser-cursor").count()) throw Error("cursor started enabled");
+		await page.evaluate(() => { window.cursorTestTab = true; });
+	}`})
+	err = browser.SetCursorEnabled(true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	locator := `page.frameLocator("iframe").locator("#target")`
 	call("browser_run_code_unsafe", map[string]any{"code": `async page => {
 		await ` + locator + `.screenshot({path:"element-before.png"});
@@ -64,14 +74,19 @@ func TestBrowserCursorLive(t *testing.T) {
 
 	out := call("browser_run_code_unsafe", map[string]any{"code": `async page => {
 		const target = ` + locator + `;
-		await page.mouse.move(30, 30);
 		const cursor = page.locator("gektor-browser-cursor");
+		for (let attempt = 0; attempt < 10 && !await cursor.count(); attempt++) {
+			await page.mouse.move(29, 30);
+			await page.mouse.move(30, 30);
+			await new Promise(resolve => setTimeout(resolve, 50));
+		}
 		await page.waitForFunction(() => document.querySelector("gektor-browser-cursor")?.style.transform === "translate(30px, 30px)");
 		await target.click({position:{x:50,y:50}});
 		await page.waitForFunction(() => {
 			const marker = document.querySelector("gektor-browser-cursor");
 			const [pulse] = marker.shadowRoot.querySelector("#ring").getAnimations();
 			if (!pulse || marker.style.transform !== "translate(150px, 130px)") return false;
+			if (!marker.shadowRoot.querySelector("#tip").getAnimations().length) throw Error("click press animation missing");
 			const move = marker.getAnimations().find(animation => animation.transitionProperty === "transform");
 			if (!move) throw Error("cursor jumped to the iframe without a transition");
 			pulse.pause();
@@ -117,6 +132,23 @@ func TestBrowserCursorLive(t *testing.T) {
 			t.Fatalf("%s screenshot changed with the cursor visible", kind)
 		}
 	}
+	err = browser.SetCursorEnabled(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("browser_run_code_unsafe", map[string]any{"code": `async page => {
+		await page.locator("gektor-browser-cursor").waitFor({state:"detached"});
+		await page.mouse.move(50, 50);
+		if (!await page.evaluate(() => window.cursorTestTab)) throw Error("toggle replaced the document");
+		if (await page.locator("gektor-browser-cursor").count()) throw Error("disabled cursor reappeared");
+	}`})
+	err = browser.SetCursorEnabled(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("browser_run_code_unsafe", map[string]any{"code": `async page => {
+		await page.waitForFunction(() => document.querySelector("gektor-browser-cursor"));
+	}`})
 	call("browser_navigate", map[string]any{"url": frame.URL})
 	call("browser_run_code_unsafe", map[string]any{"code": `async page => {
 		await page.waitForFunction(() => document.querySelector("gektor-browser-cursor")?.style.transform === "translate(150px, 130px)");

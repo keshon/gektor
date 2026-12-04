@@ -15,6 +15,20 @@ type Application struct {
 	Temporary      bool
 }
 
+func (a *Application) SaveBrowserCursor(enabled bool) error {
+	p, err := config.LoadPreferences(a.PreferencePath)
+	if err != nil {
+		return err
+	}
+	p.HideBrowserCursor = !enabled
+	err = config.SavePreferences(a.PreferencePath, p)
+	if err != nil {
+		return err
+	}
+	a.Preferences.HideBrowserCursor = p.HideBrowserCursor
+	return nil
+}
+
 // Save persists the current launch's profile and Agent presentation choices.
 // Temporary launches do not overwrite installation settings.
 func (a *Application) Save(profile *config.Profile, mode string, appearance config.Appearance) error {

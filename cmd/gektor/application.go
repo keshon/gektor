@@ -74,7 +74,7 @@ func runApplication(args []string) error {
 	}
 	applyNetwork(prefs)
 	if !options.tui {
-		return runConfigured(launchRequest{options: &options, preferencePath: path})
+		return runConfigured(launchRequest{options: &options, preferences: config.Preferences{HideBrowserCursor: prefs.HideBrowserCursor}, preferencePath: path})
 	}
 	request := initialTUILaunch(options, prefs, path)
 	for {
@@ -135,7 +135,10 @@ func recoverTUIWorkspace(request launchRequest) (launchRequest, error) {
 // Keep execution policy in memory. Settings owns the profile and harness;
 // task-only arguments must not replay when opening another session.
 func relaunchOptions(previous launchOptions, p config.Preferences, keepAct bool) launchOptions {
-	previous.explicitFlags = map[string]bool{"browser-profile": previous.explicitFlags["browser-profile"]}
+	previous.explicitFlags = map[string]bool{
+		"browser-profile": previous.explicitFlags["browser-profile"],
+		"browser-cursor":  previous.explicitFlags["browser-cursor"],
+	}
 	if p.Profile != nil {
 		next := p.Profile.Provider
 		if next.Kind != previous.backendKind || next.URL != previous.backendURL || next.KeyMode != previous.keyMode || next.APIKeyEnv != previous.apiKeyEnv {

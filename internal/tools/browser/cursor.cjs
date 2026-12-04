@@ -1,3 +1,15 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const setting = path.join(__dirname, "cursor-enabled");
+let enabled = fs.existsSync(setting);
+const refreshPages = new Set();
+fs.watchFile(setting, { interval: 100, persistent: false }, () => {
+  const next = fs.existsSync(setting);
+  if (next === enabled) return;
+  enabled = next;
+  for (const refresh of refreshPages) refresh();
+});
+
 function installCursor() {
   const installed = Symbol.for("gektor.browserCursor");
   if (globalThis[installed]) return;
@@ -23,14 +35,22 @@ function renderCursor(point) {
     marker.style.cssText = "position:fixed;inset:0 auto auto 0;z-index:2147483647;pointer-events:none";
     const shadow = marker.attachShadow({ mode: "open" });
     const circle = "position:absolute;box-sizing:border-box;border-radius:50%;pointer-events:none;";
-    const dot = document.createElement("span");
-    dot.style.cssText = circle + "inset:-6px auto auto -6px;width:12px;height:12px;" +
-      "background:#18d4e5;border:2px solid #14232b;box-shadow:0 0 0 1px white";
+    const tip = document.createElement("span");
+    tip.id = "tip";
+    tip.style.cssText = "position:absolute;width:25px;height:25px;transform-origin:0 0;" +
+      "filter:drop-shadow(0 1px 2px #071400)";
+    const shell = document.createElement("span");
+    shell.style.cssText = "position:absolute;inset:0;background:#b1ff47;" +
+      "clip-path:polygon(0 0, 97% 83%, 31% 68%, 0 94%)";
+    const core = document.createElement("span");
+    core.style.cssText = "position:absolute;inset:0;background:linear-gradient(145deg,#19380d,#4fbe1b);" +
+      "clip-path:polygon(9% 20%, 65% 68%, 29% 60%, 9% 77%)";
+    tip.append(shell, core);
     const ring = document.createElement("span");
     ring.id = "ring";
     ring.style.cssText = circle + "inset:-12px auto auto -12px;width:24px;height:24px;" +
-      "border:2px solid #18d4e5;opacity:0";
-    shadow.append(dot, ring);
+      "border:2px solid #b1ff47;opacity:0;box-shadow:0 0 8px #78df31";
+    shadow.append(ring, tip);
   }
   marker.style.opacity = globalThis[Symbol.for("gektor.browserCursorHidden")] ? "0" : "";
   const x = Math.max(0, Math.min(point.x, innerWidth - 1));
@@ -39,10 +59,14 @@ function renderCursor(point) {
   if (!marker.isConnected) document.documentElement.append(marker);
   marker.style.transition = "transform 190ms ease-out";
   if (point.click) {
+    const tip = marker.shadowRoot.querySelector("#tip");
+    for (const animation of tip.getAnimations()) animation.cancel();
+    tip.animate([{ transform: "scale(1)" }, { transform: "scale(.78)" },
+      { transform: "scale(1)" }], { delay: 150, duration: 180, easing: "ease-out" });
     const ring = marker.shadowRoot.querySelector("#ring");
     for (const animation of ring.getAnimations()) animation.cancel();
     ring.animate([{ opacity: 1, transform: "scale(.6)" },
-      { opacity: 0, transform: "scale(1.7)" }], { delay: 150, duration: 420, easing: "ease-out" });
+      { opacity: 0, transform: "scale(2)" }], { delay: 150, duration: 420, easing: "ease-out" });
   }
 }
 
@@ -104,15 +128,24 @@ exports.default = async ({ page }) => {
     }
   };
   page._instrumentation.addListener(listener);
-  page.once("close", () => page._instrumentation.removeListener(listener));
-
-  page.on("domcontentloaded", () => {
+  const refresh = () => {
+    if (!enabled) {
+      latest++;
+      void page.evaluate(() => document.querySelector("gektor-browser-cursor")?.remove()).catch(() => {});
+      return;
+    }
     if (position) void page.evaluate(renderCursor, position).catch(() => {
       // A newer navigation will redraw the marker.
     });
+  };
+  refreshPages.add(refresh);
+  page.once("close", () => {
+    refreshPages.delete(refresh);
+    page._instrumentation.removeListener(listener);
   });
+  page.on("domcontentloaded", refresh);
   await page.exposeBinding("gektorReportBrowserCursor", async ({ frame }, point) => {
-    if (!actions.size || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
+    if (!enabled || !actions.size || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
     const update = ++latest;
     let { x, y } = point;
     if (frame !== page.mainFrame()) {

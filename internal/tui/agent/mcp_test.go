@@ -10,7 +10,9 @@ import (
 
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/mcpmanager"
+	"github.com/keshon/gektor/internal/tools/browser"
 	"github.com/keshon/gektor/internal/tools/extension"
+	"github.com/keshon/gektor/internal/tui/settings"
 )
 
 func TestMCPManagementUsesSharedFormsAndGuardsRunningTurns(t *testing.T) {
@@ -224,6 +226,8 @@ func TestBundledMCPUsesSharedSettingsWithoutRawCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.mcp, m.state = manager, stDone
+	m.baseEnv.Browser = &browser.Browser{ShowCursor: true}
+	m.application = &settings.Application{PreferencePath: filepath.Join(root, "application.json"), Temporary: true}
 	m.openMCP()
 	row := m.chrome.TableSnapshot(m.chrome.DialogID()).Rows[0]
 	if row.Cells[2] != "Bundled" {
@@ -235,14 +239,31 @@ func TestBundledMCPUsesSharedSettingsWithoutRawCommand(t *testing.T) {
 		}
 	}
 	m.handleMCPAction(mcpActionMsg{"edit", "browser"})
-	if !testFormOpen(m) || len(testFormSnapshot(m).Fields) != 2 {
+	if !testFormOpen(m) || len(testFormSnapshot(m).Fields) != 3 {
 		t.Fatal("bundle opened generic command editor")
 	}
-	if err = m.applySubmission(m.chrome.DialogID(), map[string]string{"enabled": "on", "loading": "on load"}); err != nil {
+	if err = m.applySubmission(m.chrome.DialogID(), map[string]string{"enabled": "on", "loading": "on load", "cursor": "off"}); err != nil {
 		t.Fatal(err)
 	}
 	if !source.Eager || manager.List()[0].Connected {
 		t.Fatal("settings failed or connected implicitly")
+	}
+	prefs, err := config.LoadPreferences(m.application.PreferencePath)
+	if err != nil || !prefs.HideBrowserCursor || m.baseEnv.Browser.CursorEnabled() {
+		t.Fatal(prefs, err)
+	}
+	m.baseEnv.Browser.Headless = true
+	m.handleMCPAction(mcpActionMsg{"edit", "browser"})
+	cursor := testFormSnapshot(m).Fields[2]
+	if cursor.Value != "off (headless)" || !cursor.ReadOnly {
+		t.Fatal(cursor)
+	}
+	m.baseEnv.Browser.Headless = false
+	m.baseEnv.Browser.CursorExplicit = true
+	m.handleMCPAction(mcpActionMsg{"edit", "browser"})
+	cursor = testFormSnapshot(m).Fields[2]
+	if cursor.Value != "off (launch flag)" || !cursor.ReadOnly {
+		t.Fatal(cursor)
 	}
 	m.handleMCPAction(mcpActionMsg{"disable", "browser"})
 	if manager.List()[0].Enabled {

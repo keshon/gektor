@@ -122,7 +122,7 @@ func parseLaunchOptions(args []string) (launchOptions, error) {
 	flags.StringVar(&o.browser, "browser", "chrome", "select chrome or msedge for the bundled on-demand browser integration (see docs/guide/browser.md)")
 	flags.StringVar(&o.browserProfile, "browser-profile", "default", "named persistent GEKTOR browser profile; explicit selection overrides the session's saved profile")
 	flags.BoolVar(&o.browserHeadless, "browser-headless", false, "hide the browser window for unattended checks")
-	flags.BoolVar(&o.browserCursor, "browser-cursor", false, "show mouse movement and click pulses in the visible browser")
+	flags.BoolVar(&o.browserCursor, "browser-cursor", true, "show mouse movement and click pulses in the visible browser")
 	flags.StringVar(&o.fork, "fork", "", "history file to branch from: loads its transcript but writes to a fresh task id")
 	flags.BoolVar(&o.plan, "plan", false, "plan mode: read-only tools, propose a plan and change nothing")
 	flags.StringVar(&o.outputMode, "mode", "print", "output mode: print (human-readable) or json (one JSON object per line)")
@@ -196,6 +196,9 @@ func resolveLaunch(launch launchRequest) (resolvedLaunch, error) {
 		}
 	}
 	o := resolvedLaunch{launchOptions: options}
+	if !o.explicitFlags["browser-cursor"] {
+		o.browserCursor = !launch.preferences.HideBrowserCursor
+	}
 	if o.checkProfile && o.profilePath == "" {
 		return resolvedLaunch{}, fmt.Errorf("-check-profile requires -profile")
 	}

@@ -105,9 +105,11 @@ For unattended checks, add `-browser-headless`. Manual login requires restarting
 without that flag. Both modes keep the same persistent profile. To sign out,
 use the website's normal logout flow in the GEKTOR browser.
 
-Add `-browser-cursor` to see the pointer and click pulses in a visible browser.
-Gektor omits the marker from browser screenshots. The flag has no effect in
-headless mode.
+The automation cursor is on by default in visible browser runs. To change it
+while the browser is open, go to **Run → MCP servers… → browser → Edit**, set
+**Show automation cursor**, and apply. Gektor saves the choice locally. Use
+`-browser-cursor` or `-browser-cursor=false` to override it for one launch.
+Headless runs disable the cursor. Browser screenshots omit the marker.
 
 ## Custom MCP
 
