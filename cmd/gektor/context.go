@@ -49,7 +49,11 @@ func inspectStartup(o resolvedLaunch, out io.Writer) error {
 		return err
 	}
 	env := roles.Env{WS: ws, Procs: toolbackground.New(), Identity: app.IdentityPrompt(identity), Capabilities: sources}
-	env.Browser = &toolbrowser.Browser{Channel: o.browser, Dir: ws.Root(), Profile: o.browserProfile, ProfileExplicit: o.explicitFlags["browser-profile"], Headless: o.browserHeadless}
+	env.Browser = &toolbrowser.Browser{
+		Channel: o.browser, Dir: ws.Root(), Profile: o.browserProfile,
+		ProfileExplicit: o.explicitFlags["browser-profile"],
+		Headless:        o.browserHeadless, ShowCursor: o.browserCursor,
+	}
 	env.Capabilities = append(env.Capabilities, env.Browser.Capability())
 
 	var a *agent.Agent

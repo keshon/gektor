@@ -78,7 +78,11 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 		return err
 	}
 	defer managedMCP.Close()
-	browser := &toolbrowser.Browser{Channel: o.browser, Dir: ws.Root(), Profile: o.browserProfile, ProfileExplicit: o.explicitFlags["browser-profile"], Headless: o.browserHeadless}
+	browser := &toolbrowser.Browser{
+		Channel: o.browser, Dir: ws.Root(), Profile: o.browserProfile,
+		ProfileExplicit: o.explicitFlags["browser-profile"],
+		Headless:        o.browserHeadless, ShowCursor: o.browserCursor,
+	}
 	err = managedMCP.RegisterBundled(browser.Capability())
 	if err != nil {
 		return err

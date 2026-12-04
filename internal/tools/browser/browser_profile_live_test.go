@@ -49,7 +49,7 @@ func TestBrowserPersistentProfileLive(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer release()
-			list, client, err := startBrowser(ctx, channel, root, profile, true)
+			list, client, err := startBrowser(ctx, channel, root, browserLaunch{profileDir: profile, headless: true})
 			if err != nil {
 				t.Fatal(err)
 			}

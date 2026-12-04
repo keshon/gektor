@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -30,6 +31,7 @@ type Browser struct {
 	Profile         string
 	ProfileExplicit bool
 	Headless        bool
+	ShowCursor      bool
 	mu              sync.Mutex
 	tools           []agent.Tool
 	client          browserSession
@@ -77,7 +79,13 @@ func (b *Browser) load(ctx context.Context, note func(string)) ([]agent.Tool, er
 			b.artifactDir, err = os.MkdirTemp(artifactRoot, "browser-")
 		}
 		if err == nil {
-			list, client, err = startBrowser(ctx, ref.Channel, b.Dir, profileDir, b.Headless, b.artifactDir)
+			options := browserLaunch{
+				profileDir:  profileDir,
+				artifactDir: b.artifactDir,
+				headless:    b.Headless,
+				showCursor:  b.ShowCursor,
+			}
+			list, client, err = startBrowser(ctx, ref.Channel, b.Dir, options)
 		}
 		if err != nil {
 			release()
@@ -225,24 +233,42 @@ func prepareBrowserPackage(ctx context.Context, note func(string), run func(cont
 
 // StartBrowser retains an isolated headless entry point for automated checks.
 func StartBrowser(ctx context.Context, channel, dir string) ([]agent.Tool, *toolextension.Session, error) {
-	return startBrowser(ctx, channel, dir, "", true)
+	return startBrowser(ctx, channel, dir, browserLaunch{headless: true})
 }
 
-func startBrowser(ctx context.Context, channel, dir, profileDir string, headless bool, artifacts ...string) ([]agent.Tool, *toolextension.Session, error) {
+type browserLaunch struct {
+	profileDir  string
+	artifactDir string
+	headless    bool
+	showCursor  bool
+}
+
+//go:embed cursor.cjs
+var cursorScript []byte
+
+func startBrowser(ctx context.Context, channel, dir string, options browserLaunch) ([]agent.Tool, *toolextension.Session, error) {
 	if channel != "chrome" && channel != "msedge" {
 		return nil, nil, fmt.Errorf("browser must be chrome or msedge")
 	}
 	command := "npx"
-	args := browserArgs(channel, profileDir, headless)
+	args := browserArgs(channel, options.profileDir, options.headless)
 	artifactDir := filepath.Join(dir, ".gektor", "browser")
-	if len(artifacts) != 0 {
-		artifactDir = artifacts[0]
+	if options.artifactDir != "" {
+		artifactDir = options.artifactDir
 		for i, arg := range args {
 			if arg == "--output-dir" {
 				args[i+1] = artifactDir
 				break
 			}
 		}
+	}
+	if options.showCursor && !options.headless {
+		script := filepath.Join(artifactDir, "cursor.cjs")
+		err := os.WriteFile(script, cursorScript, 0600)
+		if err != nil {
+			return nil, nil, fmt.Errorf("writing browser cursor script: %w", err)
+		}
+		args = append(args, "--init-page", script)
 	}
 	if runtime.GOOS == "windows" {
 		command = "cmd.exe"

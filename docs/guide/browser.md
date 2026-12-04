@@ -105,6 +105,10 @@ For unattended checks, add `-browser-headless`. Manual login requires restarting
 without that flag. Both modes keep the same persistent profile. To sign out,
 use the website's normal logout flow in the GEKTOR browser.
 
+Add `-browser-cursor` to see the pointer and click pulses in a visible browser.
+Gektor omits the marker from browser screenshots. The flag has no effect in
+headless mode.
+
 ## Custom MCP
 
 Advanced configuration through the existing MCP option is still available.

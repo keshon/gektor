@@ -54,7 +54,7 @@ func TestBrowserMCPIntegration(t *testing.T) {
 		if err := PrepareBrowser(ctx, channel, root, note); err != nil {
 			return nil, nil, err
 		}
-		return startBrowser(ctx, channel, root, "", true, artifacts)
+		return startBrowser(ctx, channel, root, browserLaunch{artifactDir: artifacts, headless: true})
 	}}
 	manager, err := mcpmanager.New(filepath.Join(root, "mcp"), root, filepath.Join(root, "credentials"), nil)
 	if err != nil {
