@@ -128,8 +128,8 @@ func (r *webSocketRun) send(ctx context.Context, req llm.ChatRequest, body []byt
 		return llm.ChatResponse{}, true, err
 	}
 
-	// A rejected chain or connection loss before the first event can be
-	// retried once with full input. Once events arrive the caller owns recovery.
+	// A rejected chain, an expired socket or connection loss before the first
+	// event can be retried once with full input. Once output arrives the caller owns recovery.
 	for range 2 {
 		if r.conn == nil {
 			err = r.connect(ctx, token)
@@ -213,7 +213,7 @@ func (r *webSocketRun) exchange(ctx context.Context, req llm.ChatRequest, fields
 		}
 		if !received {
 			code, status := webSocketRejection(raw)
-			retry = checkpoint.id != "" && (code == "previous_response_not_found" || code == "websocket_connection_limit_reached")
+			retry = code == "websocket_connection_limit_reached" || (canContinue && code == "previous_response_not_found")
 			if !retry && r.client.compatible && incompatibleWebSocket(code, status) {
 				return nil, errWebSocketUnsupported
 			}

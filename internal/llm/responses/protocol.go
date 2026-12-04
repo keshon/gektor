@@ -510,9 +510,11 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 	var detail struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
+		Status  int    `json:"status"`
 		Error   struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
+			Status  int    `json:"status"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &detail)
@@ -521,6 +523,13 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 	}
 
 	if apiKeyRoute {
+		// An event can supply a status when there is no HTTP error status.
+		if status == 0 {
+			status = detail.Error.Status
+			if status == 0 {
+				status = detail.Status
+			}
+		}
 		message := detail.Message
 		if message == "" {
 			message = "OpenAI API request failed"

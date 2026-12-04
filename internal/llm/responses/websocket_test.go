@@ -165,6 +165,118 @@ func TestWebSocketUpgradeFailureFallsBackToHTTP(t *testing.T) {
 	}
 }
 
+func TestWebSocketErrorPreservesRetryableStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		event  string
+	}{
+		{"rate limit", http.StatusTooManyRequests, `{"type":"error","status":429,"error":{"code":"rate_limit_exceeded","message":"wait"}}`},
+		{"server error", http.StatusServiceUnavailable, `{"type":"error","error":{"status":503,"code":"server_error","message":"failed"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				conn, err := websocket.Accept(w, req, nil)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer conn.CloseNow()
+				_, _, err = conn.Read(req.Context())
+				if err == nil {
+					err = conn.Write(req.Context(), websocket.MessageText, []byte(tc.event))
+				}
+				if err != nil {
+					t.Error(err)
+				}
+			}))
+			defer server.Close()
+			client := NewAPI(server.URL, "synthetic", "fixture-key", server.Client())
+			client.UseWebSocket = true
+			ctx, closeRun := client.BeginRun(t.Context())
+			defer closeRun()
+			_, err := client.Chat(ctx, llm.ChatRequest{})
+			apiErr, ok := llm.AsAPIError(err)
+			if !ok || apiErr.Status != tc.status || !apiErr.Retryable() {
+				t.Fatalf("want retryable API error with status %d, got %T: %v", tc.status, err, err)
+			}
+		})
+	}
+}
+
+func TestWebSocketConnectionLimitReconnectsWithoutCheckpoint(t *testing.T) {
+	type observed struct {
+		connection int32
+		previous   string
+		input      string
+	}
+	var connections, requests atomic.Int32
+	seen := make(chan observed, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		conn, err := websocket.Accept(w, req, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.CloseNow()
+		index := connections.Add(1)
+		for {
+			_, raw, err := conn.Read(req.Context())
+			if err != nil {
+				return
+			}
+			var request struct {
+				Previous string          `json:"previous_response_id"`
+				Input    json.RawMessage `json:"input"`
+			}
+			if err := json.Unmarshal(raw, &request); err != nil {
+				t.Error(err)
+				return
+			}
+			step := requests.Add(1)
+			if step > 3 {
+				t.Errorf("unexpected request %d", step)
+				return
+			}
+			seen <- observed{index, request.Previous, string(request.Input)}
+			switch step {
+			case 1:
+				err = conn.Write(req.Context(), websocket.MessageText, []byte(`{"type":"response.incomplete","response":{"id":"resp_1","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[]}}`))
+			case 2:
+				err = conn.Write(req.Context(), websocket.MessageText, []byte(`{"type":"error","error":{"code":"websocket_connection_limit_reached","message":"limit reached"}}`))
+			case 3:
+				err = writeWebSocketFixtureResponse(req.Context(), conn, step)
+			}
+			if err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}))
+	defer server.Close()
+	client := NewAPI(server.URL, "synthetic", "fixture-key", server.Client())
+	client.UseWebSocket = true
+	ctx, closeRun := client.BeginRun(t.Context())
+	defer closeRun()
+	first, err := client.Chat(ctx, llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "initial"}}})
+	if err != nil || first.FinishReason != "length" {
+		t.Fatal(first, err)
+	}
+	out, err := client.Chat(ctx, llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "continue with full input"}}})
+	if err != nil || out.Message.Content != "done" {
+		t.Fatal(out, err)
+	}
+	if len(seen) != 3 {
+		t.Fatalf("want three WebSocket requests, got %d", len(seen))
+	}
+	initial, rejected, retried := <-seen, <-seen, <-seen
+	if rejected.connection != initial.connection || retried.connection == rejected.connection ||
+		rejected.previous != "" || retried.previous != "" ||
+		!strings.Contains(rejected.input, "continue with full input") || retried.input != rejected.input {
+		t.Fatalf("expected full input replay on a new socket: initial=%+v rejected=%+v retried=%+v", initial, rejected, retried)
+	}
+}
+
 func TestWebSocketDoesNotRetryPartialOutput(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
