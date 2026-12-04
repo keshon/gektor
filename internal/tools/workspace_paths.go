@@ -131,6 +131,10 @@ func (p WorkspacePaths) Resources(tool string, args json.RawMessage) ([]string, 
 		if imageOperation && llm.IsAttachment(path) {
 			continue
 		}
+		if (tool == "read_file" || tool == "list_files") && ws.ReadScope(path) != ws {
+			paths[i] = filepath.ToSlash(filepath.Clean(path))
+			continue
+		}
 		rel, err := ws.Relative(path)
 		if err != nil {
 			return nil, err
@@ -154,6 +158,9 @@ func (p WorkspacePaths) Instructions(args json.RawMessage) (string, error) {
 	var parts []string
 	for _, path := range []string{in.Path, in.From, in.To, in.LocalPath} {
 		if path == "" || llm.IsAttachment(path) {
+			continue
+		}
+		if p.WS.ReadScope(path) != p.WS {
 			continue
 		}
 		text, err := p.WS.ScopedInstructions(path)

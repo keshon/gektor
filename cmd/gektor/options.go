@@ -18,6 +18,7 @@ type launchOptions struct {
 	backendURL       string
 	model            string
 	workspace        string
+	references       []string
 	debug            bool
 	contextReport    bool
 	grammar          bool
@@ -74,6 +75,10 @@ func parseLaunchOptions(args []string) (launchOptions, error) {
 	flags.StringVar(&o.model, "model", "local", "model name: ignored by most local servers (they serve "+
 		"whatever weights they started with), required for remote providers")
 	flags.StringVar(&o.workspace, "workspace", ".", "workspace root the agent may read/write")
+	flags.Func("read-reference", "absolute directory to grant read-only reference access for this launch; repeat to add another", func(path string) error {
+		o.references = append(o.references, path)
+		return nil
+	})
 	flags.BoolVar(&o.debug, "debug", false, "log raw request/response JSON to agent-debug.log")
 	flags.BoolVar(&o.contextReport, "context-report", false, "print a fresh-run context estimate as JSON and exit without contacting the backend or starting adapters")
 	flags.BoolVar(&o.grammar, "grammar", true, "apply the backend's own content grammar. On koboldcpp "+

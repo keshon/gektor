@@ -23,7 +23,7 @@ func processSnapshot(proc *bgProc) Process {
 	info := proc.info
 	info.Args = append([]string(nil), info.Args...)
 	info.Exited = proc.exited
-	if proc.exitErr != nil {
+	if proc.exitErr != nil && !info.Stopped {
 		info.Error = proc.exitErr.Error()
 	}
 	return info
@@ -70,11 +70,5 @@ func (p *Processes) Stop(id string) error {
 	if p == nil {
 		return fmt.Errorf("no background process manager")
 	}
-	if err := p.stop(id); err != nil {
-		return err
-	}
-	p.mu.Lock()
-	p.procs[id].info.Stopped = true
-	p.mu.Unlock()
-	return nil
+	return p.stop(id)
 }

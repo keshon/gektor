@@ -36,6 +36,12 @@ func inspectStartup(o resolvedLaunch, out io.Writer) error {
 		return err
 	}
 	defer ws.Close()
+	for _, directory := range o.references {
+		err = ws.AddReference(directory)
+		if err != nil {
+			return err
+		}
+	}
 	sources, close := toolextension.BuildCapabilities(config, ws.Root())
 	defer close()
 	identity, warnings, err := app.CompileIdentity(app.IdentityOptions{Preset: selectedProfilePreset(o.selectedProfile), Name: selectedProfileName(o.selectedProfile), Persona: selectedProfilePersona(o.selectedProfile), User: o.userName, ShareUserName: profileSharesUserName(o.selectedProfile), System: o.systemPrompt, Post: o.postHistory, MaxTokens: o.maxTokens, ContextLimit: o.contextLimit, Temperature: o.temperature})

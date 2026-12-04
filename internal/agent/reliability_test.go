@@ -31,6 +31,23 @@ func TestAllPathResourcesAreAuthorizedBeforeMutation(t *testing.T) {
 	}
 }
 
+func TestToolCallBudgetCapsBatchAndRemovesToolsFromClosingRequest(t *testing.T) {
+	runs := 0
+	calls := []llm.ToolCall{
+		{ID: "one", Name: "required_tool", Arguments: json.RawMessage(`{"path":"one"}`)},
+		{ID: "two", Name: "required_tool", Arguments: json.RawMessage(`{"path":"two"}`)},
+	}
+	client := &repeatSeqClient{responses: []llm.ChatResponse{
+		{FinishReason: "tool_calls", Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: calls}},
+		say("one check completed"),
+	}}
+	a := New(Config{Client: client, Tools: NewRegistry(requiredTool{&runs}), MaxToolCalls: 1})
+	_, err := a.Run(t.Context(), "check")
+	if err != nil || runs != 1 || len(client.reqs) != 2 || len(client.reqs[1].Tools) != 0 {
+		t.Fatal("budget did not bound tool execution and the closing request", runs, len(client.reqs), err)
+	}
+}
+
 type requiredTool struct{ runs *int }
 
 func (requiredTool) Name() string        { return "required_tool" }

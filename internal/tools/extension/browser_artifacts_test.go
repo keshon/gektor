@@ -15,6 +15,7 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/mcp"
 	toolimages "github.com/keshon/gektor/internal/tools/images"
+	tooloutput "github.com/keshon/gektor/internal/tools/output"
 )
 
 func browserArtifactFixture(t *testing.T, name, text string) string {
@@ -103,5 +104,30 @@ func TestBrowserSavedScreenshotAttachesPixelsOnce(t *testing.T) {
 	paths, _ = tool.Attach(args)
 	if len(paths) != 0 {
 		t.Fatal("replayed image", paths)
+	}
+}
+func TestBrowserNetworkSummaryScopesFailuresToCursor(t *testing.T) {
+	log := "1. [GET] https://fixture.test/old => [500] Error\n" +
+		"2. [GET] https://fixture.test/pass => [200] OK\n" +
+		"3. [POST] https://fixture.test/new => [FAILED] net::ERR_ABORTED"
+	got := browserNetworkSummary(t.Context(), log, 1)
+	if !strings.Contains(got, "2 since 1. Failures: 1. next_since: 3") ||
+		!strings.Contains(got, "/new") || strings.Contains(got, "/old") || strings.Contains(got, "/pass") {
+		t.Fatal(got)
+	}
+}
+
+func TestBrowserNetworkSummaryDoesNotRetainLogAtCurrentCursor(t *testing.T) {
+	store := tooloutput.New("")
+	t.Cleanup(func() { _ = os.RemoveAll(store.Scope()) })
+	ctx := store.Context(t.Context())
+	log := "1. [GET] https://fixture.test/pass => [200] OK"
+	first := browserNetworkSummary(ctx, log, 0)
+	if !strings.Contains(first, "Full output:") {
+		t.Fatal(first)
+	}
+	next := browserNetworkSummary(ctx, log, 1)
+	if !strings.Contains(next, "0 since 1. Failures: 0. next_since: 1") || strings.Contains(next, "Full output:") {
+		t.Fatal(next)
 	}
 }

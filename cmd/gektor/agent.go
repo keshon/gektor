@@ -52,6 +52,12 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 		return fmt.Errorf("workspace: %w", wsErr)
 	}
 	defer ws.Close()
+	for _, directory := range o.references {
+		err = ws.AddReference(directory)
+		if err != nil {
+			return err
+		}
+	}
 	if o.workflowRecipe != "" {
 		path, err := ws.Relative(o.workflowRecipe)
 		if err != nil {

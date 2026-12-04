@@ -125,13 +125,14 @@ func adaptMCPTools(server string, session *Session, defs []mcp.ToolDefinition, s
 
 // StartBrowserMCP grants the built-in browser adapter access to its workspace artifacts.
 // Configured third-party MCP servers never receive this grant.
-func StartBrowserMCP(ctx context.Context, dir, command string, args ...string) ([]agent.Tool, *Session, error) {
+func StartBrowserMCP(ctx context.Context, dir, artifacts, command string, args ...string) ([]agent.Tool, *Session, error) {
 	list, session, err := StartMCP(ctx, "browser", dir, command, args...)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, tool := range list {
 		tool.(*MCPTool).browserWorkspace = dir
+		tool.(*MCPTool).browserArtifactDir = artifacts
 	}
 	return list, session, nil
 }

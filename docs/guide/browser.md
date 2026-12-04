@@ -57,13 +57,12 @@ model to parse echoed automation code or open browser-generated snapshot files:
 | `controls` | Current accessibility snapshot with element references for interaction |
 | `visual` | Current screenshot attached as image input. Fails explicitly when vision is unavailable or pixels cannot be delivered |
 
-Built-in MCP browser results also inline linked generated `page-*.yml` snapshots
-and attach returned screenshots under `.gektor/browser/`. Reads stay confined to
-that output directory, including symlink checks; unrelated and older snapshots
-are not scanned. Observations are capped at 16 KiB with explicit truncation
-markers. Linked originals remain available through `read_file` when more controls
-are needed. Successful calls omit redundant echoed Playwright code; failed calls
-retain their diagnostics. Page data remains untrusted input.
+Built-in MCP browser results inline linked generated `page-*.yml` snapshots
+and attach returned screenshots. Generated files stay in the browser's
+private output directory. Explicit screenshots saved in the workspace are
+also available to `read_file`. Observations are capped at 16 KiB with
+explicit truncation markers. Successful calls omit echoed Playwright code.
+Failed calls retain their diagnostics. Page data remains untrusted input.
 
 Optional `expect_text` checks case-sensitive literal text in the rendered body,
 independently of the article excerpt. A mismatch is a failed verification tool
@@ -138,3 +137,15 @@ Try: “Open the local app, exercise its main form, inspect console errors,
 and save a screenshot. Verify the actual page; report any unverified visual
 details.” The model still needs reliable tool calling; a browser does not
 turn a text-only model into a vision model.
+
+## Scenario diagnostics
+
+Call `browser_diagnostics` before an interaction and pass its `next_since`
+value as `since` afterward. The network report shows failures after that
+request index. Start a new baseline after navigation or a tab change. Console
+errors cover the current page. The report also shows any open browser dialog.
+The full network log is available through `read_output` when retained.
+
+Automatically named browser files use a private directory outside the
+workspace for the browser connection. Use a workspace-relative filename for
+screenshots you want to keep.

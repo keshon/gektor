@@ -251,7 +251,12 @@ func (t Check) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	status := "still running"
-	if exited {
+	t.Procs.mu.Lock()
+	stopped := proc.info.Stopped
+	t.Procs.mu.Unlock()
+	if stopped {
+		status = "stopped"
+	} else if exited {
 		status = "exited cleanly"
 		if exitErr != nil {
 			status = fmt.Sprintf("exited with error: %v", exitErr)
@@ -300,6 +305,12 @@ func (t Stop) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}
 	if err := t.Procs.stop(in.ID); err != nil {
 		return "", err
+	}
+	t.Procs.mu.Lock()
+	stopped := proc.info.Stopped
+	t.Procs.mu.Unlock()
+	if !stopped {
+		return "already exited", nil
 	}
 	return "stopped", nil
 }

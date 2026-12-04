@@ -36,6 +36,7 @@ func TestBrowserMCPIntegration(t *testing.T) {
 		t.Setenv("npm_config_cache", t.TempDir())
 	}
 	root := t.TempDir()
+	artifacts := t.TempDir()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/broken" {
@@ -53,7 +54,7 @@ func TestBrowserMCPIntegration(t *testing.T) {
 		if err := PrepareBrowser(ctx, channel, root, note); err != nil {
 			return nil, nil, err
 		}
-		return StartBrowser(ctx, channel, root)
+		return startBrowser(ctx, channel, root, "", true, artifacts)
 	}}
 	manager, err := mcpmanager.New(filepath.Join(root, "mcp"), root, filepath.Join(root, "credentials"), nil)
 	if err != nil {
@@ -117,7 +118,7 @@ func TestBrowserMCPIntegration(t *testing.T) {
 	if !strings.Contains(out, server.URL) {
 		t.Fatal(out)
 	}
-	snapshots, _ := filepath.Glob(filepath.Join(root, ".gektor", "browser", "*.yml"))
+	snapshots, _ := filepath.Glob(filepath.Join(artifacts, "*.yml"))
 	found := strings.Contains(out, "Calculate")
 	for _, path := range snapshots {
 		b, _ := os.ReadFile(path)
@@ -137,7 +138,7 @@ func TestBrowserMCPIntegration(t *testing.T) {
 		t.Fatal("missing button ref", snapshot)
 	}
 	out = call("browser_click", map[string]any{"element": "Calculate button", "target": ref[1]})
-	snapshots, _ = filepath.Glob(filepath.Join(root, ".gektor", "browser", "*.yml"))
+	snapshots, _ = filepath.Glob(filepath.Join(artifacts, "*.yml"))
 	found = strings.Contains(out, "42")
 	for _, path := range snapshots {
 		b, _ := os.ReadFile(path)
@@ -177,6 +178,20 @@ func TestBrowserMCPIntegration(t *testing.T) {
 	if !strings.Contains(out, "modules/missing.js") {
 		t.Fatal("browser failed to expose the broken import map", out)
 	}
+	diagnostics, err := registry.Run(t.Context(), "browser_diagnostics", json.RawMessage(`{}`))
+	if err != nil || !strings.Contains(diagnostics, "modules/missing.js") || !strings.Contains(diagnostics, "Failures:") {
+		t.Fatal(diagnostics, err)
+	}
+	call("browser_evaluate", map[string]any{"function": `() => { setTimeout(() => alert("Beacon diagnostic fixture"), 25); }`})
+	diagnostics, err = registry.Run(t.Context(), "browser_diagnostics", json.RawMessage(`{}`))
+	if err != nil || !strings.Contains(diagnostics, "Beacon diagnostic fixture") {
+		t.Fatal(diagnostics, err)
+	}
+	call("browser_handle_dialog", map[string]any{"accept": true})
+	if _, err := os.Stat(filepath.Join(root, ".gektor", "browser")); !os.IsNotExist(err) {
+		t.Fatal("automatic browser artifacts entered the workspace", err)
+	}
+
 	call("browser_close", map[string]any{})
 	if attached == 0 {
 		// This server may return a saved screenshot link rather than inline

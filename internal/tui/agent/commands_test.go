@@ -43,6 +43,28 @@ func TestCommand_HelpAndUnknown(t *testing.T) {
 	}
 }
 
+func TestReferenceCommandGrantsMultipleFoldersForOneChat(t *testing.T) {
+	m := sizeModel(t, testModel())
+	m.state = stDone
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	m.baseEnv.WS = ws
+
+	for range 2 {
+		m.command(`/reference "` + t.TempDir() + `"`)
+	}
+	if len(ws.ReferenceDirectories()) != 2 {
+		t.Fatal(ws.ReferenceDirectories())
+	}
+	m.newTask()
+	if len(ws.ReferenceDirectories()) != 0 {
+		t.Fatal("references carried over into a fresh chat")
+	}
+}
+
 func TestCommand_Quit(t *testing.T) {
 	m := sizeModel(t, testModel())
 	m.state = stDone

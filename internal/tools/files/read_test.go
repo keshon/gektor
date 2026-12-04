@@ -48,6 +48,44 @@ func TestReadFile_TruncatesLargeFiles(t *testing.T) {
 	}
 }
 
+func TestReferenceFoldersGrantOnlyReads(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	for _, directory := range []string{t.TempDir(), t.TempDir()} {
+		path := filepath.Join(directory, "guide.txt")
+		if err := os.WriteFile(path, []byte("reference text"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := ws.AddSessionReference(directory); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := json.Marshal(map[string]string{"path": path})
+		out, err := (Read{WS: ws}).Run(t.Context(), args)
+		if err != nil || !strings.Contains(out, "reference text") {
+			t.Fatal(out, err)
+		}
+		listArgs, _ := json.Marshal(map[string]string{"path": directory})
+		out, err = (List{WS: ws}).Run(t.Context(), listArgs)
+		if err != nil || !strings.Contains(out, "guide.txt") {
+			t.Fatal(out, err)
+		}
+		writeArgs, _ := json.Marshal(map[string]string{"path": path, "content": "replacement"})
+		if _, err := (Write{WS: ws}).Run(t.Context(), writeArgs); err == nil {
+			t.Fatal("reference grant allowed writing")
+		}
+	}
+	dirs := ws.ReferenceDirectories()
+	ws.ClearSessionReferences()
+	for _, directory := range dirs {
+		if ws.ReadScope(directory) != ws {
+			t.Fatal("chat grant survived clearing", directory)
+		}
+	}
+}
+
 // Offset pages past truncation: a file larger than the cap reads in
 // windows, and the truncation note points at the next offset instead of
 // a dead end. Without this, bytes past the cap are unreachable —

@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 type Workspace struct {
 	files                 *os.Root
+	referenceMu           sync.RWMutex
+	references            []*Workspace
+	sessionReferences     []*Workspace
 	root                  string
 	instructions          string
 	skillMetadata         string

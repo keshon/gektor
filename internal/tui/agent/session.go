@@ -372,6 +372,9 @@ func (m *Model) startInitial(task string, images []string) error {
 // last-turn state go, the next submitted line starts a fresh run
 // through the sess==nil path in followUp. Bare /new.
 func (m *Model) newTask() {
+	if m.baseEnv.WS != nil {
+		m.baseEnv.WS.ClearSessionReferences()
+	}
 	m.cancelSessionTitle()
 	m.attachmentEpoch++
 	m.seedHistory = nil

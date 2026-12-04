@@ -67,6 +67,7 @@ func (t Read) Attach(args json.RawMessage) ([]string, error) {
 	if in.MetadataOnly || strings.TrimSpace(in.Path) == "" {
 		return nil, nil
 	}
+	t.WS = t.WS.ReadScope(in.Path)
 	full, err := t.WS.Resolve(in.Path)
 	if err != nil {
 		return nil, err
@@ -145,6 +146,7 @@ func (t Read) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		}
 		byteOffset = *in.ByteOffset
 	}
+	t.WS = t.WS.ReadScope(in.Path)
 	full, err := t.WS.Resolve(in.Path)
 	if err != nil {
 		return "", err

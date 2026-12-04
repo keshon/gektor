@@ -88,11 +88,14 @@ func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create subagent: %w", err)
 	}
+	const maxToolCalls = 16
+	sub.LimitToolCalls(maxToolCalls)
 	result, err := sub.Run(ctx, in.Task)
 	if err == nil && strings.TrimSpace(result) == "" {
 		err = fmt.Errorf("subagent returned empty result")
 	}
 	out := formatDelegateReport(sub.Report(), sub.LastRunMutations, result, err, time.Since(started))
+	out = strings.Replace(out, "termination:", fmt.Sprintf("tool_call_limit: %d\ntermination:", maxToolCalls), 1)
 	if id := agent.ToolCallID(ctx); id != "" {
 		out = strings.Replace(out, "DELEGATE\n", "DELEGATE\ndelegate_call_id: "+reportLine(id)+"\n", 1)
 	}

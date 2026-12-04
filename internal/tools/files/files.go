@@ -34,6 +34,7 @@ func (t List) Run(_ context.Context, args json.RawMessage) (string, error) {
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", fmt.Errorf("bad arguments: %w", err)
 	}
+	t.WS = t.WS.ReadScope(in.Path)
 	full, err := t.WS.Resolve(in.Path)
 	if err != nil {
 		return "", err

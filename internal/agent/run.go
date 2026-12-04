@@ -39,6 +39,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		return "", err
 	}
 
+	toolBudgetNotice := false
 	for a.report.Steps < a.cfg.MaxSteps {
 		step := a.report.Steps
 		if err := workCtx.Err(); err != nil {
@@ -47,7 +48,15 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		history = a.acceptInputs(history, a.cfg.Inbox.take(false), &st)
 		history = a.acceptNotifications(ctx, history)
 		history = a.withCapabilityInstructions(history)
+		toolBudgetReached := a.cfg.MaxToolCalls > 0 && a.report.ToolsExecuted >= a.cfg.MaxToolCalls
+		if toolBudgetReached && !toolBudgetNotice {
+			history = a.nudge(history, "tool_call_limit", "Tool-call budget reached. Report verified findings and any remaining work.")
+			toolBudgetNotice = true
+		}
 		req := a.modelRequest(history)
+		if toolBudgetReached {
+			req.Tools = nil
+		}
 		estimate := llm.EstimatePromptTokens(req)
 		promptTokens := st.projectPrompt(estimate)
 		if a.maybeCompact(&history, llm.Usage{PromptTokens: promptTokens}, &st, workCtx) {
@@ -55,6 +64,9 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			history = a.withDirective(history)
 			history = a.withCapabilityInstructions(history)
 			req = a.modelRequest(history)
+			if toolBudgetReached {
+				req.Tools = nil
+			}
 			estimate = llm.EstimatePromptTokens(req)
 			promptTokens = estimate
 			a.saveState(history)

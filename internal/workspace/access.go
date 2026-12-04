@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -37,8 +38,97 @@ func (w *Workspace) Resolve(name string) (string, error) {
 	return filepath.Join(w.root, rel), nil
 }
 
-func (w *Workspace) Close() error { return w.files.Close() }
-func (w *Workspace) FS() fs.FS    { return w.files.FS() }
+func (w *Workspace) Close() error {
+	err := w.files.Close()
+	w.referenceMu.Lock()
+	defer w.referenceMu.Unlock()
+	for _, reference := range w.references {
+		err = errors.Join(err, reference.files.Close())
+	}
+	for _, reference := range w.sessionReferences {
+		err = errors.Join(err, reference.files.Close())
+	}
+	return err
+}
+
+// AddReference grants read-tool access to a directory for this workspace lifetime.
+// The caller supplies operator-approved paths before starting work.
+func (w *Workspace) AddReference(directory string) error {
+	return w.addReference(directory, false)
+}
+
+func (w *Workspace) AddSessionReference(directory string) error {
+	return w.addReference(directory, true)
+}
+
+func (w *Workspace) addReference(directory string, session bool) error {
+	if !filepath.IsAbs(directory) {
+		return fmt.Errorf("reference directory must be absolute")
+	}
+	directory = filepath.Clean(directory)
+	w.referenceMu.Lock()
+	defer w.referenceMu.Unlock()
+	for _, roots := range [][]*Workspace{w.references, w.sessionReferences} {
+		for _, reference := range roots {
+			if reference.root == directory {
+				return nil
+			}
+		}
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return fmt.Errorf("open reference directory: %w", err)
+	}
+	reference := &Workspace{root: directory, files: root}
+	if session {
+		w.sessionReferences = append(w.sessionReferences, reference)
+	} else {
+		w.references = append(w.references, reference)
+	}
+	return nil
+}
+
+func (w *Workspace) ClearSessionReferences() {
+	w.referenceMu.Lock()
+	defer w.referenceMu.Unlock()
+	for _, reference := range w.sessionReferences {
+		_ = reference.files.Close()
+	}
+	w.sessionReferences = nil
+}
+
+func (w *Workspace) ReferenceDirectories() []string {
+	w.referenceMu.RLock()
+	defer w.referenceMu.RUnlock()
+	var dirs []string
+	for _, roots := range [][]*Workspace{w.references, w.sessionReferences} {
+		for _, reference := range roots {
+			dirs = append(dirs, reference.root)
+		}
+	}
+	return dirs
+}
+
+// ReadScope selects an approved directory for an explicit absolute reference path.
+// Only read-only file tools use this method.
+func (w *Workspace) ReadScope(name string) *Workspace {
+	if _, err := w.Relative(name); err == nil {
+		return w
+	}
+	if filepath.IsAbs(name) {
+		w.referenceMu.RLock()
+		defer w.referenceMu.RUnlock()
+		for _, roots := range [][]*Workspace{w.references, w.sessionReferences} {
+			for _, reference := range roots {
+				if _, err := reference.Relative(name); err == nil {
+					return reference
+				}
+			}
+		}
+	}
+	return w
+}
+func (w *Workspace) FS() fs.FS { return w.files.FS() }
 
 func (w *Workspace) Open(name string) (*os.File, error) {
 	rel, err := w.Relative(name)

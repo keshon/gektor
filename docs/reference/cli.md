@@ -576,3 +576,13 @@ SSH profiles may use `password_ref` or `passphrase_ref` IDs created through the
 Windows TUI's masked prompt. They are alternatives to the corresponding `_env`
 fields. `ssh list` shows IDs, never the saved values. There are no raw-secret CLI
 flags. See [saved credential storage](ssh.md#saved-passwords-and-key-passphrases).
+
+## Read-only references
+
+Repeat `-read-reference <absolute-directory>` to grant `list_files` and
+`read_file` access to reference folders for this launch. Each folder may be
+on a different drive. Use absolute paths when asking Agent to read a reference.
+
+In the TUI, run `/reference <absolute-directory>` once per folder. Use
+`/reference` to see the current list. TUI grants clear when you switch or
+start a chat. Reference folders do not supply automatic instructions or skills.

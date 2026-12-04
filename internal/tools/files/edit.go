@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/keshon/gektor/internal/agent"
+	tooloutput "github.com/keshon/gektor/internal/tools/output"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -88,7 +89,7 @@ func (Patch) Schema() json.RawMessage {
 	}`)
 }
 
-func (t Patch) Run(_ context.Context, args json.RawMessage) (string, error) {
+func (t Patch) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	var in struct {
 		Path       string `json:"path"`
 		OldContent string `json:"old_content"`
@@ -165,7 +166,10 @@ func (t Patch) Run(_ context.Context, args json.RawMessage) (string, error) {
 			summary += fmt.Sprintf("; line numbers below the edit shifted by %+d", delta)
 		}
 
-		out := "ok: " + summary + "\n" + unifiedDiff(in.Path, content, newContent)
-		return out, nil
+		diff := unifiedDiff(in.Path, content, newContent)
+		if store := tooloutput.FromContext(ctx); store != nil {
+			diff = store.Limit(diff, 3000)
+		}
+		return "ok: " + summary + "\n" + diff, nil
 	})
 }

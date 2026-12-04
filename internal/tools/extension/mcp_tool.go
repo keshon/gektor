@@ -74,16 +74,17 @@ func boundedToolName(raw string) string {
 type MCPTool struct {
 	// Set only by the built-in browser launcher. Other MCP servers do not
 	// gain automatic filesystem access from links in their responses.
-	browserWorkspace string
-	workspace        string
-	secrets          []string
-	timeout          time.Duration
-	client           mcpCaller
-	server           string
-	def              mcp.ToolDefinition
-	toolName         string
-	imageMu          sync.Mutex
-	images           map[string][][]string
+	browserWorkspace   string
+	browserArtifactDir string
+	workspace          string
+	secrets            []string
+	timeout            time.Duration
+	client             mcpCaller
+	server             string
+	def                mcp.ToolDefinition
+	toolName           string
+	imageMu            sync.Mutex
+	images             map[string][][]string
 }
 
 func (t *MCPTool) Name() string { return t.toolName }
@@ -101,6 +102,17 @@ func (t *MCPTool) Description() string {
 }
 
 func (t *MCPTool) Schema() json.RawMessage {
+	if t.browserWorkspace != "" && t.def.Name == "browser_network_requests" {
+		var schema map[string]any
+		err := json.Unmarshal(t.def.InputSchema, &schema)
+		if properties, ok := schema["properties"].(map[string]any); err == nil && ok {
+			properties["since"] = map[string]any{"type": "integer", "minimum": 0}
+			encoded, err := json.Marshal(schema)
+			if err == nil {
+				return encoded
+			}
+		}
+	}
 	if len(t.def.InputSchema) > 0 {
 		return t.fileSchema()
 	}
@@ -116,6 +128,19 @@ func (t *MCPTool) Run(ctx context.Context, args json.RawMessage) (output string,
 	err := json.Unmarshal(args, &params)
 	if err != nil {
 		return "", fmt.Errorf("bad arguments: %w", err)
+	}
+	network := t.browserWorkspace != "" && t.def.Name == "browser_network_requests"
+	since := 0
+	if network {
+		if raw, ok := params["since"]; ok {
+			index, ok := raw.(float64)
+			if !ok || index < 0 || index > 1<<31-1 || index != float64(int(index)) {
+				return "", fmt.Errorf("since must be a nonnegative request index")
+			}
+			since = int(index)
+			delete(params, "since")
+			params["static"] = true
+		}
 	}
 	err = t.expandFiles(params)
 	if err != nil {
@@ -191,8 +216,11 @@ func (t *MCPTool) Run(ctx context.Context, args json.RawMessage) (output string,
 	if result.IsError {
 		return out, fmt.Errorf("mcp %s/%s reported an error", t.server, t.def.Name)
 	}
+	if network && params["filename"] == nil {
+		out = browserNetworkSummary(callCtx, redactCredentials(out, t.secrets), since)
+	}
 	if t.browserWorkspace != "" {
-		out, pictures = browserArtifacts(callCtx, t.browserWorkspace, t.def.Name, out, pictures)
+		out, pictures = browserArtifacts(callCtx, t.browserWorkspace, t.def.Name, out, pictures, t.browserArtifactDir)
 	}
 	if len(pictures) > 0 {
 		t.imageMu.Lock()

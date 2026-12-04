@@ -28,6 +28,7 @@ type Config struct {
 	SystemSections []llm.PromptSection
 	OnPrompt       func(llm.ContextReport)
 	MaxSteps       int
+	MaxToolCalls   int
 	// RunTimeout includes work and a short tool-free closing phase. Zero disables it.
 	RunTimeout    time.Duration
 	MaxTokens     int
@@ -112,6 +113,9 @@ const DefaultCompactKeepSteps = 8
 
 // New applies execution defaults and retains cfg's service references.
 // The caller owns those services; use one Agent for sequential runs.
+// LimitToolCalls sets a tool budget on a freshly constructed agent before it runs.
+func (a *Agent) LimitToolCalls(limit int) { a.cfg.MaxToolCalls = limit }
+
 func New(cfg Config) *Agent {
 	if cfg.ToolHint == nil {
 		cfg.ToolHint = hintResolver(cfg.Tools)

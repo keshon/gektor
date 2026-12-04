@@ -45,6 +45,7 @@ func (a *Agent) executeToolCalls(ctx context.Context, st *runState, step int, fi
 }
 
 func (a *Agent) runToolBatch(ctx context.Context, st *runState, batch *toolBatch) {
+	remaining := a.cfg.MaxToolCalls - a.report.ToolsExecuted
 	runOne := func(i int) {
 		entry := &batch.entries[i]
 		call := entry.call
@@ -123,6 +124,13 @@ func (a *Agent) runToolBatch(ctx context.Context, st *runState, batch *toolBatch
 		entry := &batch.entries[i]
 		if entry.err != nil {
 			continue
+		}
+		if a.cfg.MaxToolCalls > 0 {
+			if remaining <= 0 {
+				entry.err = fmt.Errorf("tool-call budget reached (%d); report verified progress and remaining work", a.cfg.MaxToolCalls)
+				continue
+			}
+			remaining--
 		}
 		if a.cfg.Tools.ModeOf(entry.call.Name) == Concurrent {
 			concurrent = append(concurrent, i)

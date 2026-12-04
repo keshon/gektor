@@ -83,6 +83,7 @@ func commands() []command {
 		{name: "/quit", immediate: true, summary: "Quit"},
 		{name: "/paste-image", immediate: true, summary: "Attach an image from the clipboard"},
 		{name: "/detach", arg: "N", immediate: true, summary: "Remove a draft image by number"},
+		{name: "/reference", arg: "[dir]", immediate: true, summary: "Show or grant read-only reference folders"},
 	}
 }
 
@@ -185,6 +186,9 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "memory":
 		m.memoryCommand(arg)
+		return m, nil
+	case "reference":
+		m.referenceCommand(arg)
 		return m, nil
 	case "q", "quit":
 		m.cancelEvaluation()
@@ -504,4 +508,29 @@ func (m *Model) applyMode(mode string) error {
 	m.sess = nextSession
 	m.appendBlock(markerBlock("Mode: " + m.modeName()))
 	return nil
+}
+
+func (m *Model) referenceCommand(arg string) {
+	ws := m.baseEnv.WS
+	if ws == nil {
+		m.chrome.Open("Read-only references", []string{"No workspace is open."})
+		return
+	}
+	directory := strings.Trim(strings.TrimSpace(arg), `"`)
+	if directory != "" {
+		if m.state != stDone {
+			m.chrome.Open("Read-only references", []string{"Wait for the current turn to finish before adding a folder."})
+			return
+		}
+		err := ws.AddSessionReference(directory)
+		if err != nil {
+			m.chrome.Open("Read-only references", []string{err.Error()})
+			return
+		}
+	}
+	dirs := ws.ReferenceDirectories()
+	if len(dirs) == 0 {
+		dirs = []string{"Use /reference followed by an absolute directory. Repeat for more folders."}
+	}
+	m.chrome.Open("Read-only references", dirs)
 }

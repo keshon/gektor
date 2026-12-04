@@ -98,5 +98,12 @@ func (w *Workspace) InstructionSections() (project, skills string) {
 	}
 	// Rebuild only routing metadata when constructing a task. Approved or retired
 	// skills must be visible without reopening the workspace; guides stay lazy.
-	return strings.TrimSuffix(w.instructions, w.skillMetadata), w.skillCatalog()
+	project = strings.TrimSuffix(w.instructions, w.skillMetadata)
+	if dirs := w.ReferenceDirectories(); len(dirs) > 0 {
+		project += "\nRead-only references for list_files and read_file (use absolute paths):"
+		for _, directory := range dirs {
+			project += fmt.Sprintf("\n- %q", directory)
+		}
+	}
+	return project, w.skillCatalog()
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
+	tooloutput "github.com/keshon/gektor/internal/tools/output"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -30,7 +31,8 @@ func testManagedNativeHTTPServerLifecycle(t *testing.T, arguments []string) {
 	defer procs.StopAll()
 	t.Setenv("GEKTOR_EXEC_HELPER", "1")
 	args, _ := json.Marshal(map[string]any{"program": os.Args[0], "args": arguments})
-	out, err := (StartProgram{WS: ws, Procs: procs, SettleTime: 100 * time.Millisecond}).Run(t.Context(), args)
+	ctx := tooloutput.New(t.TempDir()).Context(t.Context())
+	out, err := (StartProgram{WS: ws, Procs: procs, SettleTime: 100 * time.Millisecond}).Run(ctx, args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +67,10 @@ func testManagedNativeHTTPServerLifecycle(t *testing.T, arguments []string) {
 	stopArgs, _ := json.Marshal(map[string]any{"id": id})
 	if _, err = (Stop{Procs: procs}).Run(t.Context(), stopArgs); err != nil {
 		t.Fatal(err)
+	}
+	notes := procs.Notifications(ctx)
+	if len(notes) != 1 || !strings.Contains(notes[0], id+" stopped") {
+		t.Fatal(notes)
 	}
 	response, err = client.Get(match[1])
 	if err == nil {

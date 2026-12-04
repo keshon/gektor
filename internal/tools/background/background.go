@@ -30,6 +30,7 @@ type bgProc struct {
 	done     chan struct{}
 	scope    string
 	notified bool
+	stopping bool
 }
 
 // Processes tracks commands started without blocking on them —
@@ -121,12 +122,14 @@ func (p *Processes) Notifications(ctx context.Context) []string {
 	defer p.mu.Unlock()
 	var notes []string
 	for id, proc := range p.procs {
-		if !proc.exited || proc.notified || proc.scope != store.Scope() {
+		if !proc.exited || proc.notified || proc.stopping || proc.scope != store.Scope() {
 			continue
 		}
 		proc.notified = true
 		status := "completed"
-		if proc.exitErr != nil {
+		if proc.info.Stopped {
+			status = "stopped"
+		} else if proc.exitErr != nil {
 			status = "failed"
 		}
 		note := fmt.Sprintf("Background process %s %s. Read logs if needed: check_background {\"id\":%q,\"cursor\":0}.", id, status, id)
@@ -166,6 +169,9 @@ func (p *Processes) stop(id string) error {
 	p.mu.Lock()
 	exited := proc.exited
 	pid := proc.info.PID
+	if !exited && pid != 0 {
+		proc.stopping = true
+	}
 	p.mu.Unlock()
 	if !exited && pid == 0 {
 		return fmt.Errorf("process %q is still starting", id)
@@ -175,7 +181,14 @@ func (p *Processes) stop(id string) error {
 	}
 
 	killErr := proc.group.Kill(proc.cmd)
-	if p.waitExited(id, stopGrace) {
+	stopped := p.waitExited(id, stopGrace)
+	p.mu.Lock()
+	proc.stopping = false
+	if stopped && !exited && killErr == nil {
+		proc.info.Stopped = true
+	}
+	p.mu.Unlock()
+	if stopped {
 		proc.group.Release()
 		return nil
 	}

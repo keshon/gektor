@@ -43,6 +43,8 @@ func TestStartupContextMatchesRequest(t *testing.T) {
 
 func TestBrowserEnabledStartupStaysWithinPromptBudget(t *testing.T) {
 	e := testEnv(t)
+	client := &recordingClient{}
+	e.Client = client
 	e.Browser = &toolbrowser.Browser{Channel: "chrome", Dir: e.WS.Root()}
 	e.Capabilities = append(e.Capabilities, e.Browser.Capability())
 	a, aErr := Interactive(e, "", "", func(context.Context, string) (string, error) { return "", nil }, nil)
@@ -54,7 +56,13 @@ func TestBrowserEnabledStartupStaysWithinPromptBudget(t *testing.T) {
 	if report.EstimatedTokens > 5350 {
 		t.Fatalf("startup estimate %d exceeds 5350; keep instructions dense and optional tools deferred", report.EstimatedTokens)
 	}
-	for _, def := range report.Tools {
+	if _, err := a.Run(t.Context(), "Explain this project"); err != nil {
+		t.Fatal(err)
+	}
+	if len(client.reqs) != 1 {
+		t.Fatal("expected a single startup request", len(client.reqs))
+	}
+	for _, def := range client.reqs[0].Tools {
 		if def.Name == "browser_observe" || strings.HasPrefix(def.Name, "mcp__browser__") {
 			t.Fatal("browser schema loaded at startup", def.Name)
 		}

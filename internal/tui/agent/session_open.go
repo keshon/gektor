@@ -89,6 +89,9 @@ func (m *Model) activateSavedSession(cur sessionEntry, snapshot conversation.Sna
 	}
 
 	m.saveDraft()
+	if m.baseEnv.WS != nil && stateFile != m.stateFile {
+		m.baseEnv.WS.ClearSessionReferences()
+	}
 	m.cancelSessionTitle()
 	m.approvals.Reset()
 	m.sess = sess
