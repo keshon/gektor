@@ -96,6 +96,9 @@ func (c *Client) request(ctx context.Context, req llm.ChatRequest, stream bool) 
 			httpReq.Header.Set(k, v)
 		}
 	}
+	if req.OnProgress != nil {
+		req.OnProgress(llm.Progress{Phase: "waiting", Subphase: "sending", Transport: llm.TransportHTTP})
+	}
 
 	return httpReq, nil
 }

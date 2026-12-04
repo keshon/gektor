@@ -13,6 +13,11 @@ type Client interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatResponse, error)
 }
 
+// RunScopedClient can bind a transport to one agent run.
+type RunScopedClient interface {
+	BeginRun(context.Context) (context.Context, func())
+}
+
 // Streamer is implemented by backends that can deliver a turn
 // incrementally. Reasoning and content arrive as separate callbacks rather
 // than one merged stream, because a thinking model reports deliberation
@@ -69,6 +74,7 @@ type ChatRequest struct {
 // Progress separates server-reported prompt processing from generated output.
 // Estimated counters are display-only; final Usage remains authoritative.
 type Progress struct {
+	Transport                                                     string
 	HTTPStatus                                                    int
 	Request                                                       int
 	Attempt                                                       int
@@ -82,6 +88,11 @@ type Progress struct {
 	Detail                                                        string
 	Subphase                                                      string
 }
+
+const (
+	TransportHTTP      = "HTTP"
+	TransportWebSocket = "WS"
+)
 
 // Usage reports the backend's own tokenizer counts, not a tiktoken
 // approximation, which would measure the wrong vocabulary for a local

@@ -15,6 +15,8 @@ import (
 // Client retains its authentication source and launch options. Configure
 // reasoning before making requests; usage totals have their own lock.
 type Client struct {
+	UseWebSocket bool // Set before starting a run.
+
 	reasoningEffort   string
 	reasoningSummary  bool
 	streamIdleTimeout time.Duration
@@ -24,6 +26,7 @@ type Client struct {
 	tokenSource    func(context.Context) (string, error)
 	replayScope    string
 	apiKeyRoute    bool
+	compatible     bool
 
 	mu          sync.Mutex // guards usage totals
 	totalPrompt int
@@ -40,6 +43,14 @@ func NewAPI(baseURL, model, key string, client *http.Client) *Client {
 	})
 	c.apiKeyRoute = true
 	c.http = client
+	return c
+}
+
+// NewCompatibleWebSocket probes a custom route and leaves HTTP to its caller.
+func NewCompatibleWebSocket(baseURL, model, key string, client *http.Client) *Client {
+	c := NewAPI(baseURL, model, key, client)
+	c.UseWebSocket = true
+	c.compatible = true
 	return c
 }
 

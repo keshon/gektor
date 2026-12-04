@@ -26,6 +26,10 @@ Open **Settings > Model connection** and choose a **Provider**.
 - **OpenRouter** uses `https://openrouter.ai/api/v1` by default.
 - **OpenAI-compatible** takes the API root supplied by your service, including `/v1` where required.
 
+For custom OpenAI-compatible endpoints, GEKTOR tries Responses over WebSocket
+and falls back to HTTP Chat Completions when the endpoint rejects that
+protocol. No setting is required.
+
 For a provider that accepts bearer keys, choose **Authentication**:
 
 - **None** sends no key. Use it for a server that allows unauthenticated requests.

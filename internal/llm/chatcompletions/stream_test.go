@@ -60,10 +60,10 @@ func TestPrefillTimingsDoNotReplaceFullPromptSize(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(updates) != 4 {
+			if len(updates) != 5 || updates[0].Transport != llm.TransportHTTP || updates[0].Subphase != "sending" {
 				t.Fatalf("updates: %+v", updates)
 			}
-			for i, p := range updates[:3] {
+			for i, p := range updates[1:4] {
 				processed := cached + (i+1)*512
 				if p.Phase != "prefill" || p.PromptTokens != total || p.ProcessedTokens != processed || p.CachedTokens != cached || p.Estimated {
 					t.Fatalf("prefill %d: %+v", i, p)

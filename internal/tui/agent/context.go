@@ -14,6 +14,7 @@ import (
 )
 
 type usageState struct {
+	transport  string
 	breakdown  llm.ContextReport
 	source     string
 	at         time.Time

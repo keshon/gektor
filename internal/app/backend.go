@@ -19,6 +19,13 @@ type usageClient interface {
 	CachedTotal() int
 }
 
+func (b *Backend) BeginRun(ctx context.Context) (context.Context, func()) {
+	if client, ok := b.usageClient.(llm.RunScopedClient); ok {
+		return client.BeginRun(ctx)
+	}
+	return ctx, func() {}
+}
+
 func (b *Backend) SetDebug(w io.Writer) {
 
 	if b.setDebug != nil {

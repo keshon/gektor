@@ -168,8 +168,13 @@ func NewBackend(ctx context.Context, o BackendOptions) (*Backend, error) {
 		if d.ID == "openai" && strings.TrimRight(o.URL, "/") == openai.API &&
 			(o.Model == "gpt-6.2-sol" || strings.HasPrefix(o.Model, "gpt-6.2-sol-") ||
 				o.Model == "gpt-6.2-astra" || strings.HasPrefix(o.Model, "gpt-6.2-astra-")) {
-			b.usageClient = responses.NewAPI(o.URL, o.Model, key, b.httpClient)
+			client := responses.NewAPI(o.URL, o.Model, key, b.httpClient)
+			client.UseWebSocket = true
+			b.usageClient = client
 			b.setDebug, b.setDRY = nil, nil
+		} else if d.ID == "openai" && strings.TrimRight(o.URL, "/") != openai.API {
+			socket := responses.NewCompatibleWebSocket(o.URL, o.Model, key, b.httpClient)
+			b.usageClient = &compatibleWebSocket{http: c, socket: socket}
 		}
 	default:
 		return nil, fmt.Errorf("unsupported protocol %q", d.Protocol)

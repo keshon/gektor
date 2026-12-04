@@ -86,7 +86,7 @@ func (m *Model) headerBadges() []screen.Badge {
 		available -= runWidth
 	}
 	if available >= 6 {
-		candidates = append(candidates, screen.Badge{ID: "model", Label: strings.TrimSpace(cellLine(modelLabel(m.displayedModel()), available))})
+		candidates = append(candidates, screen.Badge{ID: "model", Label: m.modelBadgeLabel(available)})
 	}
 	if showRun {
 		candidates = append(candidates, run)
@@ -124,8 +124,7 @@ func (m *Model) composerBadges(mode, activity, context string, width int) []scre
 		available -= 7
 	}
 	if available >= 6 {
-		model := strings.TrimSpace(cellLine(modelLabel(m.displayedModel()), available))
-		badges = append(badges, screen.Badge{ID: "model", Label: model})
+		badges = append(badges, screen.Badge{ID: "model", Label: m.modelBadgeLabel(available)})
 	}
 	badges = append(badges, screen.Badge{ID: "activity", Label: right})
 	x := 0
@@ -138,6 +137,15 @@ func (m *Model) composerBadges(mode, activity, context string, width int) []scre
 		x = badges[i].End
 	}
 	return badges
+}
+
+func (m *Model) modelBadgeLabel(width int) string {
+	prefix := ""
+	if m.usage.transport != "" && width >= 6+len(m.usage.transport)+2 {
+		prefix = m.usage.transport + "  "
+	}
+	model := strings.TrimSpace(cellLine(modelLabel(m.displayedModel()), width-len(prefix)))
+	return prefix + model
 }
 
 func (m *Model) badgeLine(badges []screen.Badge) string {
@@ -235,6 +243,9 @@ func (m *Model) badgeItems(menu string) []screen.MenuItem {
 		transport := "Request / response"
 		if m.streaming {
 			transport = "Streaming"
+		}
+		if m.usage.transport != "" {
+			transport = m.usage.transport + " · " + transport
 		}
 		rows := []screen.MenuItem{info("Model: " + nonEmpty(m.displayedModel())), info("Backend: " + nonEmpty(m.backendKind)), info("Endpoint: " + nonEmpty(m.backendURL)), info("Transport: " + transport), info(fmt.Sprintf("Context budget: %d tokens", m.limit)), info(fmt.Sprintf("Response budget: %d tokens", m.responseCap))}
 		if m.contextWindow > 0 {

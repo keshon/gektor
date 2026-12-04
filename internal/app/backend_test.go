@@ -66,6 +66,31 @@ func TestCatalogEndpointsAndConstructionAgree(t *testing.T) {
 	}
 }
 
+func TestWebSocketRunSelectsOfficialAndCustomResponsesRoutes(t *testing.T) {
+	for _, tt := range []struct {
+		url, model string
+		want       bool
+	}{
+		{"https://api.openai.com/v1", "gpt-6.2-sol", true},
+		{"https://api.openai.com/v1", "gpt-6.2-astra", true},
+		{"https://api.openai.com/v1", "gpt-4.1", false},
+		{"https://example.test/v1", "custom-model", true},
+	} {
+		ctx := t.Context()
+		backend, err := app.NewBackend(ctx, app.BackendOptions{
+			Kind: "openai", URL: tt.url, Model: tt.model, APIKey: "fixture",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, closeRun := backend.BeginRun(ctx)
+		closeRun()
+		if (run != ctx) != tt.want {
+			t.Fatalf("%s %s: unexpected WebSocket run scope", tt.url, tt.model)
+		}
+	}
+}
+
 func TestDiscoveryUsesInferenceConnectionHeaders(t *testing.T) {
 	t.Setenv("GEKTOR_SITE_TITLE", "test-app")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -89,6 +89,9 @@ func (o *sessionObserver) progress(p llm.Progress) {
 		"duration_ms": p.DurationMS,
 		"outcome":     p.Outcome,
 	}
+	if p.Transport != "" {
+		fields["transport"] = p.Transport
+	}
 	o.emitter.Emit("progress", fields)
 	if o.previous.OnProgress != nil {
 		o.previous.OnProgress(p)

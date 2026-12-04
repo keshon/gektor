@@ -10,9 +10,36 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/pkg/tui/screen"
 )
+
+func TestTransportAppearsBetweenSteeringAndModel(t *testing.T) {
+	defer screen.SetModern(false)
+	for _, style := range []string{"commander", "modern"} {
+		t.Run(style, func(t *testing.T) {
+			m := sizeModelTo(t, testModel(), 120, 25)
+			m.applyAppearance(config.Appearance{Style: style})
+			m.state, m.steering, m.modelName = stDone, true, "test-model"
+			line := func() string { return ansi.Strip(m.badgeLine(m.headerBadges())) }
+			if strings.Contains(line(), "HTTP") || strings.Contains(line(), "WS") {
+				t.Fatal("transport shown before a request", line())
+			}
+			for _, transport := range []string{llm.TransportWebSocket, llm.TransportHTTP} {
+				m.handleEvent(events.Event{Name: "progress", Fields: map[string]any{"phase": "waiting", "transport": transport}})
+				m.handleEvent(events.Event{Name: "progress", Fields: map[string]any{"phase": "request_done"}})
+				if !strings.Contains(line(), "STEER  "+transport+"  test-model") {
+					t.Fatal("unexpected badge placement", line())
+				}
+			}
+			if m.modelBadgeLabel(8) != cellLine("test-model", 8) {
+				t.Fatal("transport crowded out the model", m.modelBadgeLabel(8))
+			}
+		})
+	}
+}
 
 func TestHeaderMenusPreserveDraftAndFrame(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {

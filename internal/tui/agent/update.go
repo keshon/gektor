@@ -386,6 +386,10 @@ func (m *Model) handleEvent(ev harness.Event) {
 		m.progress.CacheKnown, _ = ev.Fields["cache_known"].(bool)
 		m.progress.Subphase, _ = ev.Fields["subphase"].(string)
 		m.progress.Detail, _ = ev.Fields["detail"].(string)
+		transport, _ := ev.Fields["transport"].(string)
+		if transport == llm.TransportHTTP || transport == llm.TransportWebSocket {
+			m.usage.transport = transport
+		}
 		if phase == "reasoning" || phase == "generating" || phase == "tool_call" {
 			m.usage.liveModel = true
 			if m.firstToken.IsZero() {

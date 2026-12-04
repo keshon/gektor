@@ -119,13 +119,16 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 		}
 
 		for _, call := range m.ToolCalls {
-			input = append(input, map[string]any{
+			item := map[string]any{
 				"type":      "function_call",
 				"call_id":   call.ID,
 				"name":      call.Name,
-				"namespace": "gektor",
 				"arguments": string(call.Arguments),
-			})
+			}
+			if !c.compatible {
+				item["namespace"] = "gektor"
+			}
+			input = append(input, item)
 		}
 	}
 
@@ -135,6 +138,12 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 		"store":   false,
 		"stream":  true,
 		"include": []string{"reasoning.encrypted_content"},
+	}
+	if c.compatible {
+		delete(wire, "include")
+		if req.Temperature > 0 {
+			wire["temperature"] = req.Temperature
+		}
 	}
 	if c.reasoningEffort != "" || c.reasoningSummary {
 		reasoning := map[string]string{}
@@ -162,12 +171,16 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 			})
 		}
 
-		wire["tools"] = []any{map[string]any{
-			"type":        "namespace",
-			"name":        "gektor",
-			"description": "GEKTOR tools, executed locally under its permission policy.",
-			"tools":       tools,
-		}}
+		if c.compatible {
+			wire["tools"] = tools
+		} else {
+			wire["tools"] = []any{map[string]any{
+				"type":        "namespace",
+				"name":        "gektor",
+				"description": "GEKTOR tools, executed locally under its permission policy.",
+				"tools":       tools,
+			}}
+		}
 	}
 
 	if req.JSONSchema != "" {
@@ -185,7 +198,11 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 
 	// Only the project-key route accepts a server-side output limit.
 	if c.apiKeyRoute && req.MaxTokens > 0 {
-		wire["max_output_tokens"] = max(req.MaxTokens, 16)
+		limit := req.MaxTokens
+		if !c.compatible {
+			limit = max(limit, 16)
+		}
+		wire["max_output_tokens"] = limit
 	}
 	body, err := json.Marshal(wire)
 
@@ -193,6 +210,7 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 }
 
 type responseEnvelope struct {
+	ID     string            `json:"id"`
 	Status string            `json:"status"`
 	Output []json.RawMessage `json:"output"`
 	Error  struct {
@@ -237,6 +255,13 @@ func (c *Client) responses(ctx context.Context, req llm.ChatRequest, onReasoning
 		return llm.ChatResponse{}, err
 	}
 
+	run, _ := ctx.Value(webSocketRunKey{}).(*webSocketRun)
+	if run != nil && run.client == c {
+		result, handled, err := run.send(ctx, req, body, token, onReasoning, onContent)
+		if handled {
+			return result, err
+		}
+	}
 	result, err := c.sendResponses(ctx, req, body, token, onReasoning, onContent)
 	if api, ok := llm.AsAPIError(err); fallback && ok && api.Status == http.StatusBadRequest && !api.Overflow {
 		err = fmt.Errorf("provider rejected normalized continuation after incompatible replay state was discarded; start a new session or restore the original connection, model and unchanged history: %w", err)
@@ -246,21 +271,9 @@ func (c *Client) responses(ctx context.Context, req llm.ChatRequest, onReasoning
 }
 
 // sendResponses is also used by protocol tests with a local SSE server.
-func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []byte, token string, onReasoning, onContent func(string)) (result llm.ChatResponse, resultErr error) {
+func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []byte, token string, onReasoning, onContent func(string)) (llm.ChatResponse, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-
-	partial := llm.Message{Role: llm.RoleAssistant}
-	defer func() {
-		if resultErr != nil {
-			if cause := context.Cause(ctx); cause != nil {
-				resultErr = cause
-			}
-
-			// Keep what observers already saw, but never authorize a partial call.
-			result = llm.ChatResponse{Message: partial, FinishReason: "incomplete_stream"}
-		}
-	}()
 
 	request, err := http.NewRequestWithContext(ctx, "POST", strings.TrimSuffix(c.baseURL, "/")+"/responses", bytes.NewReader(body))
 	if err != nil {
@@ -272,9 +285,10 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 	request.Header.Set("Accept", "text/event-stream")
 	if req.OnProgress != nil {
 		req.OnProgress(llm.Progress{
-			Phase:    "waiting",
-			Subphase: "sending",
-			Detail:   "Sending Responses request",
+			Phase:     "waiting",
+			Subphase:  "sending",
+			Transport: llm.TransportHTTP,
+			Detail:    "Sending Responses request",
 		})
 	}
 
@@ -344,7 +358,39 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 8192), 8<<20)
-	var eventData []string
+	next := func() ([]byte, error) {
+		var eventData []string
+		for scanner.Scan() {
+			idle.Reset(c.idleTimeout())
+			line := scanner.Text()
+			if strings.HasPrefix(line, "data:") {
+				eventData = append(eventData, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+			}
+			if line == "" && len(eventData) > 0 {
+				return []byte(strings.Join(eventData, "\n")), nil
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			return nil, fmt.Errorf("ChatGPT stream: %w", err)
+		}
+		return nil, llm.ErrIncompleteStream
+	}
+	return c.readResponses(ctx, req, resp.Header.Get("x-request-id"), next, onReasoning, onContent, nil)
+}
+
+func (c *Client) readResponses(ctx context.Context, req llm.ChatRequest, requestID string, next func() ([]byte, error), onReasoning, onContent func(string), completed func(responseEnvelope)) (result llm.ChatResponse, resultErr error) {
+	partial := llm.Message{Role: llm.RoleAssistant}
+	defer func() {
+		if resultErr != nil {
+			if cause := context.Cause(ctx); cause != nil {
+				resultErr = cause
+			}
+
+			// Keep what observers already saw, but never authorize a partial call.
+			result = llm.ChatResponse{Message: partial, FinishReason: "incomplete_stream"}
+		}
+	}()
+
 	completedItems := map[int]json.RawMessage{}
 	firstEvent := true
 	process := func(raw []byte) (llm.ChatResponse, bool, error) {
@@ -354,8 +400,6 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 			Type        string           `json:"type"`
 			Delta       string           `json:"delta"`
 			Response    responseEnvelope `json:"response"`
-			Code        string           `json:"code"`
-			Message     string           `json:"message"`
 		}
 		if string(raw) == "[DONE]" {
 			return llm.ChatResponse{}, false, nil
@@ -413,10 +457,12 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 			}
 
 			out, err := c.decodeResponse(ev.Response)
-
+			if err == nil && completed != nil {
+				completed(ev.Response)
+			}
 			return out, true, err
 		case "response.failed":
-			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(ev.Response.Error), resp.Header.Get("x-request-id"), c.apiKeyRoute)
+			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(ev.Response.Error), requestID, c.apiKeyRoute)
 		case "response.incomplete":
 			if c.apiKeyRoute && ev.Response.Incomplete.Reason == "max_output_tokens" {
 				out, err := c.decodeResponse(ev.Response)
@@ -436,42 +482,26 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 			}
 			return llm.ChatResponse{FinishReason: "length"}, true, fmt.Errorf("ChatGPT response incomplete: %s", ev.Response.Incomplete.Reason)
 		case "error":
-			return llm.ChatResponse{}, true, responseFailure(0, mustJSON(map[string]any{"code": ev.Code, "message": ev.Message}), resp.Header.Get("x-request-id"), c.apiKeyRoute)
+			return llm.ChatResponse{}, true, responseFailure(0, raw, requestID, c.apiKeyRoute)
 		}
 
 		return llm.ChatResponse{}, false, nil
 	}
 
-	for scanner.Scan() {
-		idle.Reset(c.idleTimeout())
-		line := scanner.Text()
-		if strings.HasPrefix(line, "data:") {
-			eventData = append(eventData, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+	for {
+		raw, err := next()
+		if err != nil {
+			return llm.ChatResponse{}, err
 		}
-
-		if line == "" && len(eventData) > 0 {
-			out, done, err := process([]byte(strings.Join(eventData, "\n")))
-			eventData = nil
-			if err != nil {
-				return llm.ChatResponse{}, err
-			}
-
-			if done {
-				c.recordUsage(out.Usage.PromptTokens, out.Usage.CompletionTokens, out.Usage.CachedTokens)
-				return out, nil
-			}
+		out, done, err := process(raw)
+		if err != nil {
+			return llm.ChatResponse{}, err
+		}
+		if done {
+			c.recordUsage(out.Usage.PromptTokens, out.Usage.CompletionTokens, out.Usage.CachedTokens)
+			return out, nil
 		}
 	}
-
-	if ctx.Err() != nil {
-		return llm.ChatResponse{}, ctx.Err()
-	}
-
-	if err := scanner.Err(); err != nil {
-		return llm.ChatResponse{}, fmt.Errorf("ChatGPT stream: %w", err)
-	}
-
-	return llm.ChatResponse{}, llm.ErrIncompleteStream
 }
 
 func mustJSON(v any) []byte { raw, _ := json.Marshal(v); return raw }
@@ -497,6 +527,9 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 		}
 		if detail.Code != "" {
 			message += " (" + detail.Code + ")"
+		}
+		if status == 0 && detail.Code == "context_length_exceeded" {
+			status = http.StatusBadRequest
 		}
 		if status == 0 {
 			return fmt.Errorf("%s", message)
