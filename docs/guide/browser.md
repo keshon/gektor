@@ -144,7 +144,8 @@ Call `browser_diagnostics` before an interaction and pass its `next_since`
 value as `since` afterward. The network report shows failures after that
 request index. Start a new baseline after navigation or a tab change. Console
 errors cover the current page. The report also shows any open browser dialog.
-The full network log is available through `read_output` when retained.
+When the report links to `read_output`, the retained log contains the requests
+after the cursor. Use `since: 0` for the full list.
 
 Automatically named browser files use a private directory outside the
 workspace for the browser connection. Use a workspace-relative filename for

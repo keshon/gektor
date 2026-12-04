@@ -36,15 +36,16 @@ func (d *browserDiagnostics) Run(ctx context.Context, args json.RawMessage) (str
 		network = "Network diagnostics unavailable: " + err.Error() + "\n" + toolextension.TruncateBrowserOutput(network, 500)
 	}
 	console, err := d.tools.Run(ctx, "mcp__browser__browser_console_messages", json.RawMessage(`{"level":"error"}`))
-	if err != nil {
-		console = "Console diagnostics unavailable: " + err.Error()
-	}
-	snapshot, err := d.tools.Run(ctx, "mcp__browser__browser_snapshot", json.RawMessage(`{}`))
 	dialog := "No browser dialog reported."
-	if _, section, ok := strings.Cut(snapshot, "### Modal state"); ok {
+	// Playwright includes modal state in console responses without a DOM snapshot.
+	if before, section, ok := strings.Cut(console, "\n### Modal state\n"); ok {
+		console = before
 		dialog, _, _ = strings.Cut(strings.TrimSpace(section), "\n### ")
 	} else if err != nil {
-		dialog = "Dialog state unavailable: " + err.Error() + "\n" + snapshot
+		dialog = "Dialog state unavailable: " + err.Error()
+	}
+	if err != nil {
+		console = "Console diagnostics unavailable: " + err.Error()
 	}
 	return network + "\nConsole (current page):\n" + toolextension.TruncateBrowserOutput(console, 1500) +
 		"\nDialogs:\n" + toolextension.TruncateBrowserOutput(dialog, 700), nil

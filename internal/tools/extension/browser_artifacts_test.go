@@ -117,7 +117,7 @@ func TestBrowserNetworkSummaryScopesFailuresToCursor(t *testing.T) {
 	}
 }
 
-func TestBrowserNetworkSummaryDoesNotRetainLogAtCurrentCursor(t *testing.T) {
+func TestBrowserNetworkSummaryRetainsOnlyNewRequests(t *testing.T) {
 	store := tooloutput.New("")
 	t.Cleanup(func() { _ = os.RemoveAll(store.Scope()) })
 	ctx := store.Context(t.Context())
@@ -129,5 +129,17 @@ func TestBrowserNetworkSummaryDoesNotRetainLogAtCurrentCursor(t *testing.T) {
 	next := browserNetworkSummary(ctx, log, 1)
 	if !strings.Contains(next, "0 since 1. Failures: 0. next_since: 1") || strings.Contains(next, "Full output:") {
 		t.Fatal(next)
+	}
+
+	newRequest := "2. [GET] https://fixture.test/new => [404] Not Found"
+	next = browserNetworkSummary(ctx, log+"\n"+newRequest, 1)
+	_, receipt, found := strings.Cut(next, `read_output {"id":"`)
+	id, _, closed := strings.Cut(receipt, `"`)
+	if !found || !closed || !strings.Contains(next, "1 since 1. Failures: 1. next_since: 2") {
+		t.Fatal(next)
+	}
+	page, err := store.Read(id, 0, 0)
+	if err != nil || page.Text != newRequest+"\n" {
+		t.Fatal(page, err)
 	}
 }

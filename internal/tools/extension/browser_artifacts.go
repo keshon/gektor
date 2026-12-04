@@ -148,6 +148,7 @@ var browserFailureLine = regexp.MustCompile(`(?i)(=> \[[45][0-9]{2}\]|=> \[faile
 func browserNetworkSummary(ctx context.Context, text string, since int) string {
 	total, failures, next := 0, 0, 0
 	var excerpts []string
+	var delta strings.Builder
 	for line := range strings.SplitSeq(text, "\n") {
 		match := browserRequestLine.FindStringSubmatch(line)
 		if match == nil {
@@ -162,6 +163,10 @@ func browserNetworkSummary(ctx context.Context, text string, since int) string {
 			continue
 		}
 		total++
+		if since > 0 {
+			delta.WriteString(line)
+			delta.WriteByte('\n')
+		}
 		if browserFailureLine.MatchString(line) {
 			failures++
 			if len(excerpts) < 8 {
@@ -176,11 +181,15 @@ func browserNetworkSummary(ctx context.Context, text string, since int) string {
 	if len(excerpts) > 0 {
 		summary += "\n" + strings.Join(excerpts, "\n")
 	}
+	log := text
+	if since > 0 {
+		log = delta.String()
+	}
 	store := tooloutput.FromContext(ctx)
-	if text != "" && (total > 0 || since == 0) && store != nil {
+	if log != "" && store != nil {
 		writer, err := store.Create()
 		if err == nil {
-			_, _ = writer.Write([]byte(text))
+			_, _ = writer.Write([]byte(log))
 			summary += "\n" + writer.Finish()
 		} else {
 			summary += "\nNetwork log retention failed."

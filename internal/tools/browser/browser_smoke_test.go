@@ -179,12 +179,13 @@ func TestBrowserMCPIntegration(t *testing.T) {
 		t.Fatal("browser failed to expose the broken import map", out)
 	}
 	diagnostics, err := registry.Run(t.Context(), "browser_diagnostics", json.RawMessage(`{}`))
-	if err != nil || !strings.Contains(diagnostics, "modules/missing.js") || !strings.Contains(diagnostics, "Failures:") {
+	if err != nil || !strings.Contains(diagnostics, "modules/missing.js") || !strings.Contains(diagnostics, "Failures:") ||
+		!strings.Contains(diagnostics, "No browser dialog reported.") {
 		t.Fatal(diagnostics, err)
 	}
 	call("browser_evaluate", map[string]any{"function": `() => { setTimeout(() => alert("Beacon diagnostic fixture"), 25); }`})
 	diagnostics, err = registry.Run(t.Context(), "browser_diagnostics", json.RawMessage(`{}`))
-	if err != nil || !strings.Contains(diagnostics, "Beacon diagnostic fixture") {
+	if err != nil || !strings.Contains(diagnostics, "Dialogs:\n") || !strings.Contains(diagnostics, "Beacon diagnostic fixture") {
 		t.Fatal(diagnostics, err)
 	}
 	call("browser_handle_dialog", map[string]any{"accept": true})
