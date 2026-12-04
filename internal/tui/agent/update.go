@@ -141,6 +141,9 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		// its own clock and use a steady native caret while it is visible.
 		m.caretHidden = time.Time(msg).UnixMilli()/caretHalfPeriod.Milliseconds()%2 != 0
 		return m, caretTick()
+	case spendView:
+		m.spendView = msg
+		return m, m.pollSpend(2 * time.Second)
 	case tickMsg:
 		m.refreshEvaluation()
 		// The clock runs only while a run is in flight (gates

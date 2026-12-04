@@ -3,6 +3,8 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,40 @@ import (
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 )
+
+func TestDiagnosticsKeepsRetryCauseWithoutProviderText(t *testing.T) {
+	dir := t.TempDir()
+	s := &Session{cfg: Config{StateFile: filepath.Join(dir, "state.json")}}
+	log := s.diagnostics()
+	observer := sessionObserver{emitter: events.NewSink(s.cfg.Events)}
+	limited := llm.RetryProgress(&llm.APIError{
+		Status: http.StatusTooManyRequests, Code: "rate_limit_exceeded", Body: "SECRET provider body",
+	})
+	limited.Transport, limited.RetryDelayMS = llm.TransportWebSocket, 1706
+	limited.Detail = "SECRET provider body"
+	observer.progress(limited)
+	dropped := llm.RetryProgress(io.ErrUnexpectedEOF)
+	dropped.Transport, dropped.Subphase = llm.TransportWebSocket, "websocket_reconnect"
+	observer.progress(dropped)
+	log.Close()
+
+	raw, err := os.ReadFile(filepath.Join(dir, "diagnostics.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "SECRET") {
+		t.Fatal("provider text leaked into diagnostics")
+	}
+	for _, field := range []string{
+		`"transport":"WS"`, `"retry_status":429`, `"retry_code":"rate_limit_exceeded"`,
+		`"retry_delay_ms":1706`, `"retry_reason":"rate_limit"`,
+		`"retry_reason":"connection_closed"`, `"subphase":"websocket_reconnect"`,
+	} {
+		if !strings.Contains(string(raw), field) {
+			t.Fatalf("missing %s: %s", field, raw)
+		}
+	}
+}
 
 type bucketProgressClient struct{}
 

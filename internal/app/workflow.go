@@ -147,8 +147,19 @@ func loadWorkflowModel(ctx context.Context, ws *workspace.Workspace, path string
 		return modelnode.Connection{}, err
 	}
 
+	meter, err := OpenSpend(options.Kind, options.URL)
+	if err != nil {
+		return modelnode.Connection{}, fmt.Errorf("spend tracking: %w", err)
+	}
+	var closeMeter func() error
+	if meter != nil {
+		client.AttachSpend(meter)
+		closeMeter = meter.Close
+	}
+
 	return modelnode.Connection{
 		Client:       client,
+		Close:        closeMeter,
 		Name:         profile.Provider.Kind + "/" + profile.Provider.Model,
 		MaxTokens:    profile.Generation.MaxTokens,
 		ContextLimit: contextFacts.ContextLimit,

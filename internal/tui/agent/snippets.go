@@ -85,6 +85,10 @@ func toolSummary(text string) (name, action, target string) {
 		action, target = "Write file", value("path")
 	case "patch_file":
 		action, target = "Patch file", value("path")
+		var edits []json.RawMessage
+		if json.Unmarshal(fields["edits"], &edits) == nil && len(edits) > 1 {
+			target += fmt.Sprintf(" (%d edits)", len(edits))
+		}
 	case "list_files":
 		action, target = "List files", value("path")
 	case "move_file":

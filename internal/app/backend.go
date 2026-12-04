@@ -151,6 +151,11 @@ func (b *Backend) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespon
 
 	}
 
+	if b.spendMeter != nil {
+		return b.spendMeter.Call(ctx, b.model, func(callCtx context.Context) (llm.ChatResponse, error) {
+			return b.usageClient.Chat(callCtx, req)
+		})
+	}
 	return b.usageClient.Chat(ctx, req)
 
 }
@@ -163,6 +168,11 @@ func (b *Backend) Stream(ctx context.Context, req llm.ChatRequest, reasoning, te
 
 	}
 
+	if b.spendMeter != nil {
+		return b.spendMeter.Call(ctx, b.model, func(callCtx context.Context) (llm.ChatResponse, error) {
+			return b.usageClient.Stream(callCtx, req, reasoning, text)
+		})
+	}
 	return b.usageClient.Stream(ctx, req, reasoning, text)
 
 }

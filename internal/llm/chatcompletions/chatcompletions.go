@@ -164,6 +164,7 @@ func (c *Client) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespons
 		return llm.ChatResponse{}, err
 	}
 
+	llm.BeginRequestAttempt(ctx)
 	resp, err := c.http.Do(httpReq)
 	if err != nil {
 		return llm.ChatResponse{}, fmt.Errorf("call backend: %w", err)
@@ -214,11 +215,7 @@ func (c *Client) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespons
 		})
 	}
 
-	usage := llm.Usage{
-		PromptTokens:     wresp.Usage.PromptTokens,
-		CompletionTokens: wresp.Usage.CompletionTokens,
-		CachedTokens:     wresp.Usage.PromptTokensDetails.CachedTokens,
-	}
+	usage := wresp.Usage.usage(wresp.ServiceTier)
 	if usage.PromptTokens == 0 {
 		usage.PromptTokens = llm.EstimatePromptTokens(req)
 		usage.Estimated = true

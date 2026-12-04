@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/keshon/gektor/internal/agent"
@@ -17,9 +18,7 @@ type Write struct{ WS *workspace.Workspace }
 func (Write) Name() string         { return "write_file" }
 func (Write) Mode() agent.ToolMode { return agent.Exclusive }
 func (Write) Description() string {
-	return "Write text content to a file, creating parent directories as needed. " +
-		"For content over a few KB, write in parts — write_file the head, then patch_file " +
-		"to append — a single giant call risks truncation."
+	return "Write a text file and create parent directories. For writes too large for one response, write the head and append with patch_file."
 }
 func (Write) Schema() json.RawMessage {
 	return json.RawMessage(`{
@@ -65,47 +64,196 @@ func (t Write) Run(_ context.Context, args json.RawMessage) (string, error) {
 	return res, nil
 }
 
-// Patch replaces one exact occurrence of old_content with new_content
-// inside an existing file. It exists so a model can make a small, surgical
-// edit to a large file without rewriting the whole thing through
-// write_file — which is exactly the kind of single huge generation that
-// risks getting cut off (see Config.MaxTokens).
+// Patch applies exact replacements to one existing file.
 type Patch struct{ WS *workspace.Workspace }
 
 func (Patch) Name() string         { return "patch_file" }
 func (Patch) Mode() agent.ToolMode { return agent.Exclusive }
 func (Patch) Description() string {
-	return "Replace one exact, unique old_content occurrence with new_content in an existing file. Copy old_content from read_file with enough context to match uniquely. new_content replaces only that span; repeating outside context duplicates it. Prefer for small edits."
+	return "Batch exact replacements in one file using edits. Each old_content must match once in the original file without overlap. For one edit, top-level old_content and new_content also work."
 }
+
 func (Patch) Schema() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
 			"path": {"type": "string"},
-			"old_content": {"type": "string"},
-			"new_content": {"type": "string"}
+			"old_content": {"type":"string"},
+			"new_content": {"type":"string"},
+			"edits": {"type":"array","minItems":1,"items":{
+				"type":"object",
+				"properties":{"old_content":{"type":"string"},"new_content":{"type":"string"}},
+				"required":["old_content","new_content"],"additionalProperties":false
+			}}
 		},
-		"required": ["path", "old_content", "new_content"]
+		"required": ["path"],
+		"additionalProperties": false
 	}`)
 }
 
-func (t Patch) Run(ctx context.Context, args json.RawMessage) (string, error) {
+type patchEdit struct {
+	old, replacement string
+}
+
+type patchRequest struct {
+	path  string
+	edits []patchEdit
+	batch bool
+}
+
+type patchInput struct {
+	Old *string `json:"old_content"`
+	New *string `json:"new_content"`
+}
+
+func parsePatch(args json.RawMessage) (patchRequest, error) {
 	var in struct {
-		Path       string `json:"path"`
-		OldContent string `json:"old_content"`
-		NewContent string `json:"new_content"`
+		patchInput
+		Path  string          `json:"path"`
+		Edits json.RawMessage `json:"edits"`
 	}
-	if err := json.Unmarshal(args, &in); err != nil {
-		return "", fmt.Errorf("bad arguments: %w", err)
+	err := agent.RejectUnknownFields(args, "path", "old_content", "new_content", "edits")
+	if err != nil {
+		return patchRequest{}, err
 	}
-	if err := agent.RejectUnknownFields(args, "path", "old_content", "new_content"); err != nil {
-		return "", err
-	}
-	if err := guardEdit("patch_file", in.OldContent, in.NewContent); err != nil {
-		return "", err
+	err = json.Unmarshal(args, &in)
+	if err != nil {
+		return patchRequest{}, fmt.Errorf("bad arguments: %w", err)
 	}
 
-	full, err := t.WS.Resolve(in.Path)
+	req := patchRequest{path: in.Path, batch: len(in.Edits) > 0}
+	inputs := []patchInput{in.patchInput}
+	if req.batch {
+		if in.Old != nil || in.New != nil {
+			return patchRequest{}, fmt.Errorf("provide edits or a single old_content/new_content pair")
+		}
+		var entries []json.RawMessage
+		err = json.Unmarshal(in.Edits, &entries)
+		if err != nil || len(entries) == 0 {
+			return patchRequest{}, fmt.Errorf("edits must be a non-empty array")
+		}
+		inputs = make([]patchInput, len(entries))
+		for i, entry := range entries {
+			err = agent.RejectUnknownFields(entry, "old_content", "new_content")
+			if err == nil {
+				err = json.Unmarshal(entry, &inputs[i])
+			}
+			if err != nil {
+				return patchRequest{}, fmt.Errorf("edit %d: %w", i+1, err)
+			}
+		}
+	}
+
+	var newBytes int
+	for i, input := range inputs {
+		if input.Old == nil || input.New == nil {
+			return patchRequest{}, fmt.Errorf("edit %d requires old_content and new_content", i+1)
+		}
+		old, _ := normalizeContent([]byte(*input.Old))
+		replacement, _ := normalizeContent([]byte(*input.New))
+		err = guardEdit("patch_file", *input.Old, *input.New)
+		if err == nil {
+			err = guardEdit("patch_file", old, replacement)
+		}
+		if err != nil {
+			return patchRequest{}, fmt.Errorf("edit %d: %w", i+1, err)
+		}
+		newBytes += len(*input.New)
+		if newBytes > writeMaxBytes {
+			return patchRequest{}, fmt.Errorf("patch_file: combined new_content exceeds write cap %d bytes", writeMaxBytes)
+		}
+		req.edits = append(req.edits, patchEdit{old: old, replacement: replacement})
+	}
+	return req, nil
+}
+
+type patchSpan struct {
+	start, end, number int
+	replacement        string
+}
+
+type patchPlan struct {
+	before, after string
+	spans         []patchSpan
+	summaries     []string
+}
+
+// plan resolves every match against the original text before preparing a write.
+func (r patchRequest) plan(content string) (patchPlan, error) {
+	plan := patchPlan{before: content}
+	for i, edit := range r.edits {
+		start, err := patchMatch(r.path, content, edit.old)
+		if err != nil {
+			if r.batch {
+				return patchPlan{}, fmt.Errorf("edit %d: %w", i+1, err)
+			}
+			return patchPlan{}, err
+		}
+		span := patchSpan{start: start, end: start + len(edit.old), number: i + 1, replacement: edit.replacement}
+		plan.spans = append(plan.spans, span)
+
+		line := strings.Count(content[:start], "\n") + 1
+		oldBreaks := strings.Count(edit.old, "\n")
+		endLine := line + oldBreaks
+		if strings.HasSuffix(edit.old, "\n") {
+			endLine--
+		}
+		summary := fmt.Sprintf("edited lines %d-%d", line, endLine)
+		if r.batch {
+			summary = fmt.Sprintf("Edit %d: original lines %d-%d", i+1, line, endLine)
+		}
+		if delta := strings.Count(edit.replacement, "\n") - oldBreaks; delta != 0 {
+			summary += fmt.Sprintf("; line numbers below the edit shifted by %+d", delta)
+		}
+		plan.summaries = append(plan.summaries, summary)
+	}
+	slices.SortFunc(plan.spans, func(a, b patchSpan) int { return a.start - b.start })
+
+	var after strings.Builder
+	end := 0
+	for i, span := range plan.spans {
+		if span.start < end {
+			return patchPlan{}, fmt.Errorf("edits %d and %d overlap in %s; file unchanged", plan.spans[i-1].number, span.number, r.path)
+		}
+		after.WriteString(content[end:span.start])
+		after.WriteString(span.replacement)
+		end = span.end
+	}
+	after.WriteString(content[end:])
+	plan.after = after.String()
+	if plan.before == plan.after {
+		return patchPlan{}, fmt.Errorf("edits leave %s unchanged", r.path)
+	}
+	return plan, nil
+}
+
+func patchMatch(path, content, old string) (int, error) {
+	count := strings.Count(content, old)
+	if count == 0 {
+		return 0, fmt.Errorf("old_content not found in %s; the file was not changed. Read the current file and copy an exact block, including whitespace", path)
+	}
+	if count > 1 {
+		var lines []string
+		for pos := 0; len(lines) < 5; {
+			at := strings.Index(content[pos:], old)
+			if at < 0 {
+				break
+			}
+			at += pos
+			lines = append(lines, fmt.Sprint(1+strings.Count(content[:at], "\n")))
+			pos = at + len(old)
+		}
+		return 0, fmt.Errorf("old_content appears %d times in %s at starting lines %s (up to 5 shown); file unchanged. Read around the intended match with offset/limit and include enough surrounding text to make old_content unique", count, path, strings.Join(lines, ", "))
+	}
+	return strings.Index(content, old), nil
+}
+
+func (t Patch) Run(ctx context.Context, args json.RawMessage) (string, error) {
+	in, err := parsePatch(args)
+	if err != nil {
+		return "", err
+	}
+	full, err := t.WS.Resolve(in.path)
 	if err != nil {
 		return "", err
 	}
@@ -114,61 +262,31 @@ func (t Patch) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := refuseUTF16("patch_file", in.Path, data); err != nil {
+		err = refuseUTF16("patch_file", in.path, data)
+		if err != nil {
 			return "", err
 		}
-
 		content, ending := normalizeContent(data)
-		oldNorm, _ := normalizeContent([]byte(in.OldContent))
-		newNorm, _ := normalizeContent([]byte(in.NewContent))
-		if err := guardEdit("patch_file", oldNorm, newNorm); err != nil {
+		plan, err := in.plan(content)
+		if err != nil {
 			return "", err
 		}
-		count := strings.Count(content, oldNorm)
-		if count == 0 {
-			return "", fmt.Errorf("old_content not found in %s; the file was not changed. Read the current file and copy an exact block, including whitespace", in.Path)
-		}
-		if count > 1 {
-			var lines []string
-			for pos := 0; len(lines) < 5; {
-				at := strings.Index(content[pos:], oldNorm)
-				if at < 0 {
-					break
-				}
-				at += pos
-				lines = append(lines, fmt.Sprint(1+strings.Count(content[:at], "\n")))
-				pos = at + len(oldNorm)
-			}
-			return "", fmt.Errorf("old_content appears %d times in %s at starting lines %s (up to 5 shown); file unchanged. Read around the intended match with offset/limit and include enough surrounding text to make old_content unique", count, in.Path, strings.Join(lines, ", "))
-		}
-
-		start := strings.Index(content, oldNorm)
-		newContent := content[:start] + newNorm + content[start+len(oldNorm):]
-		encoded := denormalize(newContent, ending)
+		encoded := denormalize(plan.after, ending)
 		if strings.HasPrefix(string(data), "\xef\xbb\xbf") {
 			encoded = "\xef\xbb\xbf" + encoded
 		}
-		if err := t.WS.WriteFile(full, []byte(encoded), 0o644); err != nil {
+		err = t.WS.WriteFile(full, []byte(encoded), 0o644)
+		if err != nil {
 			return "", err
 		}
 
-		oldBreaks := strings.Count(oldNorm, "\n")
-		newBreaks := strings.Count(newNorm, "\n")
-
-		startLine := strings.Count(content[:start], "\n")
-		endLine := startLine + oldBreaks + 1
-		if strings.HasSuffix(oldNorm, "\n") {
-			endLine--
-		}
-
-		summary := fmt.Sprintf("edited lines %d-%d", startLine+1, endLine)
-		if delta := newBreaks - oldBreaks; delta != 0 {
-			summary += fmt.Sprintf("; line numbers below the edit shifted by %+d", delta)
-		}
-
-		diff := unifiedDiff(in.Path, content, newContent)
+		diff := plan.diff(in.path)
 		if store := tooloutput.FromContext(ctx); store != nil {
 			diff = store.Limit(diff, 3000)
+		}
+		summary := strings.Join(plan.summaries, "\n")
+		if in.batch {
+			summary = fmt.Sprintf("applied %d edits to %s\n%s", len(plan.spans), in.path, summary)
 		}
 		return "ok: " + summary + "\n" + diff, nil
 	})

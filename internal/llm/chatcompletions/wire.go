@@ -3,6 +3,8 @@ package chatcompletions
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/keshon/gektor/internal/llm"
 )
 
 type wireFunction struct {
@@ -72,11 +74,15 @@ type streamOptions struct {
 }
 
 type wireUsage struct {
-	PromptTokens        int `json:"prompt_tokens"`
-	CompletionTokens    int `json:"completion_tokens"`
-	PromptTokensDetails struct {
-		CachedTokens int `json:"cached_tokens"`
-	} `json:"prompt_tokens_details"`
+	PromptTokens        int              `json:"prompt_tokens"`
+	CompletionTokens    int              `json:"completion_tokens"`
+	PromptTokensDetails llm.CacheDetails `json:"prompt_tokens_details"`
+}
+
+func (w wireUsage) usage(tier string) llm.Usage {
+	u := llm.Usage{PromptTokens: w.PromptTokens, CompletionTokens: w.CompletionTokens, ServiceTier: tier}
+	w.PromptTokensDetails.Apply(&u)
+	return u
 }
 
 // decodeContent reads response content: servers answer with a plain
@@ -126,5 +132,6 @@ type wireResponse struct {
 		Message      wireMessage `json:"message"`
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
-	Usage wireUsage `json:"usage"`
+	Usage       wireUsage `json:"usage"`
+	ServiceTier string    `json:"service_tier"`
 }

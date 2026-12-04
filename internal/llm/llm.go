@@ -74,6 +74,10 @@ type ChatRequest struct {
 // Progress separates server-reported prompt processing from generated output.
 // Estimated counters are display-only; final Usage remains authoritative.
 type Progress struct {
+	RetryReason                                                   string
+	RetryCode                                                     string
+	RetryStatus                                                   int
+	RetryDelayMS                                                  int64
 	Transport                                                     string
 	HTTPStatus                                                    int
 	Request                                                       int
@@ -107,6 +111,13 @@ type Usage struct {
 	// zero). Cached tokens still occupy the window, so budgets use the
 	// full PromptTokens; this split is for accounting only.
 	CachedTokens int
+
+	// Pricing metadata is per request, not part of serialized token totals.
+	CacheReadKnown      bool   `json:"-"`
+	CacheWriteTokens    *int   `json:"-"`
+	CacheWrite30mTokens *int   `json:"-"`
+	CacheWrite12hTokens *int   `json:"-"`
+	ServiceTier         string `json:"-"`
 
 	// Estimated marks a chars/4 fallback: some backends report no usage
 	// block, and a dead meter is worse than an honest estimate. Displays

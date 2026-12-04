@@ -184,6 +184,7 @@ func diagnosticFields(ev events.Event) map[string]any {
 	switch ev.Name {
 	case "progress":
 		keys = []string{"phase", "subphase", "request", "attempt", "request_id", "http_status", "duration_ms", "outcome", "prompt", "completion", "cached", "cache_known", "processed", "estimated"}
+		keys = append(keys, "transport", "retry_reason", "retry_code", "retry_status", "retry_delay_ms")
 	case "usage":
 		keys = []string{"step", "prompt", "completion", "cached", "estimated"}
 	case "tool_result":

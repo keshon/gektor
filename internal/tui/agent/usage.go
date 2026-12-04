@@ -29,7 +29,7 @@ func usageNotice(err error) string {
 		return "Session token budget reached. See /usage."
 	}
 	if api, ok := llm.AsAPIError(err); ok && api.Status == http.StatusTooManyRequests {
-		return "Provider rejected the request (429). See the transcript."
+		return "Provider rate or billing limit (429). See the transcript."
 	}
 	return ""
 }
@@ -61,7 +61,10 @@ func (m *Model) openUsage() {
 		rows = append(rows, fmt.Sprintf("%d attempts had no token counts.", usage.Unreported))
 	}
 	if api, ok := llm.AsAPIError(m.runErr); ok && api.Status == http.StatusTooManyRequests {
-		rows = append(rows, "", "Last request rejected (429). See transcript.")
+		rows = append(rows, "", "Last request hit a provider rate or billing limit (429). See transcript.")
+	}
+	if spend := m.spendLines(); len(spend) > 0 {
+		rows = append(append(rows, ""), spend...)
 	}
 	m.chrome.Open("Session usage", rows)
 }

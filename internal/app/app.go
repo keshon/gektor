@@ -15,6 +15,7 @@ import (
 	"github.com/keshon/gektor/internal/llm/responses"
 	"github.com/keshon/gektor/internal/providers"
 	"github.com/keshon/gektor/internal/providers/openai"
+	"github.com/keshon/gektor/internal/spend"
 )
 
 // PreparedProfile contains a validated launch profile and compiled identity.
@@ -86,7 +87,12 @@ type Backend struct {
 	visionLoading chan struct{}
 	setDebug      func(io.Writer)
 	setDRY        func(bool)
+	spendMeter    *spend.Meter
 }
+
+// AttachSpend binds the launch's meter before the backend is shared.
+func (b *Backend) AttachSpend(m *spend.Meter) { b.spendMeter = m }
+func (b *Backend) SpendMeter() *spend.Meter   { return b.spendMeter }
 
 // NewBackend validates the provider route and composes its client and inspector.
 func NewBackend(ctx context.Context, o BackendOptions) (*Backend, error) {

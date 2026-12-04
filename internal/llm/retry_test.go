@@ -34,6 +34,17 @@ func TestChatWithRetry_RetriesThenSucceeds(t *testing.T) {
 	}
 }
 
+func TestChatWithRetryDoesNotShortenProviderDelay(t *testing.T) {
+	limited := &APIError{Status: 429, RetryAfter: time.Minute}
+	client := &flakyClient{failures: 1, err: limited}
+	policy := RetryPolicy{MaxRetries: 1, Initial: time.Millisecond, MaxDelay: 5 * time.Millisecond}
+
+	_, err := ChatWithRetry(t.Context(), client, ChatRequest{}, policy)
+	if !errors.Is(err, limited) || client.calls != 1 {
+		t.Fatalf("retried before the provider reset: calls=%d err=%v", client.calls, err)
+	}
+}
+
 func TestChatWithRetry_NoRetryOn400(t *testing.T) {
 	c := &flakyClient{failures: 5, err: &APIError{Status: 400, StatusText: "bad"}}
 	policy := RetryPolicy{MaxRetries: 3, Initial: time.Millisecond, MaxDelay: 5 * time.Millisecond}

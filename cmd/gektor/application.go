@@ -51,6 +51,8 @@ func runApplication(args []string) error {
 			command = runWorkflow
 		case "auth":
 			command = runAuth
+		case "spend":
+			return runSpend(args[1:])
 		}
 		if command != nil {
 			prefs, err := config.LoadPreferences(path)

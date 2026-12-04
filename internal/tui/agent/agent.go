@@ -27,6 +27,7 @@ import (
 	"github.com/keshon/gektor/internal/permission"
 	"github.com/keshon/gektor/internal/retrospective"
 	"github.com/keshon/gektor/internal/roles"
+	"github.com/keshon/gektor/internal/spend"
 	"github.com/keshon/gektor/internal/tui/settings"
 	"github.com/keshon/gektor/internal/userdirs"
 	"github.com/keshon/gektor/internal/workspace"
@@ -181,6 +182,8 @@ type Model struct {
 	tokensEst    bool
 	usage        usageState
 	sessionUsage *llm.SessionUsage
+	spendMeter   *spend.Meter
+	spendView    spendView
 
 	// live is the streamed reply already revealed to the transcript;
 	// liveQueue holds deltas received but not yet revealed, so a reply
@@ -395,7 +398,7 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 }
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(waitEvents(m), tick(false, m.busy()), caretTick(), m.takeCommands())
+	return tea.Batch(waitEvents(m), tick(false, m.busy()), caretTick(), m.pollSpend(0), m.takeCommands())
 }
 
 // Close cancels screen operations and joins their cleanup before borrowed
@@ -546,6 +549,9 @@ func newModel(uiCtx context.Context, cfg Config) *Model {
 		})
 	}
 
+	if client, ok := cfg.Env.Client.(interface{ SpendMeter() *spend.Meter }); ok {
+		m.spendMeter = client.SpendMeter()
+	}
 	for _, rule := range cfg.Env.Policy.Rules {
 		m.policyDetails = append(m.policyDetails, rule)
 	}

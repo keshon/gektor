@@ -34,18 +34,11 @@ func Preview(ws *workspace.Workspace, tool string, args json.RawMessage) string 
 }
 
 func previewPatch(ws *workspace.Workspace, args json.RawMessage) string {
-	var in struct {
-		Path       string `json:"path"`
-		OldContent string `json:"old_content"`
-		NewContent string `json:"new_content"`
-	}
-	if err := json.Unmarshal(args, &in); err != nil {
+	in, err := parsePatch(args)
+	if err != nil {
 		return ""
 	}
-	if err := guardEdit("patch_file", in.OldContent, in.NewContent); err != nil {
-		return ""
-	}
-	full, err := ws.Resolve(in.Path)
+	full, err := ws.Resolve(in.path)
 	if err != nil {
 		return ""
 	}
@@ -57,20 +50,11 @@ func previewPatch(ws *workspace.Workspace, args json.RawMessage) string {
 		return ""
 	}
 	content, _ := normalizeContent(data)
-	oldNorm, _ := normalizeContent([]byte(in.OldContent))
-	newNorm, _ := normalizeContent([]byte(in.NewContent))
-	if err := guardEdit("patch_file", oldNorm, newNorm); err != nil {
-		return ""
+	plan, err := in.plan(content)
+	if err != nil {
+		return fmt.Sprintf("(this patch would fail: %v)", err)
 	}
-	count := strings.Count(content, oldNorm)
-	if count == 0 {
-		return "(old_content not found — this patch would fail)"
-	}
-	if count > 1 {
-		return "(old_content matches multiple places — this patch would fail)"
-	}
-	newContent := strings.Replace(content, oldNorm, newNorm, 1)
-	return capLines(unifiedDiff(in.Path, content, newContent), previewMaxLines)
+	return capLines(plan.diff(in.path), previewMaxLines)
 }
 
 func previewWrite(ws *workspace.Workspace, args json.RawMessage) string {
@@ -134,6 +118,11 @@ type Evidence struct {
 	versions map[string]string
 }
 
+// Preview returns a compact version of the same proposal shown in the inspector.
+func (e Evidence) Preview() string {
+	return capLines(e.Text, previewMaxLines)
+}
+
 func approvalVersion(ws *workspace.Workspace, path string) (string, []byte, error) {
 	full, err := ws.Resolve(path)
 	if err != nil {
@@ -166,8 +155,6 @@ func Proposal(ws *workspace.Workspace, tool string, args json.RawMessage) Eviden
 	var in struct {
 		Path    string `json:"path"`
 		Content string `json:"content"`
-		Old     string `json:"old_content"`
-		New     string `json:"new_content"`
 		From    string `json:"from"`
 		To      string `json:"to"`
 	}
@@ -184,20 +171,26 @@ func Proposal(ws *workspace.Workspace, tool string, args json.RawMessage) Eviden
 		return text, version, true
 	}
 	switch tool {
-	case "patch_file", "write_file":
+	case "patch_file":
+		patch, err := parsePatch(args)
+		if err != nil {
+			return Evidence{}
+		}
+		before, version, ok := read(patch.path)
+		if !ok || version == "absent" {
+			return Evidence{}
+		}
+		plan, err := patch.plan(before)
+		if err != nil {
+			return Evidence{}
+		}
+		e.Text = plan.diff(patch.path)
+	case "write_file":
 		before, version, ok := read(in.Path)
 		if !ok {
 			return Evidence{}
 		}
 		after, _ := normalizeContent([]byte(in.Content))
-		if tool == "patch_file" {
-			old, _ := normalizeContent([]byte(in.Old))
-			newText, _ := normalizeContent([]byte(in.New))
-			if version == "absent" || guardEdit(tool, old, newText) != nil || strings.Count(before, old) != 1 {
-				return Evidence{}
-			}
-			after = strings.Replace(before, old, newText, 1)
-		}
 		e.Text = unifiedDiff(in.Path, before, after)
 		if before == after {
 			if version == "absent" {

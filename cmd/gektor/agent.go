@@ -125,6 +125,14 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 	if err != nil {
 		return err
 	}
+	meter, err := app.OpenSpend(o.backendKind, o.backendURL)
+	if err != nil {
+		return fmt.Errorf("spend tracking: %w", err)
+	}
+	if meter != nil {
+		defer meter.Close()
+		client.AttachSpend(meter)
+	}
 	if o.debug {
 		f, err := os.Create("agent-debug.log")
 		if err != nil {

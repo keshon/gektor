@@ -92,6 +92,18 @@ func (o *sessionObserver) progress(p llm.Progress) {
 	if p.Transport != "" {
 		fields["transport"] = p.Transport
 	}
+	if p.RetryReason != "" {
+		fields["retry_reason"] = p.RetryReason
+		if p.RetryCode != "" {
+			fields["retry_code"] = p.RetryCode
+		}
+		if p.RetryStatus != 0 {
+			fields["retry_status"] = p.RetryStatus
+		}
+		if p.RetryDelayMS > 0 {
+			fields["retry_delay_ms"] = p.RetryDelayMS
+		}
+	}
 	o.emitter.Emit("progress", fields)
 	if o.previous.OnProgress != nil {
 		o.previous.OnProgress(p)

@@ -85,17 +85,22 @@ func chatWithRetry(ctx context.Context, c Client, req ChatRequest, policy RetryP
 		if !retryable || attempt >= policy.MaxRetries {
 			return ChatResponse{}, err
 		}
-		if wait <= 0 {
-			wait = delay
-		}
+		// If the server asks us to wait beyond the automatic retry budget,
+		// surface the failure instead of retrying before the reset.
 		if wait > policy.MaxDelay {
-			wait = policy.MaxDelay
+			return resp, err
+		}
+		if wait <= 0 {
+			wait = min(delay, policy.MaxDelay)
 		}
 		// 25% jitter so parallel workers don't march in lockstep.
 		jitter := time.Duration(rand.Int63n(max(1, int64(wait)/4)))
 		wait = min(wait+jitter, policy.MaxDelay)
 		if req.OnProgress != nil {
-			req.OnProgress(Progress{Phase: "retry", Detail: fmt.Sprintf("attempt %d/%d in %s: %v", attempt+1, policy.MaxRetries, wait.Round(time.Millisecond), err)})
+			progress := RetryProgress(err)
+			progress.RetryDelayMS = wait.Milliseconds()
+			progress.Detail = fmt.Sprintf("attempt %d/%d in %s: %v", attempt+1, policy.MaxRetries, wait.Round(time.Millisecond), err)
+			req.OnProgress(progress)
 		}
 		select {
 		case <-ctx.Done():

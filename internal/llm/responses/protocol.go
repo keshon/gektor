@@ -220,12 +220,11 @@ type responseEnvelope struct {
 	Incomplete struct {
 		Reason string `json:"reason"`
 	} `json:"incomplete_details"`
-	Usage struct {
-		Input        int `json:"input_tokens"`
-		Output       int `json:"output_tokens"`
-		InputDetails struct {
-			Cached int `json:"cached_tokens"`
-		} `json:"input_tokens_details"`
+	ServiceTier string `json:"service_tier"`
+	Usage       struct {
+		Input         int              `json:"input_tokens"`
+		Output        int              `json:"output_tokens"`
+		InputDetails  llm.CacheDetails `json:"input_tokens_details"`
 		OutputDetails struct {
 			Reasoning int `json:"reasoning_tokens"`
 		} `json:"output_tokens_details"`
@@ -311,6 +310,7 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 		}
 	}}
 	request = request.WithContext(httptrace.WithClientTrace(request.Context(), trace))
+	llm.BeginRequestAttempt(ctx)
 	resp, err := c.http.Do(request)
 	// httptrace callbacks may outlive RoundTrip; finish delivery before the
 	// request observer or its session log can close.
@@ -340,7 +340,15 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 	if resp.StatusCode != 200 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return llm.ChatResponse{}, responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"), c.apiKeyRoute)
+		failure := responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"), c.apiKeyRoute)
+		if api, ok := llm.AsAPIError(failure); ok {
+			wait := llm.ParseRetryAfterMs(resp.Header.Get("retry-after-ms"))
+			if wait == 0 {
+				wait = llm.ParseRetryAfter(resp.Header.Get("Retry-After"))
+			}
+			api.RetryAfter = max(api.RetryAfter, wait)
+		}
+		return llm.ChatResponse{}, failure
 	}
 
 	if contentType := resp.Header.Get("Content-Type"); contentType != "" && !strings.Contains(contentType, "text/event-stream") {
@@ -380,6 +388,7 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 func (c *Client) readResponses(ctx context.Context, req llm.ChatRequest, requestID string, next func() ([]byte, error), onReasoning, onContent func(string), completed func(responseEnvelope)) (result llm.ChatResponse, resultErr error) {
 	partial := llm.Message{Role: llm.RoleAssistant}
+	var terminalUsage llm.Usage
 	defer func() {
 		if resultErr != nil {
 			if cause := context.Cause(ctx); cause != nil {
@@ -387,7 +396,7 @@ func (c *Client) readResponses(ctx context.Context, req llm.ChatRequest, request
 			}
 
 			// Keep what observers already saw, but never authorize a partial call.
-			result = llm.ChatResponse{Message: partial, FinishReason: "incomplete_stream"}
+			result = llm.ChatResponse{Message: partial, FinishReason: "incomplete_stream", Usage: terminalUsage}
 		}
 	}()
 
@@ -420,6 +429,10 @@ func (c *Client) readResponses(ctx context.Context, req llm.ChatRequest, request
 			}
 		}
 
+		switch ev.Type {
+		case "response.completed", "response.incomplete", "response.failed":
+			terminalUsage = ev.Response.usage()
+		}
 		switch ev.Type {
 		case "response.output_item.done":
 			if !json.Valid(ev.Item) {
@@ -537,16 +550,37 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 		if detail.Code != "" {
 			message += " (" + detail.Code + ")"
 		}
-		if status == 0 && detail.Code == "context_length_exceeded" {
-			status = http.StatusBadRequest
-		}
-		if status == 0 {
-			return fmt.Errorf("%s", message)
-		}
-		api := &llm.APIError{Status: status, Body: message, Overflow: detail.Code == "context_length_exceeded"}
+		permanent := false
 		switch detail.Code {
-		case "credit_balance_exhausted", "insufficient_quota", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
-			api.Permanent = true
+		case "credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
+			permanent = true
+		}
+		// WebSocket error events can carry an OpenAI code without a status.
+		if status == 0 {
+			switch {
+			case detail.Code == "context_length_exceeded":
+				status = http.StatusBadRequest
+			case detail.Code == "rate_limit_exceeded" || permanent:
+				status = http.StatusTooManyRequests
+			default:
+				return fmt.Errorf("%s", message)
+			}
+		}
+		api := &llm.APIError{
+			Status: status, Code: detail.Code, StatusText: http.StatusText(status), Body: message,
+			Overflow: detail.Code == "context_length_exceeded", Permanent: permanent,
+		}
+		if detail.Code == "rate_limit_exceeded" {
+			// A WebSocket event has no HTTP Retry-After. Some OpenAI errors
+			// put a duration in the message; otherwise use ordinary backoff.
+			_, tail, found := strings.Cut(detail.Message, "Please try again in ")
+			if found {
+				token, _, _ := strings.Cut(tail, " ")
+				wait, err := time.ParseDuration(strings.TrimSuffix(token, "."))
+				if err == nil && wait > 0 {
+					api.RetryAfter = wait
+				}
+			}
 		}
 		return api
 	}
@@ -563,6 +597,7 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 	case "context_length_exceeded":
 		return &llm.APIError{
 			Status:   400,
+			Code:     detail.Code,
 			Body:     "ChatGPT context length exceeded",
 			Overflow: true,
 		}
@@ -582,7 +617,7 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 
 	// Plan limits must not trigger the generic 429 retry loop.
 	if status == 400 || status >= 500 || (status == 429 && detail.Code != "subscription_sharing_usage_limit_exceeded") {
-		return &llm.APIError{Status: status, Body: message}
+		return &llm.APIError{Status: status, Code: detail.Code, Body: message}
 	}
 
 	if status != 0 {
@@ -592,15 +627,17 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 	return fmt.Errorf("%s", message)
 }
 
+func (w responseEnvelope) usage() llm.Usage {
+	u := llm.Usage{PromptTokens: w.Usage.Input, CompletionTokens: w.Usage.Output, ServiceTier: w.ServiceTier}
+	w.Usage.InputDetails.Apply(&u)
+	return u
+}
+
 func (c *Client) decodeResponse(w responseEnvelope) (llm.ChatResponse, error) {
 	out := llm.ChatResponse{
 		Message:      llm.Message{Role: llm.RoleAssistant},
 		FinishReason: "stop",
-		Usage: llm.Usage{
-			PromptTokens:     w.Usage.Input,
-			CompletionTokens: w.Usage.Output,
-			CachedTokens:     w.Usage.InputDetails.Cached,
-		},
+		Usage:        w.usage(),
 	}
 	seenCalls := map[string]bool{}
 

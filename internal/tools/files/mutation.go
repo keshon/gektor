@@ -104,6 +104,43 @@ func guardWriteSize(tool, content string) error {
 // unifiedDiff describes the single changed region using complete file lines.
 // End-of-file markers matter: a final newline is not an extra empty line.
 func unifiedDiff(path, before, after string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "--- %s\n+++ %s\n", path, path)
+	writeDiffHunk(&b, before, after, 0, 0)
+	return b.String()
+}
+
+func (p patchPlan) diff(path string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "--- %s\n+++ %s\n", path, path)
+	var oldStart, newStart, oldLines, newLines, delta int
+	for i, span := range p.spans[:len(p.spans)-1] {
+		delta += len(span.replacement) - (span.end - span.start)
+		gap := p.before[span.end:p.spans[i+1].start]
+		parts := strings.SplitN(gap, "\n", 8)
+		if len(parts) != 8 {
+			continue
+		}
+		// Split within unchanged lines, leaving three context lines per hunk.
+		oldEnd := span.end
+		for _, line := range parts[:4] {
+			oldEnd += len(line) + 1
+		}
+		newEnd := oldEnd + delta
+		oldChunk, newChunk := p.before[oldStart:oldEnd], p.after[newStart:newEnd]
+		writeDiffHunk(&b, oldChunk, newChunk, oldLines, newLines)
+		oldLines += strings.Count(oldChunk, "\n")
+		newLines += strings.Count(newChunk, "\n")
+		oldStart, newStart = oldEnd, newEnd
+	}
+	writeDiffHunk(&b, p.before[oldStart:], p.after[newStart:], oldLines, newLines)
+	return b.String()
+}
+
+func writeDiffHunk(b *strings.Builder, before, after string, oldOffset, newOffset int) {
+	if before == after {
+		return
+	}
 	split := func(s string) []string {
 		if s == "" {
 			return nil
@@ -136,8 +173,7 @@ func unifiedDiff(path, before, after string) string {
 	if newCount == 0 {
 		newStart = cs
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "--- %s\n+++ %s\n@@ -%d,%d +%d,%d @@\n", path, path, oldStart, oldCount, newStart, newCount)
+	fmt.Fprintf(b, "@@ -%d,%d +%d,%d @@\n", oldStart+oldOffset, oldCount, newStart+newOffset, newCount)
 	line := func(prefix string, lines []string, n int, finalNL bool) {
 		b.WriteString(prefix + lines[n] + "\n")
 		if n == len(lines)-1 && !finalNL {
@@ -156,7 +192,6 @@ func unifiedDiff(path, before, after string) string {
 	for n := oldEnd; n < ce; n++ {
 		line(" ", oldLines, n, oldNL)
 	}
-	return b.String()
 }
 
 // isUTF16 reports a BOM-prefixed UTF-16 file, which text patches refuse:

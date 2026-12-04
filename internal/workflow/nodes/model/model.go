@@ -15,6 +15,7 @@ import (
 type Connection struct {
 	Temperature             float64
 	Client                  llm.Client
+	Close                   func() error // optional cleanup owned by the model invocation
 	Name                    string
 	MaxTokens, ContextLimit int
 }
@@ -76,6 +77,10 @@ func Definition(resolve Resolver) workflow.Node {
 			conn, err := resolve(requestCtx, in.Profile)
 			if err != nil {
 				return "", err
+			}
+			if conn.Close != nil {
+				// The call commits usage before returning; closing only releases the handle.
+				defer conn.Close()
 			}
 
 			if in.MaxTokens == 0 {

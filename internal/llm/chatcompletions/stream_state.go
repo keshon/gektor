@@ -38,7 +38,8 @@ type streamChunk struct {
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *wireUsage `json:"usage"`
+	Usage       *wireUsage `json:"usage"`
+	ServiceTier string     `json:"service_tier"`
 }
 
 // streamAccumulator owns one response's deltas and usage estimates. It does not
@@ -52,13 +53,18 @@ type streamAccumulator struct {
 	progress                                     llm.Progress
 	promptKnown, generationKnown                 bool
 	generatedRunes                               int
+	cacheDetails                                 llm.CacheDetails
+	serviceTier                                  string
 }
 
 func (s *streamAccumulator) consume(chunk streamChunk, onProgress func(llm.Progress), onReasoning, onContent func(string)) {
+	if chunk.ServiceTier != "" {
+		s.serviceTier = chunk.ServiceTier
+	}
 	if chunk.Usage != nil {
-		s.promptTokens = chunk.Usage.PromptTokens
-		s.completionTokens = chunk.Usage.CompletionTokens
-		s.cachedTokens = chunk.Usage.PromptTokensDetails.CachedTokens
+		u := chunk.Usage.usage(s.serviceTier)
+		s.promptTokens, s.completionTokens, s.cachedTokens = u.PromptTokens, u.CompletionTokens, u.CachedTokens
+		s.cacheDetails = chunk.Usage.PromptTokensDetails
 	}
 	if p := chunk.PromptProgress; p != nil && p.Total > 0 {
 		s.progress.Phase, s.progress.PromptTokens = "prefill", p.Total
@@ -134,7 +140,7 @@ func (s *streamAccumulator) consume(chunk streamChunk, onProgress func(llm.Progr
 	if chunk.Usage != nil && chunk.Usage.PromptTokens > 0 {
 		s.progress.PromptTokens, s.promptKnown = chunk.Usage.PromptTokens, true
 		s.progress.CompletionTokens = chunk.Usage.CompletionTokens
-		s.progress.CachedTokens = chunk.Usage.PromptTokensDetails.CachedTokens
+		s.progress.CachedTokens = s.cachedTokens
 		s.generationKnown = true
 	}
 	s.progress.Estimated = !s.promptKnown || !s.generationKnown
@@ -186,5 +192,7 @@ func (s *streamAccumulator) usage(req llm.ChatRequest) llm.Usage {
 			s.completionTokens = (s.generatedRunes + 3) / 4
 		}
 	}
-	return llm.Usage{PromptTokens: s.promptTokens, CompletionTokens: s.completionTokens, CachedTokens: s.cachedTokens, Estimated: estimated}
+	u := llm.Usage{PromptTokens: s.promptTokens, CompletionTokens: s.completionTokens, CachedTokens: s.cachedTokens, Estimated: estimated, ServiceTier: s.serviceTier}
+	s.cacheDetails.Apply(&u)
+	return u
 }

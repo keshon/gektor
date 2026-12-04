@@ -21,6 +21,7 @@ func (c *Client) Stream(ctx context.Context, req llm.ChatRequest, onReasoning, o
 	if err != nil {
 		return llm.ChatResponse{}, err
 	}
+	llm.BeginRequestAttempt(ctx)
 	resp, err := c.http.Do(httpReq)
 	if err != nil {
 		return llm.ChatResponse{}, fmt.Errorf("call backend: %w", err)

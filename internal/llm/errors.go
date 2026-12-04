@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,6 +18,7 @@ import (
 // not retry.
 type APIError struct {
 	Status     int
+	Code       string
 	StatusText string
 	Body       string
 	RetryAfter time.Duration
@@ -46,6 +50,35 @@ func AsAPIError(err error) (*APIError, bool) {
 		return api, true
 	}
 	return nil, false
+}
+
+var diagnosticErrorCode = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// RetryProgress describes a failure without copying arbitrary error text.
+func RetryProgress(err error) Progress {
+	progress := Progress{Phase: "retry", RetryReason: "transport_error"}
+	if api, ok := AsAPIError(err); ok {
+		progress.RetryReason = "provider_error"
+		progress.RetryStatus = api.Status
+		if diagnosticErrorCode.MatchString(api.Code) {
+			progress.RetryCode = api.Code
+		}
+		if api.Status == http.StatusTooManyRequests {
+			progress.RetryReason = "rate_limit"
+		}
+		return progress
+	}
+
+	var timeout net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		progress.RetryReason = "timeout"
+	case errors.Is(err, ErrIncompleteStream):
+		progress.RetryReason = "incomplete_stream"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		progress.RetryReason = "connection_closed"
+	}
+	return progress
 }
 
 // IsAbort reports context cancellation by the operator.

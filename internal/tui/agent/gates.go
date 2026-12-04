@@ -285,7 +285,11 @@ func (m *Model) contextGate(hub *harness.GateHub, ws *workspace.Workspace) func(
 			if stale {
 				prompt += "\nSource changed during approval. Review the refreshed proposal and approve again."
 			}
-			if preview := toolfiles.Preview(ws, tool, args); preview != "" {
+			preview := evidence.Preview()
+			if preview == "" {
+				preview = toolfiles.Preview(ws, tool, args)
+			}
+			if preview != "" {
 				prompt += "\n" + preview
 			}
 			rep, err := hub.Suspender()(runCtx, agent.SuspendRequest{

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +87,7 @@ func TestAgent_StreamNonRetryableErrorReturns(t *testing.T) {
 type thinkThenFailClient struct {
 	streamCalls int
 	chatCalls   int
+	streamErr   error
 }
 
 func (c *thinkThenFailClient) Chat(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
@@ -96,6 +98,10 @@ func (c *thinkThenFailClient) Chat(_ context.Context, _ llm.ChatRequest) (llm.Ch
 func (c *thinkThenFailClient) Stream(_ context.Context, _ llm.ChatRequest, onReasoning, _ func(string)) (llm.ChatResponse, error) {
 	c.streamCalls++
 	onReasoning("thinking out loud")
+	if c.streamErr != nil {
+		out := llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Reasoning: "thinking out loud"}}
+		return out, c.streamErr
+	}
 	return llm.ChatResponse{}, llm.ErrIncompleteStream
 }
 
@@ -119,6 +125,19 @@ func TestAgent_StreamShownReasoningBlocksRetry(t *testing.T) {
 	}
 	if len(shown) == 0 {
 		t.Fatal("the test proves nothing if reasoning never reached the observer")
+	}
+}
+
+func TestStreamRateLimitPreservesShownOutput(t *testing.T) {
+	client := &thinkThenFailClient{streamErr: &llm.APIError{Status: 429}}
+	var notice string
+	a := New(Config{Client: client, Tools: NewRegistry(), System: "sys", Stream: true, OnReasoning: func(string) {}})
+	a.cfg.OnNudge = func(_, text string) { notice = text }
+
+	_, err := a.Run(t.Context(), "task")
+	api, ok := llm.AsAPIError(err)
+	if !ok || api.Status != 429 || client.chatCalls != 0 || !strings.Contains(notice, "Partial output was preserved") {
+		t.Fatalf("err=%v chat calls=%d notice=%q", err, client.chatCalls, notice)
 	}
 }
 

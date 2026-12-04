@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"time"
 
 	"github.com/keshon/gektor/internal/llm"
@@ -97,7 +98,11 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 				if len(resp.Message.ToolCalls) > 0 {
 					history = a.executeToolCalls(workCtx, &st, step, "incomplete_stream", resp.Message.ToolCalls, history)
 				} else {
-					history = a.nudge(history, "incomplete_stream", "Generation stream was interrupted; the preceding answer is incomplete. No tool call from that interrupted response was executed.")
+					notice := "Generation stream was interrupted; the preceding answer is incomplete. No tool call from that interrupted response was executed."
+					if api, ok := llm.AsAPIError(err); ok && api.Status == http.StatusTooManyRequests {
+						notice = "The provider rate-limited a response after generation started. Partial output was preserved; no tool call from it was executed."
+					}
+					history = a.nudge(history, "incomplete_stream", notice)
 				}
 				a.saveState(history)
 				return "", fmt.Errorf("step %d: incomplete response retained: %w", step, err)
@@ -328,9 +333,14 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 	req.Temperature = a.cfg.Temperature
 	started := time.Now()
 	attempt := 0
+	transport := ""
 	req.OnProgress = func(p llm.Progress) {
 		if p.Subphase == "sending" {
 			attempt++
+			transport = p.Transport
+		}
+		if p.RetryReason != "" && p.Transport == "" {
+			p.Transport = transport
 		}
 		p.Request, p.Attempt = a.requests, attempt
 		if a.cfg.OnProgress != nil {
@@ -352,6 +362,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 		req.OnProgress(llm.Progress{Phase: "request_done", DurationMS: time.Since(started).Milliseconds(), Outcome: outcome})
 	}()
 	progress := llm.Progress{Phase: "waiting", PromptTokens: llm.EstimatePromptTokens(req), Estimated: true}
+	var streamFailure error
 	if req.OnProgress != nil {
 		req.OnProgress(progress)
 	}
@@ -384,6 +395,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 				// Fall through to the unary path.
 			case !shown && len(resp.Message.ToolCalls) == 0 && (errors.Is(err, llm.ErrIncompleteStream) || llm.IsRetryableTransport(err)):
 				// Nothing reached the screen, so a unary retry is safe.
+				streamFailure = err
 			case !shown && isRetryableAPI(err):
 				return llm.RetryChat(ctx, a.cfg.Client, req, llm.DefaultRetryPolicy(), err)
 			default:
@@ -393,6 +405,10 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 	}
 	if req.OnProgress != nil {
 		progress.Phase = "unary"
+		if streamFailure != nil {
+			retry := llm.RetryProgress(streamFailure)
+			progress.RetryReason, progress.RetryCode, progress.RetryStatus = retry.RetryReason, retry.RetryCode, retry.RetryStatus
+		}
 		req.OnProgress(progress)
 	}
 	return llm.ChatWithRetry(ctx, a.cfg.Client, req, llm.DefaultRetryPolicy())

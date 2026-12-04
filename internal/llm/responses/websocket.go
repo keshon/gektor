@@ -21,6 +21,10 @@ type webSocketRunKey struct{}
 
 var errWebSocketUnsupported = errors.New("provider declined the Responses WebSocket protocol")
 
+type webSocketContinuationError struct{ code string }
+
+func (e webSocketContinuationError) Error() string { return e.code }
+
 type webSocketRun struct {
 	client     *Client
 	mu         sync.Mutex // Serializes requests and closes the socket at run end.
@@ -130,6 +134,7 @@ func (r *webSocketRun) send(ctx context.Context, req llm.ChatRequest, body []byt
 
 	// A rejected chain, an expired socket or connection loss before the first
 	// event can be retried once with full input. Once output arrives the caller owns recovery.
+	fallback := "websocket_connection"
 	for range 2 {
 		if r.conn == nil {
 			err = r.connect(ctx, token)
@@ -137,6 +142,7 @@ func (r *webSocketRun) send(ctx context.Context, req llm.ChatRequest, body []byt
 				if ctx.Err() != nil {
 					return llm.ChatResponse{}, true, ctx.Err()
 				}
+				fallback = "websocket_upgrade_failed"
 				break
 			}
 		}
@@ -146,15 +152,34 @@ func (r *webSocketRun) send(ctx context.Context, req llm.ChatRequest, body []byt
 		}
 		r.disconnect()
 		if errors.Is(err, errWebSocketUnsupported) {
+			fallback = "websocket_protocol_unsupported"
 			break
 		}
 		if !retry || ctx.Err() != nil {
 			return out, true, err
 		}
+		var rejected webSocketContinuationError
+		knownRejected := errors.As(err, &rejected)
+		if !knownRejected && !llm.CanReplaceUnconfirmedAttempt(ctx) {
+			return out, true, err
+		}
+		if req.OnProgress != nil {
+			progress := llm.RetryProgress(err)
+			progress.Transport = llm.TransportWebSocket
+			progress.Subphase = "websocket_reconnect"
+			if knownRejected {
+				progress.RetryReason = "websocket_continuation_rejected"
+				progress.RetryCode = rejected.code
+			}
+			req.OnProgress(progress)
+		}
 	}
 	r.disabled = true
 	if req.OnProgress != nil {
-		req.OnProgress(llm.Progress{Phase: "waiting", Subphase: "transport_fallback", Detail: "Responses WebSocket unavailable; using HTTP"})
+		req.OnProgress(llm.Progress{
+			Phase: "waiting", Subphase: "transport_fallback",
+			RetryReason: fallback, Detail: "Responses WebSocket unavailable; using HTTP",
+		})
 	}
 	return llm.ChatResponse{}, false, nil
 }
@@ -196,6 +221,7 @@ func (r *webSocketRun) exchange(ctx context.Context, req llm.ChatRequest, fields
 		})
 	}
 	writeCtx, cancel := context.WithTimeout(ctx, r.client.idleTimeout())
+	llm.BeginRequestAttempt(ctx)
 	err = r.conn.Write(writeCtx, websocket.MessageText, payload)
 	cancel()
 	if err != nil {
@@ -214,6 +240,9 @@ func (r *webSocketRun) exchange(ctx context.Context, req llm.ChatRequest, fields
 		if !received {
 			code, status := webSocketRejection(raw)
 			retry = code == "websocket_connection_limit_reached" || (canContinue && code == "previous_response_not_found")
+			if retry {
+				return nil, webSocketContinuationError{code: code}
+			}
 			if !retry && r.client.compatible && incompatibleWebSocket(code, status) {
 				return nil, errWebSocketUnsupported
 			}

@@ -123,8 +123,17 @@ func (m *Model) composerBadges(mode, activity, context string, width int) []scre
 		badges = append(badges, screen.Badge{ID: "steering", Label: "STEER"})
 		available -= 7
 	}
+	spend := m.spendBadge()
+	if spend != "" && available >= lipgloss.Width(spend)+14 {
+		available -= lipgloss.Width(spend) + 2
+	} else {
+		spend = ""
+	}
 	if available >= 6 {
 		badges = append(badges, screen.Badge{ID: "model", Label: m.modelBadgeLabel(available)})
+	}
+	if spend != "" {
+		badges = append(badges, screen.Badge{ID: "spend", Label: spend})
 	}
 	badges = append(badges, screen.Badge{ID: "activity", Label: right})
 	x := 0

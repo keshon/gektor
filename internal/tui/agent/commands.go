@@ -66,6 +66,8 @@ func commands() []command {
 		{name: "/model", immediate: true, summary: "Show model and backend"},
 		{name: "/context", immediate: true, summary: "Show context usage"},
 		{name: "/usage", immediate: true, summary: "Show session usage and budget"},
+		{name: "/spend", immediate: true, summary: "Configure an API spend account and USD limit"},
+		{name: "/spend-sync", immediate: true, summary: "Reconcile spend with the provider panel"},
 		{name: "/budget", arg: "tokens|off", immediate: true, summary: "Set the session token budget"},
 		{name: "/run", immediate: true, summary: "Show run stats"},
 		{name: "/activity", immediate: true, summary: "Show run activity"},
@@ -335,6 +337,8 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		return m, m.request(screen.ApplicationCommand{Command: "tools"})
 	case "settings":
 		return m, m.request(screen.ApplicationCommand{Command: "settings"})
+	case "spend", "spend-sync":
+		return m, m.request(screen.ApplicationCommand{Command: "/" + name})
 	case "mode":
 		return m.commandMode(arg)
 	case "retry":
