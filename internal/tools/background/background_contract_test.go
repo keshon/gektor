@@ -71,11 +71,30 @@ func TestBackgroundCompletionWaitsForOwningSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(output, strings.Repeat("measured background result\n", 1000)) {
+			const line = "measured background result\n"
+			log := strings.Repeat(line, 1000)
+			header, rest, ok := strings.Cut(output, log)
+			if !ok {
 				t.Fatal("notification consumed retained logs")
 			}
 			if outcome == "failed" && !strings.Contains(output, "exit status 7") {
 				t.Fatal("log retrieval lost failure detail", output)
+			}
+
+			wait := Wait{Procs: procs}
+			legacy, err := wait.Run(ctx, json.RawMessage(fmt.Sprintf(`{"id":%q}`, id)))
+			if err != nil || legacy != output {
+				t.Fatalf("wait without a cursor must retain the original output: %v", err)
+			}
+			for _, cursor := range []int{len(log) - len(line), len(log)} {
+				got, err := wait.Run(ctx, json.RawMessage(fmt.Sprintf(`{"id":%q,"cursor":%d}`, id, cursor)))
+				want := header + log[cursor:] + rest
+				if err != nil || got != want {
+					t.Fatalf("wait at cursor %d: want %q, got %q (%v)", cursor, want, got, err)
+				}
+			}
+			if _, err := wait.Run(ctx, json.RawMessage(fmt.Sprintf(`{"id":%q,"cursor":-1}`, id))); err == nil || !strings.Contains(err.Error(), "cursor") {
+				t.Fatalf("negative cursor must fail: %v", err)
 			}
 		})
 	}

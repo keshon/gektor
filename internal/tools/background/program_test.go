@@ -156,6 +156,7 @@ func TestProcessSchemasAreGrammarSafe(t *testing.T) {
 	}{
 		{StartShell{}, "command"},
 		{StartProgram{}, "program"},
+		{Wait{}, "id"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.tool.Name(), func(t *testing.T) {
