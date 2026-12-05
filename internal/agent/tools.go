@@ -1,5 +1,6 @@
 package agent
-import (
+
+import (
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,8 @@ package agent
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
 )
-// mayRun reports whether this role is allowed to execute a tool. Unrestricted
+
+// mayRun reports whether this role is allowed to execute a tool. Unrestricted
 // roles allow every name the registry knows.
 func (a *Agent) mayRun(name string) bool {
 	if a.allowed == nil || a.allowed[name] {

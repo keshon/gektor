@@ -76,4 +76,3 @@ func TestCompactFile_CorruptSnapshotErrors(t *testing.T) {
 		t.Fatal("a corrupt snapshot must not compact silently")
 	}
 }
-
