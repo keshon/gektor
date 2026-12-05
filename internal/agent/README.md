@@ -89,9 +89,10 @@ in `internal/retrospective`. Frontends coordinate sessions through these owners.
 ## Tests and verification
 
 Tests follow behavior: registry/validation, execution ordering, completion,
-reports, observers, state/resume, questions, and compaction. Shared model/tool
-stubs live in `test_helpers_test.go`; compaction fixtures live in
-`compact_helpers_test.go`. Prefer existing behavioral regressions over tests
+reports, observers, state/resume, questions, and compaction. Test files carry a
+`zz_` prefix so they sort after production files. Shared model/tool stubs live
+in `zz_test_helpers_test.go`; compaction fixtures live in
+`zz_compact_helpers_test.go`. Prefer existing behavioral regressions over tests
 that assert filenames or implementation shape.
 
 From the repository root:
