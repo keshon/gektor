@@ -1,0 +1,186 @@
+# Package map
+
+One paragraph per package: who it is, what it owns, and who consumes it.
+[ARCHITECTURE.md](../../ARCHITECTURE.md) explains how the pieces interact;
+this page answers "where does this live and who is allowed to depend on it".
+The import boundaries themselves are enforced by
+`TestConventions/package-layers`; when a package moves, update both places.
+
+Reading order for a newcomer: `cmd/gektor` → `internal/app` → `internal/roles`
+→ `internal/harness` → `internal/agent`, then branch into tools, capabilities
+and frontends as the task requires.
+
+## Entry and composition
+
+### cmd/gektor
+
+Resolves launch choices (flags, preferences, provider profiles) and owns launch
+resources: backend client, MCP connections, background-process registry. It
+delegates everything else; no runtime logic lives here beyond resolution and
+wiring. Consumers: nobody (it is the binary).
+
+### internal/app
+
+Constructs validated backend profiles (`PreparedProfile`), binds credentials,
+orchestrates model discovery and detection, and prepares workflow services.
+It is the composition root between configuration and execution. Consumers:
+`cmd/gektor`, `internal/tui`.
+
+### internal/config
+
+Default profile and persisted preferences shared by every frontend. Consumers:
+`cmd/gektor`, `internal/app`, `internal/tui`.
+
+## Execution core
+
+### internal/roles
+
+Chooses tools, budgets, policy and stance for each agent role (Planner,
+Interactive, Subagent, Workflow author) from a shared `Env`. Construction only:
+it never runs an agent. It is the layer that knows both `agent` and `tools`,
+which breaks their import cycle. Consumers: `internal/harness`.
+
+### internal/agent
+
+The model/tool execution loop: request turns, order tool calls, compact
+context, persist checkpoints, recover from failures. Owns its run state and
+the conversation archive through `conversation.Snapshot`. Exposes `Run`,
+`Resume`, `ResumeWithAnswer` and a measured `RunReport`. Consumers:
+`internal/roles`, `internal/retrospective`, `internal/agentrpc`.
+
+### internal/inbox
+
+The steering queue a frontend holds per session. Owns its mutex, sentinel
+errors and lifetime; the agent loop only drains it at model/tool boundaries.
+Consumers: `internal/harness`, `internal/agent`.
+
+### internal/harness
+
+Exposes agent execution to every frontend: role selection, run/resume, budget
+continuation, operator gates, checks and final reporting. Emits events as Go
+values; serialization happens only at wire boundaries. Consumers:
+`cmd/gektor`, `internal/tui`, `internal/agentrpc`.
+
+### internal/agentrpc
+
+Frames stdio RPC requests and owns per-request lifetime. It adapts harness
+sessions to the wire; no execution logic lives here. Consumers: `cmd/gektor`.
+
+## Model access
+
+### internal/llm
+
+Provider-neutral messages, client contracts, replay envelopes, errors and
+retries. Protocol subpackages (`chatcompletions`, `responses`) own wire
+dialects. Consumers: nearly everything; it imports nothing internal.
+
+### internal/providers
+
+Declares provider metadata without importing implementations. Its inspection
+subpackages (`llamacpp`, `koboldcpp`, `openaicompat`) probe backend metadata
+through a shared HTTP helper and never touch protocol clients. Consumers:
+`internal/app`.
+
+### internal/httptransport, internal/process, internal/executables
+
+Own network policy, process lifetime and executable discovery. All three are
+leaf packages importing no other internal package. Consumers: providers
+inspection, capabilities, subprocess-backed tools.
+
+## Tools and capabilities
+
+### internal/tools
+
+Composes the Agent tool set and session capability discovery. Implements
+`agent.Tool`; feature behaviour stays in the package that owns the feature.
+Consumers: `internal/roles`, capability packages.
+
+### internal/capabilities
+
+Shared feature services (documents, files, images, media, social, SSH, nodes)
+and their tool/node contracts. Services do not import Agent or workflow
+execution. See [capabilities.md](capabilities.md) for the layout rules.
+Consumers: `internal/tools` adapters, `internal/capabilities/nodes`.
+
+### internal/workspace
+
+Resolves file paths, measures workspace changes and supplies scoped
+instructions. Leaf package importing no other internal package. Consumers:
+tools, capabilities, roles, checks.
+
+### internal/permission
+
+Authorizes each tool call against policy rules and the operator gate. Leaf
+package. Consumers: `internal/agent`, `internal/tools`, `internal/workflow`.
+
+### internal/checks
+
+Language-independent content findings and bounded file scanning. Imports only
+workspace access. Consumers: `internal/roles`, `internal/harness`.
+
+## Persistence and context
+
+### internal/conversation
+
+Saves conversation history, model context, run records, verification receipts
+and session titles. Owns the snapshot format. Leaf package importing only
+`internal/llm`. Consumers: `internal/agent`, `internal/agentrpc`,
+`internal/tui`.
+
+### internal/prompts
+
+Static prompt text and platform lines. Leaf package. Consumers: `internal/agent`,
+`internal/roles`.
+
+### internal/events
+
+Serializes frontend events. Leaf package; it must stay a leaf because every
+other package emits through it. Consumers: harness, TUI, RPC.
+
+## Frontends
+
+### internal/tui
+
+Owns screen state, navigation and quit policy; connects controls to application
+actions. Contains the agent conversation screen (`tui/agent`), workflow screen
+(`tui/workflow`), settings, tools and clipboard helpers. Consumers:
+`cmd/gektor`.
+
+### pkg/tui/screen, pkg/tui/components
+
+Shared controls, menu/overlay routing, identities, themes and rendering. The
+only public UI surface; `internal/tui` builds on it.
+
+## Automation and evaluation
+
+### internal/workflow
+
+Validates, executes, stores and schedules workflow runs. Recipe validation,
+engine, store and daemon are separate subpackages with declared boundaries.
+Consumers: `internal/roles` (authoring), `internal/tui/workflow`,
+`cmd/gektor` (daemon).
+
+### internal/memory
+
+Local memory search and persistence used by the `memory_search` tool.
+Consumers: `internal/tools`.
+
+### internal/mcpmanager, internal/mcp, internal/credentials
+
+MCP server management, protocol support and opaque credential storage.
+Consumers: `internal/app`, `internal/tools`.
+
+### eval, cmd/eval
+
+Model scenarios and scoring against the same loop. Not shipped in releases.
+
+### internal/retrospective
+
+The isolated archived-session reviewer (`/learn`). Constructed directly on
+`agent.New` with a reduced config so task tools, identity and inbox cannot be
+inherited. Consumer: `internal/tui`.
+
+### internal/release, cmd/release
+
+Release packaging: stage, verify and publish payloads. Imports no runtime
+packages.
