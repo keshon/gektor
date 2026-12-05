@@ -85,26 +85,8 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		a.report.Steps = step + 1
 		resp, err := a.chat(workCtx, req)
 		if err != nil {
-			if len(resp.Message.ToolCalls) > 0 || resp.Message.Content != "" || resp.Message.Reasoning != "" {
-				for i := range resp.Message.ToolCalls {
-					resp.Message.ToolCalls[i].InputError = "incomplete_stream"
-				}
-				resp.Message.FinishReason = resp.FinishReason
-				message := recordableMessage(resp.Message)
-				if a.cfg.OnStep != nil {
-					a.cfg.OnStep(step, message)
-				}
-				history = append(history, message)
-				if len(resp.Message.ToolCalls) > 0 {
-					history = a.executeToolCalls(workCtx, &st, step, "incomplete_stream", resp.Message.ToolCalls, history)
-				} else {
-					notice := "Generation stream was interrupted; the preceding answer is incomplete. No tool call from that interrupted response was executed."
-					if api, ok := llm.AsAPIError(err); ok && api.Status == http.StatusTooManyRequests {
-						notice = "The provider rate-limited a response after generation started. Partial output was preserved; no tool call from it was executed."
-					}
-					history = a.nudge(history, "incomplete_stream", notice)
-				}
-				a.saveState(history)
+			if partial := hasPartialOutput(resp.Message); partial {
+				history = a.recordPartialResponse(workCtx, &st, step, err, resp, history)
 				return "", fmt.Errorf("step %d: incomplete response retained: %w", step, err)
 			}
 			history, err = a.handleChatError(workCtx, &st, step, err, history)
@@ -179,6 +161,38 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 	// LastRunMutations and report.MutatedPaths are set by the defer above,
 	// which owns them for every exit path.
 	return "", fmt.Errorf("%w (%d) without finishing", ErrMaxSteps, a.cfg.MaxSteps)
+}
+
+// hasPartialOutput reports whether a failed call still produced content
+// worth recording: shown reasoning, text or an admitted call.
+func hasPartialOutput(msg llm.Message) bool {
+	return len(msg.ToolCalls) > 0 || msg.Content != "" || msg.Reasoning != ""
+}
+
+// recordPartialResponse retains an interrupted generation instead of
+// discarding it: calls are marked incomplete so they can never execute,
+// and the model hears why no result follows them.
+func (a *Agent) recordPartialResponse(ctx context.Context, st *runState, step int, chatErr error, resp llm.ChatResponse, history []llm.Message) []llm.Message {
+	for i := range resp.Message.ToolCalls {
+		resp.Message.ToolCalls[i].InputError = "incomplete_stream"
+	}
+	resp.Message.FinishReason = resp.FinishReason
+	message := recordableMessage(resp.Message)
+	if a.cfg.OnStep != nil {
+		a.cfg.OnStep(step, message)
+	}
+	history = append(history, message)
+	if len(resp.Message.ToolCalls) > 0 {
+		history = a.executeToolCalls(ctx, st, step, "incomplete_stream", resp.Message.ToolCalls, history)
+	} else {
+		notice := "Generation stream was interrupted; the preceding answer is incomplete. No tool call from that interrupted response was executed."
+		if api, ok := llm.AsAPIError(chatErr); ok && api.Status == http.StatusTooManyRequests {
+			notice = "The provider rate-limited a response after generation started. Partial output was preserved; no tool call from it was executed."
+		}
+		history = a.nudge(history, "incomplete_stream", notice)
+	}
+	a.saveState(history)
+	return history
 }
 
 // acceptCompletion keeps accepted work even when no model steps remain.
