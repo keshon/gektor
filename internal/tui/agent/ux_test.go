@@ -130,7 +130,7 @@ func TestOpeningOldPlanSessionKeepsCurrentActMode(t *testing.T) {
 	}
 	m := sessionsTestModel(t, listSessionsIn(root))
 	m.openSelected()
-	if m.plan || m.modeName() != "Act" {
+	if m.plan || m.modeName() != "ACT" {
 		t.Fatal("saved history replaced the current global mode")
 	}
 }

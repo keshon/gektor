@@ -115,7 +115,7 @@ func (m *Model) headerBadges() []screen.Badge {
 
 // Composer metadata prioritizes the selected mode and model, then live state.
 func (m *Model) composerBadges(mode, activity, context string, width int) []screen.Badge {
-	mode = strings.ToUpper(mode[:1]) + strings.ToLower(mode[1:])
+	mode = strings.ToUpper(mode)
 	if m.state == stDone && m.runErr == nil && m.evaluation == nil {
 		activity = ""
 	}
@@ -239,7 +239,7 @@ func (m *Model) badgeItems(menu string) []screen.MenuItem {
 	idle := m.state == stDone
 	switch menu {
 	case "steering":
-		return []screen.MenuItem{{Text: "Skip pending tools", Command: "toggle-steering", Enabled: true}}
+		return []screen.MenuItem{{Text: "Steering", Command: "toggle-steering", Enabled: true}}
 	case "mode":
 		return []screen.MenuItem{{Text: "ACT   Execute changes with tools", Command: "/mode act", Enabled: idle}, {Text: "PLAN  Read-only exploration and planning", Command: "/mode plan", Enabled: idle}}
 	case "activity":

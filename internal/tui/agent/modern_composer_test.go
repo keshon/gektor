@@ -30,7 +30,7 @@ func TestModernQueueRowTracksComposerPadding(t *testing.T) {
 				queueY = y
 			case strings.Contains(row, "unfinished draft"):
 				draftY = y
-			case strings.Contains(row, "Act") && strings.Contains(row, "WAIT"):
+			case strings.Contains(row, "ACT") && strings.Contains(row, "WAIT"):
 				badgeY = y
 			}
 		}
@@ -160,12 +160,12 @@ func TestModernBordersReplaceOuterComposerPadding(t *testing.T) {
 	borderless := len(m.composerLayout().rows)
 	m.applyAppearance(config.Appearance{Style: "modern", Frame: "outlined"})
 	rows := m.composerLayout().rows
-	if len(rows) != borderless-2 || !strings.Contains(ansi.Strip(rows[0]), "Keep this draft") || !strings.Contains(ansi.Strip(rows[len(rows)-1]), "Act") {
+	if len(rows) != borderless-2 || !strings.Contains(ansi.Strip(rows[0]), "Keep this draft") || !strings.Contains(ansi.Strip(rows[len(rows)-1]), "ACT") {
 		t.Fatal("visible borders did not replace the outer padding")
 	}
 	view := m.testView()
 	screenRows := strings.Split(ansi.Strip(view.Content), "\n")
-	if view.Cursor == nil || !strings.Contains(screenRows[view.Cursor.Y], "Keep this draft") || !strings.Contains(screenRows[m.Presentation().BadgeRow], "Act") {
+	if view.Cursor == nil || !strings.Contains(screenRows[view.Cursor.Y], "Keep this draft") || !strings.Contains(screenRows[m.Presentation().BadgeRow], "ACT") {
 		t.Fatal("compact composer cursor or status menu anchor drifted")
 	}
 }

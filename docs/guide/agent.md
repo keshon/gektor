@@ -115,7 +115,7 @@ does not pull them into the current run.
 
 **Steer pending** means the clarification is waiting at a model/tool boundary.
 Once it is added to the current run's history, it appears in the transcript.
-**Skip pending tools** in Run (`/steering on|off`) is on by
+**Steering** in Run (`/steering on|off`) is on by
 default and shown as `STEER`. It lets a clarification skip tool calls that
 have not started; turning it off lets the current batch finish first. Neither
 setting cancels an active generation or an already admitted tool, and sending a

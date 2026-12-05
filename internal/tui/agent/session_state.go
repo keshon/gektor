@@ -70,9 +70,9 @@ func (m *Model) resetRunFacts() {
 
 func (m *Model) modeName() string {
 	if m.plan {
-		return "Plan"
+		return "PLAN"
 	}
-	return "Act"
+	return "ACT"
 }
 
 func (m *Model) saveMode() error {

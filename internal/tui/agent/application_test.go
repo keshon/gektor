@@ -70,7 +70,7 @@ func TestSessionScanRestoresPlanMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := listSessionsIn(filepath.Dir(dir))
-	if len(entries) != 1 || entries[0].mode != "Plan" {
+	if len(entries) != 1 || entries[0].mode != "PLAN" {
 		t.Fatalf("duplicated or wrong session mode: %+v", entries)
 	}
 	assignSavedWorkspace(t, m.stateFile, m.wsRoot)

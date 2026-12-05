@@ -129,7 +129,7 @@ func TestModernMetadataStaysBelowMultilineDraft(t *testing.T) {
 				if strings.Contains(row, "Keep this draft") {
 					inputRow = i
 				}
-				if strings.Contains(row, " Act ") {
+				if strings.Contains(row, " ACT ") {
 					metadataRow = i
 				}
 			}
@@ -141,7 +141,7 @@ func TestModernMetadataStaysBelowMultilineDraft(t *testing.T) {
 					if strings.Contains(row, "Keep this draft") {
 						inputRow = i
 					}
-					if strings.Contains(row, " Act ") {
+					if strings.Contains(row, " ACT ") {
 						metadataRow = i
 					}
 				}

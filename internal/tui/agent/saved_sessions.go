@@ -152,9 +152,9 @@ func readSavedMode(dir string) string {
 	}
 	switch strings.TrimSpace(string(data)) {
 	case "plan":
-		return "Plan"
+		return "PLAN"
 	case "act":
-		return "Act"
+		return "ACT"
 	}
 	return "Unknown mode"
 }

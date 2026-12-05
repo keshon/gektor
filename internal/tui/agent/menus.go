@@ -43,7 +43,7 @@ func (m *Model) menuItems(menu string) []screen.MenuItem {
 			{Text: "Act — allow changes", Command: "/mode act", Enabled: idle}, sep,
 			{Text: "Ask permission", Command: "access-ask", Enabled: idle},
 			{Text: "Full access", Command: "access-full", Enabled: idle}, sep,
-			{Text: "Skip pending tools", Command: "toggle-steering", Enabled: true},
+			{Text: "Steering", Command: "toggle-steering", Enabled: true},
 			{Text: "Message queue…", Command: "message-queue", Enabled: true},
 			{Text: "Background processes…", Command: "/processes", Enabled: true},
 			{Text: "Last run details…", Command: "run-details", Enabled: m.latestReceipt() != nil}, sep,

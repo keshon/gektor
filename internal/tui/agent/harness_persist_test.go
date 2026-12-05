@@ -135,7 +135,7 @@ func TestFailedGlobalModeSaveKeepsExecutingSessionAndMetadata(t *testing.T) {
 	m.application = &settings.Application{Temporary: true, PreferencePath: path, Preferences: config.Preferences{Version: 1, Mode: "plan"}}
 	previous := m.sess
 	m.command("/mode act")
-	if !m.plan || m.sess != previous || readSavedMode(dir) != "Plan" {
+	if !m.plan || m.sess != previous || readSavedMode(dir) != "PLAN" {
 		t.Fatal("failed persistence changed the executing mode or metadata")
 	}
 }
