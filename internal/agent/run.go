@@ -115,7 +115,6 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		} else {
 			st.lastPromptTokens = estimate
 		}
-		a.report.Steps = step + 1
 		a.report.LastPromptTokens = st.lastPromptTokens
 		a.saveState(history)
 

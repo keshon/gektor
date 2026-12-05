@@ -72,6 +72,26 @@ func TestAgent_Report_RecordsMutatedPathsStepsAndFinal(t *testing.T) {
 	}
 }
 
+type failingChatClient struct{}
+
+func (failingChatClient) Chat(context.Context, llm.ChatRequest) (llm.ChatResponse, error) {
+	return llm.ChatResponse{}, errors.New("offline")
+}
+
+// A failed request still consumes a step. The report advances before the
+// request so a run that never receives a response does not undercount work.
+func TestAgent_Report_CountsFailedModelRequest(t *testing.T) {
+	a := New(Config{Client: failingChatClient{}, Tools: NewRegistry(), System: "sys"})
+
+	_, err := a.Run(context.Background(), "task")
+	if err == nil {
+		t.Fatal("expected chat error")
+	}
+	if got := a.Report().Steps; got != 1 {
+		t.Fatalf("Steps = %d, want 1 for the attempted model request", got)
+	}
+}
+
 func TestAgent_Report_PopulatedEvenWhenMaxStepsExceeded(t *testing.T) {
 	writeArgs, _ := json.Marshal(map[string]string{"path": "half-done.txt"})
 	client := &repeatingToolClient{args: writeArgs}
