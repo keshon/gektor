@@ -44,12 +44,15 @@ SSH owns password/passphrase purpose checks and rejects unencrypted persistence.
 Request dialects format inference requests; inspection belongs to providers.
 
 `internal/conversation` imports only `internal/llm`.
+`internal/inbox` imports only `internal/llm`: it owns the steering queue a
+frontend holds per session, so its mutex, sentinel errors and lifetime stay in
+one place instead of inside the loop.
 `internal/agent` imports only `internal/llm`, `internal/prompts`,
-`internal/permission` and `internal/conversation`. This is what
+`internal/permission`, `internal/conversation` and `internal/inbox`. This is what
 lets `internal/tools` implement `agent.Tool` without an import cycle, and what
 keeps the loop testable against a stub client with no filesystem in sight.
 `internal/harness` owns role selection, run/resume, checks and reporting for every
-frontend. It imports only agent, checks, events, LLM contracts and roles.
+frontend. It imports only agent, checks, events, inbox, LLM contracts and roles.
 `internal/agentrpc` owns RPC framing and request lifetime; it imports only
 agent, events, permission, harness, workspace and conversation. Frontends pass a complete prepared
 run configuration instead of rebuilding a subset of the role environment.
