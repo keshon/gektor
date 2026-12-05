@@ -94,7 +94,7 @@ activation. Empty results are not proof of a missing feature.
   of agent tools, all installed packages, or proof that an executable works.
 
 Evidence lives in [dispatch tests](../../internal/agent/dispatch_test.go),
-[role policy tests](../../internal/roles/catalog_policy_test.go),
+[role policy tests](../../internal/roles/zz_catalog_policy_test.go),
 [capability tests](../../internal/tools/extension/capabilities_test.go),
 [skill tests](../../internal/workspace/skill_library_test.go),
 [host tests](../../internal/tools/host/host_test.go) and

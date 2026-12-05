@@ -88,7 +88,7 @@ cover all 23 shared operations and compare descriptions, input schemas and
 permission resources. They check expected concurrency, read-only and retry values
 separately. The policies of the existing operations have not changed.
 
-[Runtime permission coverage](../../internal/roles/records_test.go) exercises an
+[Runtime permission coverage](../../internal/roles/zz_records_test.go) exercises an
 actual Agent dispatcher call and a workflow run against the same denied record
 resource, then verifies neither call created the record.
 

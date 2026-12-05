@@ -16,7 +16,7 @@ func (e Env) browserContext() string {
 	return toolbrowser.BrowserContext(e.MCPTools)
 }
 
-func (e Env) configureTools(cfg *agent.Config, mainAgent, allowQuestions bool, extra ...agent.Tool) error {
+func (e Env) composeTools(mainAgent, allowQuestions bool, extra ...agent.Tool) (*toolextension.Capabilities, error) {
 	configured := append([]*toolextension.Capability(nil), e.Capabilities...)
 	if e.CapabilitySources != nil {
 		configured = append(configured, e.CapabilitySources()...)
@@ -29,14 +29,15 @@ func (e Env) configureTools(cfg *agent.Config, mainAgent, allowQuestions bool, e
 	if !allowQuestions {
 		catalog.ForbiddenTools = append(catalog.ForbiddenTools, "ask_user")
 	}
+
 	// Native optional packs exist even without external capability sources.
 	extra = append(extra, toolextension.DiscoverCapabilities{Catalog: catalog}, toolextension.EnableCapability{Catalog: catalog}, &toolmemory.Tool{Directory: e.MemoryDir, Workspace: e.WS.Root()})
 	workflow, err := app.NewWorkflow(e.WS, e.WorkflowDir, e.policy(), e.Gate)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	cfg.Tools, err = tools.Compose(tools.Dependencies{
+	registry, err := tools.Compose(tools.Dependencies{
 		WS:       e.WS,
 		Procs:    e.Procs,
 		Checks:   e.Checks,
@@ -48,9 +49,20 @@ func (e Env) configureTools(cfg *agent.Config, mainAgent, allowQuestions bool, e
 		Workflow: workflow,
 	}, catalog, e.NativeExposure)
 	if err != nil {
+		return nil, err
+	}
+
+	catalog.Registry = registry
+	return catalog, nil
+}
+
+func (e Env) configureTools(cfg *agent.Config, mainAgent, allowQuestions bool, extra ...agent.Tool) error {
+	catalog, err := e.composeTools(mainAgent, allowQuestions, extra...)
+	if err != nil {
 		return err
 	}
-	catalog.Registry = cfg.Tools
+
+	cfg.Tools = catalog.Registry
 	cfg.Catalog = catalog
 	cfg.System += catalog.Map()
 	return nil

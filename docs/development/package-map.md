@@ -37,8 +37,9 @@ Default profile and persisted preferences shared by every frontend. Consumers:
 
 Chooses tools, budgets, policy and stance for each agent role (Planner,
 Interactive, Subagent, Workflow author) from a shared `Env`. Construction only:
-it never runs an agent. It is the layer that knows both `agent` and `tools`,
-which breaks their import cycle. Consumers: `internal/harness`.
+it never runs an agent. It is the package that knows both `agent` and `tools`,
+which breaks their import cycle. Consumers: `cmd/eval`, `cmd/gektor`,
+`internal/harness`, `internal/tui`.
 
 ### internal/agent
 

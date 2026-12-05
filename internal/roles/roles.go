@@ -1,11 +1,12 @@
 // Package roles builds the agents this project runs.
 //
 // Role constructors share one environment, tool policy, and context-aware gate.
-// Frontends provide observers and transport; capabilities are chosen here.
+// Frontends provide observers and transport; capabilities and budgets are
+// chosen here. Construction only: this package never runs an agent.
 //
-// This lives outside internal/agent on purpose: agent defines the Tool
-// interface that tools implements, so agent cannot import tools without a
-// cycle. roles is the layer that knows about both.
+// It lives outside internal/agent on purpose: agent defines the Tool interface
+// that tools implements, so agent cannot import tools without a cycle. roles is
+// the package that knows both and resolves that direction in one place.
 package roles
 
 import (
@@ -14,11 +15,6 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/tools"
-	toolaskuser "github.com/keshon/gektor/internal/tools/askuser"
-	commandrun "github.com/keshon/gektor/internal/tools/command"
-	tooldelegate "github.com/keshon/gektor/internal/tools/delegate"
-	toolhistory "github.com/keshon/gektor/internal/tools/history"
-	tooloutput "github.com/keshon/gektor/internal/tools/output"
 )
 
 // Planner is the read-only conversation. It deliberately shares
@@ -74,53 +70,4 @@ func Interactive(e Env, label, stateFile string,
 type Verification struct {
 	Run     func(context.Context) (string, error)
 	Command string
-}
-
-// conversationConfig is everything Interactive and Planner share, which is
-// everything except the stance. One builder keeps their prompt prefix
-// identical by construction: the tests assert it, because a divergence there
-// is invisible until the operator pays for a full re-read.
-func (e Env) conversationConfig(label, stateFile string,
-	ask func(ctx context.Context, question string) (string, error),
-	verification *Verification) (agent.Config, error) {
-	if e.Outputs == nil {
-		e.Outputs = tooloutput.New(e.statePath(stateFile))
-	}
-
-	extra := []agent.Tool{&tooldelegate.Tool{
-		DefaultSteps: e.DelegateSteps,
-		MaxSteps:     e.DelegateMaxSteps,
-		Spawn: func(ctx context.Context, role string, steps int) (*agent.Agent, error) {
-			childEnv := e
-			childEnv.DelegateSteps = steps
-			return inspectedSubagent(childEnv, role, agent.ToolCallID(ctx), e.statePath(stateFile))
-		},
-	}}
-	extra = append(extra, e.MCPTools...)
-	extra = append(extra, toolhistory.Tool{Path: e.statePath(stateFile)})
-	if ask != nil {
-		extra = append(extra, toolaskuser.Tool{AskFn: ask})
-	}
-
-	platform := prompts.PlatformLine(commandrun.ShellName())
-	system := prompts.System + "\n\n" + platform
-	cfg := e.executionConfig(system, stateFile)
-	e.configureParent(&cfg, label)
-	err := e.configureTools(&cfg, true, ask != nil, extra...)
-	if err != nil {
-		return agent.Config{}, err
-	}
-
-	cfg.MaxSteps = e.MaxSteps
-	if e.Browser != nil {
-		cfg.Browser = e.Browser
-	}
-
-	cfg.RunTimeout = e.RunTimeout
-	if verification != nil {
-		cfg.Verify = verification.Run
-		cfg.VerifyCommand = verification.Command
-	}
-
-	return cfg, nil
 }

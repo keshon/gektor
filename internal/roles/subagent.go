@@ -25,9 +25,9 @@ const (
 // Parent observation hooks remain muted: child steps and usage must never
 // appear as parent evidence. Interactive delegation adds a separate child event
 // route and archive. Gates and workspace findings still constrain shared work.
-func Subagent(e Env, role string) (*agent.Agent, error) { return inspectedSubagent(e, role, "", "") }
+func Subagent(e Env, role string) (*agent.Agent, error) { return newSubagent(e, role, "", "") }
 
-func inspectedSubagent(e Env, role, callID, parentState string) (*agent.Agent, error) {
+func newSubagent(e Env, role, callID, parentState string) (*agent.Agent, error) {
 	platform := prompts.PlatformLine(commandrun.ShellName())
 	system := prompts.WithRole(role) + "\n\n" + prompts.SubagentScope + "\n\n" + platform
 	cfg := e.executionConfig(system, "")
