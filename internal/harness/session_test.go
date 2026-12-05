@@ -18,7 +18,7 @@ import (
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/app"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
@@ -456,9 +456,9 @@ func TestSessionSweepUsesTheEventReporter(t *testing.T) {
 			env := testEnv(t, stubOK{}, nil)
 			env.Client = &sideEffectClient{root: env.WS.Root()}
 
-			env.Rules = checks.Secrets()
+			env.Rules = contentcheck.Secrets()
 			old, wire := 0, 0
-			env.Checks = checks.NewReporter(env.Rules, func(checks.Scope, checks.Finding) { old++ })
+			env.Checks = contentcheck.NewReporter(env.Rules, func(contentcheck.Scope, contentcheck.Finding) { old++ })
 			s, err := New(Config{Task: "task", Env: env, Events: eventVisitor(func(e Event) {
 				if e.Name == "finding" {
 					wire++

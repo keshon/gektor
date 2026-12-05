@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/llm"
@@ -88,12 +88,12 @@ type Env struct {
 
 	// Rules are the deterministic checks this run applies to written
 	// files. Project-specific validation uses the configured verify command.
-	Rules []checks.Rule
+	Rules []contentcheck.Rule
 
 	// Checks collects the run's findings: post-write scans from wrapped
 	// file tools, plus the deep session-end sweep. Nil disables both, and
 	// tools then run unwrapped, identical to uninstrumented.
-	Checks *checks.Reporter
+	Checks *contentcheck.Reporter
 
 	// OnUsage, if set, receives backend token counts per step.
 	// See agent.Config.OnUsage.

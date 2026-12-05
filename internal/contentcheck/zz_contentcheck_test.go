@@ -1,11 +1,11 @@
-package checks
+package contentcheck
 
 import (
 	"strings"
 	"testing"
 )
 
-// A rule decides for itself whether it applies. checks no longer knows
+// A rule decides for itself whether it applies. contentcheck no longer knows
 // what a .go file is, which is the whole point: the secret scan runs on
 // every file, and a language-specific rule opts in by inspecting the path.
 func TestScan_RunsEveryRuleAndLetsEachOptOut(t *testing.T) {

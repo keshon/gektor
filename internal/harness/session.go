@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/llm"
@@ -31,7 +31,7 @@ func (s *Session) build(ctx context.Context) (*agent.Agent, *events.Emitter, rol
 
 	var a *agent.Agent
 	// Each session owns its reporter and routes findings through its event sink.
-	env.Checks = checks.NewReporter(env.Rules, observer.finding)
+	env.Checks = contentcheck.NewReporter(env.Rules, observer.finding)
 	var err error
 	if s.cfg.WorkflowRecipe != "" {
 		a, err = roles.WorkflowAuthor(env, s.cfg.WorkflowRecipe, s.cfg.StateFile)

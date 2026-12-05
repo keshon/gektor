@@ -1,4 +1,4 @@
-package discovery
+package ranking
 
 import "testing"
 

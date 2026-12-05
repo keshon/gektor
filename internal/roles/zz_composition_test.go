@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
@@ -105,19 +105,19 @@ func TestComposedQuestionRecovery(t *testing.T) {
 
 type packageCheck struct{}
 
-func (packageCheck) Check(path string, data []byte) []checks.Finding {
+func (packageCheck) Check(path string, data []byte) []contentcheck.Finding {
 	if string(data) == "CHECK_ME" {
-		return []checks.Finding{{Rule: "fixture-check", Path: path, Line: 1, Summary: "fixture finding"}}
+		return []contentcheck.Finding{{Rule: "fixture-check", Path: path, Line: 1, Summary: "fixture finding"}}
 	}
 	return nil
 }
 
 func TestComposedWritesKeepChecksAndPathPermissions(t *testing.T) {
 	e := testEnv(t)
-	e.Rules = []checks.Rule{packageCheck{}}
+	e.Rules = []contentcheck.Rule{packageCheck{}}
 	reports := 0
-	e.Checks = checks.NewReporter(e.Rules, func(scope checks.Scope, f checks.Finding) {
-		if scope == checks.PerEdit {
+	e.Checks = contentcheck.NewReporter(e.Rules, func(scope contentcheck.Scope, f contentcheck.Finding) {
+		if scope == contentcheck.PerEdit {
 			reports++
 		}
 	})

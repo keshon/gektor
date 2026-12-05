@@ -2,7 +2,7 @@ package harness
 
 import (
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
@@ -46,7 +46,7 @@ func (o *sessionObserver) Handle(event events.Event) {
 	}
 }
 
-func (o *sessionObserver) finding(scope checks.Scope, finding checks.Finding) {
+func (o *sessionObserver) finding(scope contentcheck.Scope, finding contentcheck.Finding) {
 	events.EmitFinding(o.emitter, string(scope), finding.Rule, finding.Path, finding.Line, finding.Summary)
 }
 

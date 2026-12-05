@@ -15,8 +15,8 @@ import (
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/discovery"
 	commandrun "github.com/keshon/gektor/internal/tools/command"
+	"github.com/keshon/gektor/internal/tools/ranking"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -72,7 +72,7 @@ func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		scores := map[string]int{}
 		counts := map[string]int{"builtin": 0, "workspace": 0, "library": 0}
 		for _, skill := range entries {
-			score := discovery.Score(in.Filter, skill.ID, skill.Path, skill.Description)
+			score := ranking.Score(in.Filter, skill.ID, skill.Path, skill.Description)
 			if score > 0 {
 				matches = append(matches, skill)
 				scores[skill.ID] = score

@@ -11,8 +11,8 @@ import (
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/discovery"
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/tools/ranking"
 )
 
 // Capability owns a launch's adapter. Activation belongs to each session.
@@ -444,7 +444,7 @@ func (t DiscoverCapabilities) Run(ctx context.Context, args json.RawMessage) (st
 	scores := map[string]int{}
 	for _, entry := range entries {
 		fields := append([]string{entry.ID, entry.Description}, entry.names...)
-		score := discovery.Score(in.Query, fields...)
+		score := ranking.Score(in.Query, fields...)
 		if score > 0 {
 			matches = append(matches, entry)
 			scores[entry.ID] = score

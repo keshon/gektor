@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -42,10 +42,10 @@ func checkedWS(t *testing.T) *workspace.Workspace {
 func TestChecked_FiresOnSecretWrite(t *testing.T) {
 	ws := checkedWS(t)
 	var got []string
-	sink := func(_ checks.Scope, f checks.Finding) {
+	sink := func(_ contentcheck.Scope, f contentcheck.Finding) {
 		got = append(got, f.Rule+" "+f.Path)
 	}
-	tool := Checked(Write{WS: ws}, ws, checks.NewReporter(checks.Secrets(), sink))
+	tool := Checked(Write{WS: ws}, ws, contentcheck.NewReporter(contentcheck.Secrets(), sink))
 	out, err := tool.Run(context.Background(), json.RawMessage(`{"path":"a.go","content":"AKIAIOSFODNN7EXAMPLE\n"}`))
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -61,7 +61,7 @@ func TestChecked_FiresOnSecretWrite(t *testing.T) {
 func TestCheckedDoesNotChooseLanguageChecks(t *testing.T) {
 	ws := checkedWS(t)
 	t.Setenv("PATH", "")
-	reporter := checks.NewReporter(checks.Secrets(), func(checks.Scope, checks.Finding) {
+	reporter := contentcheck.NewReporter(contentcheck.Secrets(), func(contentcheck.Scope, contentcheck.Finding) {
 		t.Fatal("language syntax produced a built-in finding")
 	})
 	tool := Checked(Write{WS: ws}, ws, reporter)
@@ -77,7 +77,7 @@ func TestCheckedDoesNotChooseLanguageChecks(t *testing.T) {
 func TestChecked_CleanIsSilent(t *testing.T) {
 	ws := checkedWS(t)
 	fired := false
-	tool := Checked(Write{WS: ws}, ws, checks.NewReporter(checks.Secrets(), func(checks.Scope, checks.Finding) { fired = true }))
+	tool := Checked(Write{WS: ws}, ws, contentcheck.NewReporter(contentcheck.Secrets(), func(contentcheck.Scope, contentcheck.Finding) { fired = true }))
 	if _, err := tool.Run(context.Background(), json.RawMessage(`{"path":"a.go","content":"package a\n"}`)); err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -89,14 +89,14 @@ func TestChecked_CleanIsSilent(t *testing.T) {
 func TestChecked_FailOpen(t *testing.T) {
 	ws := checkedWS(t)
 	fired := false
-	sink := func(checks.Scope, checks.Finding) { fired = true }
+	sink := func(contentcheck.Scope, contentcheck.Finding) { fired = true }
 	// Tool error: result passes through, no scan.
-	broken := Checked(stubWrite{err: errCheckedBoom}, ws, checks.NewReporter(checks.Secrets(), sink))
+	broken := Checked(stubWrite{err: errCheckedBoom}, ws, contentcheck.NewReporter(contentcheck.Secrets(), sink))
 	if _, err := broken.Run(context.Background(), json.RawMessage(`{"path":"a.go"}`)); err == nil {
 		t.Fatal("inner error must pass through")
 	}
 	// Unparseable args: passthrough.
-	ok := Checked(stubWrite{out: "ok"}, ws, checks.NewReporter(checks.Secrets(), sink))
+	ok := Checked(stubWrite{out: "ok"}, ws, contentcheck.NewReporter(contentcheck.Secrets(), sink))
 	if _, err := ok.Run(context.Background(), json.RawMessage(`{oops`)); err != nil {
 		t.Fatalf("bad args must pass through: %v", err)
 	}

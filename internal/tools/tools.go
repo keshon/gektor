@@ -7,7 +7,7 @@ import (
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/capabilities/media"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/permission"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	toolextension "github.com/keshon/gektor/internal/tools/extension"
@@ -24,7 +24,7 @@ type Dependencies struct {
 	Gate     permission.Gate
 	WS       *workspace.Workspace
 	Procs    *toolbackground.Processes
-	Checks   *checks.Reporter
+	Checks   *contentcheck.Reporter
 	Vision   bool
 	Extra    []agent.Tool
 	Media    *media.Service
@@ -113,7 +113,7 @@ func Compose(d Dependencies, catalog *toolextension.Capabilities, overrides map[
 // through the supplied reporter; a nil reporter builds unwrapped.
 // vision enables reading pictures through read_file; it must come from a
 // backend capability probe, not a guess.
-func Base(ws *workspace.Workspace, procs *toolbackground.Processes, report *checks.Reporter, vision bool, extra ...agent.Tool) *agent.Registry {
+func Base(ws *workspace.Workspace, procs *toolbackground.Processes, report *contentcheck.Reporter, vision bool, extra ...agent.Tool) *agent.Registry {
 	return agent.NewRegistry(nativeTools(Dependencies{
 		WS:     ws,
 		Procs:  procs,

@@ -84,13 +84,13 @@ func checkPackageLayers(t *testing.T, r *repo) {
 		"mcpmanager/credentials":   {"credentials"},
 		"tui/clipboard":            {},
 		"retrospective":            {"agent", "conversation", "llm", "prompts", "workspace"},
-		"checks":                   {"workspace"},
+		"contentcheck":             {"workspace"},
 		"events":                   {},
 		"conversation":             {"llm"},
 		"inbox":                    {"llm"},
 		"agent":                    {"llm", "prompts", "permission", "conversation", "inbox"},
 		"agentrpc":                 {"agent", "events", "permission", "harness", "workspace", "conversation"},
-		"harness":                  {"agent", "checks", "events", "inbox", "llm", "roles"},
+		"harness":                  {"agent", "contentcheck", "events", "inbox", "llm", "roles"},
 		"workflow":                 {},
 		"workflow/recipe":          {"workflow"},
 		"workflow/engine":          {"workflow", "workflow/recipe"},
@@ -117,6 +117,7 @@ func checkPackageLayers(t *testing.T, r *repo) {
 	allowed["process"] = nil
 	allowed["tools/command"] = []string{"process", "tools/output"}
 	allowed["tools/output"] = []string{"userdirs"}
+	allowed["tools/ranking"] = nil
 	for _, feature := range []string{"documents", "files", "images", "media", "social", "ssh"} {
 		base := "capabilities/" + feature
 		allowed[base+"/contract"] = []string{"workflow", base}

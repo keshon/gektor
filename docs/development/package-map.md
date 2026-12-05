@@ -96,6 +96,11 @@ Composes the Agent tool set and session capability discovery. Implements
 `agent.Tool`; feature behaviour stays in the package that owns the feature.
 Consumers: `internal/roles`, capability packages.
 
+### internal/tools/ranking
+
+Scores capability and skill metadata for discovery without loading either. Leaf
+package. Consumers: `internal/tools/extension`, `internal/tools/host`.
+
 ### internal/capabilities
 
 Shared feature services (documents, files, images, media, social, SSH, nodes)
@@ -107,17 +112,18 @@ Consumers: `internal/tools` adapters, `internal/capabilities/nodes`.
 
 Resolves file paths, measures workspace changes and supplies scoped
 instructions. Leaf package importing no other internal package. Consumers:
-tools, capabilities, roles, checks.
+tools, capabilities, roles, contentcheck.
 
 ### internal/permission
 
 Authorizes each tool call against policy rules and the operator gate. Leaf
 package. Consumers: `internal/agent`, `internal/tools`, `internal/workflow`.
 
-### internal/checks
+### internal/contentcheck
 
-Language-independent content findings and bounded file scanning. Imports only
-workspace access. Consumers: `internal/roles`, `internal/harness`.
+Produces deterministic, report-only findings from changed content and owns
+bounded file scanning. Imports only workspace access. Consumers: `cmd/gektor`,
+`internal/harness`, `internal/roles`, `internal/tools`, `internal/tools/files`.
 
 ## Persistence and context
 

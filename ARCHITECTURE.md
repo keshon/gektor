@@ -337,7 +337,7 @@ the previous digest. This records observed file changes, not backups or rollback
 An optional verify command runs once after a completed model answer. Its real
 output and error determine the recorded verdict, without another model call.
 The final workspace comparison follows verification, including files generated
-by that command. `internal/checks` collects language-independent, report-only
+by that command. `internal/contentcheck` collects language-independent, report-only
 findings from file edits and a final pass over changed paths. Both passes skip
 files over 256 KiB with an explicit notice and cap findings at 20 plus a limit
 notice. GEKTOR does not choose language-specific checks or formatters; projects

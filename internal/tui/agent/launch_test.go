@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 	"github.com/keshon/gektor/internal/workspace"
@@ -50,7 +50,7 @@ func TestTUIProductionFactoryPreservesLaunchBehavior(t *testing.T) {
 			client := &launchClient{write: true}
 			verified := 0
 			cfg := Config{
-				Env:  roles.Env{Client: client, WS: ws, Identity: "unique-tui-identity", Model: "tui-model", ContextLimit: 65536, Temperature: 0.73, MaxTokens: 256, MaxSteps: 6, Stream: true, Vision: true, VisionKnown: true, Rules: checks.Secrets()},
+				Env:  roles.Env{Client: client, WS: ws, Identity: "unique-tui-identity", Model: "tui-model", ContextLimit: 65536, Temperature: 0.73, MaxTokens: 256, MaxSteps: 6, Stream: true, Vision: true, VisionKnown: true, Rules: contentcheck.Secrets()},
 				Plan: plan, Task: "write a note", StateFile: filepath.Join(t.TempDir(), "state.json"),
 				Verify: func(context.Context) (string, error) { verified++; return "verified-tui", nil },
 				Images: []string{filepath.Join(ws.Root(), "new.png")},

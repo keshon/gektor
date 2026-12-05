@@ -24,7 +24,7 @@ are separate facts.
 entry functions construct services and permission callbacks beside their tools;
 `operationEntries` collects those entries without duplicating operation policy.
 The native and skill discovery adapters share metadata ranking in
-`internal/discovery`. Ranking reads metadata only and does not activate packs.
+`internal/tools/ranking`. Ranking reads metadata only and does not activate packs.
 
 ## Conversation loading
 

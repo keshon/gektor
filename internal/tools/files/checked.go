@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -14,10 +14,10 @@ import (
 type checked struct {
 	inner  agent.Tool
 	ws     *workspace.Workspace
-	report *checks.Reporter
+	report *contentcheck.Reporter
 }
 
-func Checked(inner agent.Tool, ws *workspace.Workspace, report *checks.Reporter) agent.Tool {
+func Checked(inner agent.Tool, ws *workspace.Workspace, report *contentcheck.Reporter) agent.Tool {
 	if report == nil || ws == nil {
 		return inner
 	}

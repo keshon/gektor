@@ -1,5 +1,6 @@
-// Package discovery ranks metadata without loading tools or instructions.
-package discovery
+// Package ranking scores metadata for capability and skill discovery without
+// loading either.
+package ranking
 
 import "strings"
 

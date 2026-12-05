@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/keshon/gektor/internal/app"
-	"github.com/keshon/gektor/internal/checks"
+	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
@@ -46,7 +46,7 @@ func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, 
 	env.RunTimeout, env.Policy = o.runTimeout, buildPolicy(o.allow, o.deny)
 	env.BackendKind = o.backendKind
 	env.Stream = o.stream || o.tui
-	env.Rules = checks.Secrets()
+	env.Rules = contentcheck.Secrets()
 	return harness.Config{Env: env, Task: o.task, Plan: o.plan, WorkflowRecipe: o.workflowRecipe, Verify: verificationCommand(o.verifyCmd, o.workspace), VerifyCommand: o.verifyCmd, ResumeAnswer: o.answer}, nil
 }
 

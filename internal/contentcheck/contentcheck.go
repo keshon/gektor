@@ -1,5 +1,6 @@
-// Package checks inspects changed content for language-independent findings.
-package checks
+// Package contentcheck produces deterministic, report-only findings from
+// changed content.
+package contentcheck
 
 import (
 	"regexp"

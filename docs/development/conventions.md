@@ -52,13 +52,13 @@ one place instead of inside the loop.
 lets `internal/tools` implement `agent.Tool` without an import cycle, and what
 keeps the loop testable against a stub client with no filesystem in sight.
 `internal/harness` owns role selection, run/resume, checks and reporting for every
-frontend. It imports only agent, checks, events, inbox, LLM contracts and roles.
+frontend. It imports only agent, contentcheck, events, inbox, LLM contracts and roles.
 `internal/agentrpc` owns RPC framing and request lifetime; it imports only
 agent, events, permission, harness, workspace and conversation. Frontends pass a complete prepared
 run configuration instead of rebuilding a subset of the role environment.
 
-`internal/checks` owns language-independent content findings and bounded file
-scanning. It imports only workspace access. Do not add built-in language checks,
+`internal/contentcheck` owns language-independent content findings and bounded
+file scanning. It imports only workspace access. Do not add built-in language checks,
 formatter selection or language discovery; projects configure their verification
 command. `internal/permission` also provides optional best-effort gate logging
 through `LogGate`; logging preserves the operator's decision and error.
@@ -86,6 +86,8 @@ belong to the test binary that uses them.
 Tool feature packages do not import root tool composition. The shared
 `internal/tools/command` runtime imports only process support and
 `internal/tools/output`; retained output imports only user-directory support.
+`internal/tools/ranking` imports no internal packages and is shared by the
+capability and skill discovery adapters.
 Agent tool adapters do not import workflow node adapters. Application composition
 assembles both. Shared record operations live in `workflow/records`, which
 imports only workflow definitions, record storage and workspace access; the record
