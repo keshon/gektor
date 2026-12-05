@@ -52,7 +52,7 @@ func (a *Agent) recordInspection(req llm.ChatRequest) {
 			continue
 		}
 		m = projected[0]
-		if a.cfg.Directive != "" && m.Role == llm.RoleUser && m.Harness == harnessDirective && m.Content == harnessPrefix+a.cfg.Directive {
+		if a.cfg.Directive != "" && m.Role == llm.RoleUser && m.Harness == HarnessDirective && m.Content == harnessPrefix+a.cfg.Directive {
 			v.Directive = a.cfg.Directive
 		}
 		r.MessageCount++

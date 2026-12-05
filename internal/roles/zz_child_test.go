@@ -101,6 +101,23 @@ func TestChildStreamsOnlyToChildObserver(t *testing.T) {
 	}
 }
 
+// The agent's nudge callback already supplies model-facing text with its
+// provenance mark. The child observer forwards it; adding another mark would
+// show the child a doubled prefix.
+func TestChildNudgeKeepsOneHarnessPrefix(t *testing.T) {
+	var got llm.Message
+	sink := childEventVisitor(func(_ string, kind string, fields map[string]any) {
+		if kind == "message" {
+			got, _ = fields["message"].(llm.Message)
+		}
+	})
+	observer := &childObserver{callID: "delegate-1", sink: sink}
+	observer.nudge("truncated", llm.HarnessPrefix+"step budget extended")
+	if want := llm.HarnessPrefix + "step budget extended"; got.Content != want {
+		t.Fatalf("child nudge = %q, want %q", got.Content, want)
+	}
+}
+
 // childEventVisitor retains the existing per-field assertions in role tests.
 type childEventVisitor func(string, string, map[string]any)
 

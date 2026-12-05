@@ -111,7 +111,7 @@ func (a *Agent) withDirective(history []llm.Message) []llm.Message {
 	}
 	last := ""
 	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role != llm.RoleUser || history[i].Harness != harnessDirective {
+		if history[i].Role != llm.RoleUser || history[i].Harness != HarnessDirective {
 			continue
 		}
 		if history[i].Content == mine {
@@ -126,5 +126,5 @@ func (a *Agent) withDirective(history []llm.Message) []llm.Message {
 	if last == mine {
 		return history
 	}
-	return append(history, llm.Message{Role: llm.RoleUser, Content: mine, Harness: harnessDirective, Runtime: llm.RuntimeRunMode})
+	return append(history, llm.Message{Role: llm.RoleUser, Content: mine, Harness: HarnessDirective, Runtime: llm.RuntimeRunMode})
 }

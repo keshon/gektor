@@ -422,7 +422,7 @@ func (m *Model) compactNow() (tea.Model, tea.Cmd) {
 	// the kept tail, which reads identical to before — the marker is
 	// the only visible signal that anything happened.
 	m.transcript.blocks = append(m.transcript.blocks, mb)
-	if len(history) > 2 && history[2].Harness == "compact" {
+	if len(history) > 2 && history[2].Harness == conversation.CompactHarness {
 		m.transcript.blocks = append(m.transcript.blocks, contextBlock(history[2]))
 	}
 	m.restoreContext(history)
@@ -453,7 +453,7 @@ func (m *Model) startFreshPrompt(task, display string, images []string) error {
 	}
 	sum := sha1.Sum([]byte(task + time.Now().String()))
 	taskDir := m.taskDirectory(hex.EncodeToString(sum[:])[:8])
-	stateFile := filepath.Join(taskDir, "state.json")
+	stateFile := filepath.Join(taskDir, conversation.SnapshotFile)
 	if m.stateFile == "" && len(m.drafts[""].tools.Capabilities) > 0 {
 		snapshot := conversation.New(nil)
 		snapshot.Capabilities = m.drafts[""].tools.Capabilities

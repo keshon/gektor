@@ -41,7 +41,7 @@ func (Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if in.View != "instructions" && (in.Section != "" || in.Revision != 0) {
 		return "", fmt.Errorf("section and revision require view instructions")
 	}
-	out := map[string]any{"source": "model_request", "request": v.Request.Number}
+	out := map[string]any{"source": conversation.SourceModelRequest, "request": v.Request.Number}
 	page := func(total, limit int) (int, error) {
 		if in.Offset > total {
 			return 0, fmt.Errorf("offset exceeds %d", total)

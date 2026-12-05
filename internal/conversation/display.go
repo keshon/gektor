@@ -2,6 +2,8 @@ package conversation
 
 import "strings"
 
+// ReferenceStart and ReferenceEnd bracket workspace-file snapshots appended
+// to an archived prompt.
 const ReferenceStart = "\n\n<attached_workspace_files>\n"
 const ReferenceEnd = "\n</attached_workspace_files>"
 

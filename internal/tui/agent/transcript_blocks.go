@@ -157,15 +157,12 @@ func toolCardBlock(callID, text string) block {
 	return block{role: roleTool, text: compactToolText(text), at: time.Now(), callID: callID, open: true}
 }
 
-// harnessPrefix is the marker the agent writes into nudge content. It
-// names the same thing as the role's label row, so it is stripped at the
-// display boundary rather than in the prompt: stored messages keep the text
-// they were written with, and the transcript shows what the label row plus
-// body actually say.
-//
-// Deliberately a second copy of agent's marker rather than an import: this
-// is display vocabulary, and the two only have to agree on the literal.
-const harnessPrefix = "[harness] "
+// harnessPrefix is the marker the agent writes into nudge content. It comes
+// from the LLM message contract so display, wire encoding and saved history
+// share one value. It is stripped at the display boundary rather than in the
+// prompt: stored messages keep the text they were written with, and the
+// transcript shows what the label row plus body actually say.
+const harnessPrefix = llm.HarnessPrefix
 
 // normalizeHarnessMarker strips the redundant [harness] prefix and the
 // leading space a step tag carries for inline use. On its own display row

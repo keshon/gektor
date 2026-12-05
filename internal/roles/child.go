@@ -58,7 +58,7 @@ func (o *childObserver) toolOutput(callID, text string) {
 }
 
 func (o *childObserver) nudge(_ string, text string) {
-	message := llm.Message{Role: llm.RoleUser, Content: "[harness] " + text}
+	message := llm.Message{Role: llm.RoleUser, Content: text}
 	o.emit("message", map[string]any{"message": message})
 }
 

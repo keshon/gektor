@@ -68,7 +68,7 @@ func scanSavedSessions(root string, previous map[string]cachedSession, search bo
 		}
 		dir := filepath.Join(root, d.Name())
 		title, mode := conversation.ReadSessionTitle(dir), readSavedMode(dir)
-		state := filepath.Join(dir, "state.json")
+		state := filepath.Join(dir, conversation.SnapshotFile)
 		fi, stateErr := os.Stat(state)
 		current := cachedSession{state: state, hasSnapshot: stateErr == nil, storedTitle: title,
 			savedSummary: savedSummary{ID: d.Name(), Dir: dir, Title: title, Mode: mode, Status: "Saved"}}
@@ -167,7 +167,7 @@ func conversationText(history []llm.Message) []savedText {
 		text := msg.Content
 		switch msg.Role {
 		case llm.RoleUser:
-			if strings.HasPrefix(text, "[harness] ") {
+			if strings.HasPrefix(text, harnessPrefix) {
 				continue
 			}
 			text = conversation.DisplayInput(text)

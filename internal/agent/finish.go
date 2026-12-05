@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 )
@@ -38,12 +39,13 @@ const (
 	NudgeOverflow     = "overflow"
 	NudgeTruncated    = "truncated"
 	NudgeLeak         = "leak"
-	NudgeCompact      = "compact"
+	NudgeCompact      = conversation.CompactHarness
 	NudgeRepeating    = "repeating"
 	NudgeVerification = "verification"
 	NudgeRecovery     = "capability_recovery"
-	harnessPrefix     = "[harness] "
-	harnessDirective  = "directive"
+	// HarnessDirective marks the run-mode message that states this role's stance.
+	HarnessDirective = "directive"
+	harnessPrefix    = llm.HarnessPrefix
 )
 
 func harnessText(text string) string { return harnessPrefix + text }

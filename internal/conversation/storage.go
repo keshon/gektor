@@ -9,9 +9,13 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+// SnapshotFile is the snapshot filename inside a session directory.
+const SnapshotFile = "state.json"
+
+// Load reads a snapshot from a file or a session directory.
 func Load(path string) (Snapshot, error) {
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		path = filepath.Join(path, "state.json")
+		path = filepath.Join(path, SnapshotFile)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -14,7 +14,7 @@ func renameSavedSession(directory, id, title string) (string, error) {
 	name := conversation.TitleLine(title)
 	display := name
 	if display == "" {
-		history, err := conversation.ReadHistory(filepath.Join(directory, "state.json"))
+		history, err := conversation.ReadHistory(filepath.Join(directory, conversation.SnapshotFile))
 		if err == nil {
 			display = conversation.TitleFor(history)
 		}
@@ -36,7 +36,7 @@ func renameSavedSession(directory, id, title string) (string, error) {
 // reassignSessionWorkspace checks the workspace captured at confirmation before
 // updating the snapshot. False with no error means that assignment became stale.
 func reassignSessionWorkspace(assignment sessionAssignment) (bool, error) {
-	path := filepath.Join(assignment.directory, "state.json")
+	path := filepath.Join(assignment.directory, conversation.SnapshotFile)
 	snapshot, err := conversation.Load(path)
 	if err != nil {
 		return false, err

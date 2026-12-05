@@ -75,7 +75,7 @@ func (m *Model) acceptChildEvent(ev harness.Event) {
 			child.phase, _ = fields["phase"].(string)
 		}
 	case "notice":
-		child.history = append(child.history, llm.Message{Role: llm.RoleUser, Content: "[harness] " + text})
+		child.history = append(child.history, llm.Message{Role: llm.RoleUser, Content: harnessPrefix + text})
 	case "message":
 		msg, ok := fields["message"].(llm.Message)
 		if !ok {

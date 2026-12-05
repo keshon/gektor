@@ -32,7 +32,7 @@ func renderHistoryAt(history []llm.Message) ([]block, []int) {
 		case llm.RoleSystem:
 			continue
 		case llm.RoleUser:
-			if strings.HasPrefix(msg.Content, "[harness] ") {
+			if strings.HasPrefix(msg.Content, harnessPrefix) {
 				out = append(out, contextBlock(msg))
 				continue
 			}

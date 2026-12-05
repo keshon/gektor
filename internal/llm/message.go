@@ -11,6 +11,10 @@ const (
 	RoleTool      Role = "tool"
 )
 
+// HarnessPrefix marks model-facing application notices in Message.Content.
+// Runtime envelope encoding strips it before the text reaches a provider.
+const HarnessPrefix = "[harness] "
+
 // ToolCall is a single function call the model wants to make.
 type ToolCall struct {
 	ID        string

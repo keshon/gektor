@@ -72,6 +72,6 @@ func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		Total     int                       `json:"total_messages"`
 		Messages  []conversation.HistoryRow `json:"messages"`
 		Next      int                       `json:"next_start,omitempty"`
-	}{"saved_archive", s.ContextStart > 0, len(s.History), rows, next})
+	}{conversation.SourceSavedArchive, s.ContextStart > 0, len(s.History), rows, next})
 	return string(data), err
 }

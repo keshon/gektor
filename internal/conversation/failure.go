@@ -10,6 +10,9 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+// failureTextRunes bounds one saved diagnostic.
+const failureTextRunes = 4096
+
 // FailureText bounds saved diagnostics and omits backend bodies and URL credentials.
 func FailureText(err error) string {
 	if err == nil {
@@ -33,8 +36,8 @@ func FailureText(err error) string {
 		return r
 	}, text)
 	runes := []rune(text)
-	if len(runes) > 4096 {
-		text = string(runes[:4096]) + "…"
+	if len(runes) > failureTextRunes {
+		text = string(runes[:failureTextRunes]) + "…"
 	}
 	return text
 }

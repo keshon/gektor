@@ -40,7 +40,7 @@ func WireMessages(messages []Message) []Message {
 			Runtime string      `json:"gektor_runtime"`
 			Kind    RuntimeKind `json:"kind"`
 			Content string      `json:"content"`
-		}{"GEKTOR", kind, strings.TrimPrefix(m.Content, "[harness] ")}
+		}{"GEKTOR", kind, strings.TrimPrefix(m.Content, HarnessPrefix)}
 		data, err := json.Marshal(envelope)
 		if err != nil {
 			continue

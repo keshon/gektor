@@ -229,7 +229,7 @@ func persistSwitchedWorkspace(launch launchRequest, root string) error {
 	if !launch.reassignWorkspace || launch.directory == "" {
 		return nil
 	}
-	path := filepath.Join(launch.directory, "state.json")
+	path := filepath.Join(launch.directory, conversation.SnapshotFile)
 	snapshot, err := conversation.Load(path)
 	if os.IsNotExist(err) {
 		// A fresh conversation can have a reserved directory but no archive yet.
@@ -323,13 +323,13 @@ func agentLaunchHistory(o resolvedLaunch, note func(string, ...any)) (string, []
 	if o.resume != "" {
 		stateFile = o.resume
 		if info, err := os.Stat(stateFile); err == nil && info.IsDir() {
-			stateFile = filepath.Join(stateFile, "state.json")
+			stateFile = filepath.Join(stateFile, conversation.SnapshotFile)
 		}
 	} else if !o.serve && (!o.tui || o.task != "" || o.fork != "") {
 		sum := sha1.Sum([]byte(o.task + time.Now().String()))
 		taskID := hex.EncodeToString(sum[:])[:8]
 		taskDir := userdirs.Sub("tasks", taskID)
-		stateFile = filepath.Join(taskDir, "state.json")
+		stateFile = filepath.Join(taskDir, conversation.SnapshotFile)
 		// The session title lives with the session (pi's session_info):
 		// written once here, rewritten on TUI rename, derived from
 		// history when absent. Display metadata, never load-bearing.

@@ -8,11 +8,11 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
-// SessionTitleFile stores a session's display title inside its own
+// sessionTitleFile stores a session's display title inside its own
 // dir (pi's session_info pattern): written once at creation, rewritten
 // after automatic naming or a manual rename. It travels with the session:
 // deleting a session removes its title, without a separate index.
-const SessionTitleFile = "title"
+const sessionTitleFile = "title"
 
 // titleCap bounds titles: display-ready, one line.
 const titleCap = 60
@@ -32,7 +32,7 @@ func TitleLine(text string) string {
 // WriteSessionTitle stores the title (empty clears back to derived
 // text). Best-effort: titles are display metadata, never load-bearing.
 func WriteSessionTitle(dir, title string) error {
-	path := filepath.Join(dir, SessionTitleFile)
+	path := filepath.Join(dir, sessionTitleFile)
 	if title == "" {
 		err := os.Remove(path)
 		if os.IsNotExist(err) {
@@ -45,7 +45,7 @@ func WriteSessionTitle(dir, title string) error {
 
 // ReadSessionTitle returns the stored title, "" when absent.
 func ReadSessionTitle(dir string) string {
-	raw, err := os.ReadFile(filepath.Join(dir, SessionTitleFile))
+	raw, err := os.ReadFile(filepath.Join(dir, sessionTitleFile))
 	if err != nil {
 		return ""
 	}
@@ -53,14 +53,14 @@ func ReadSessionTitle(dir string) string {
 }
 
 // TitleFor derives the default display title: the first user message,
-// first line, trimmed, capped at 60 runes. Loop nudges ([harness]
-// provenance) are history, not conversation, and never title.
+// first line, trimmed and capped. Loop nudges ([harness] provenance)
+// are history, not conversation, and never title.
 func TitleFor(history []llm.Message) string {
 	for _, msg := range history {
 		if msg.Role != llm.RoleUser || strings.TrimSpace(msg.Content) == "" {
 			continue
 		}
-		if strings.HasPrefix(msg.Content, "[harness] ") {
+		if strings.HasPrefix(msg.Content, llm.HarnessPrefix) {
 			continue
 		}
 		return TitleLine(msg.Content)

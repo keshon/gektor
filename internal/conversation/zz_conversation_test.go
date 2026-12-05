@@ -86,3 +86,48 @@ func TestSnapshotRejectsInvalidContextAndCleansFailedWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestContextArchiveIndexMapsSummaryAndRetainedTail(t *testing.T) {
+	history := []llm.Message{
+		{Role: llm.RoleSystem, Content: "system"},
+		{Role: llm.RoleUser, Content: "task"},
+		{Role: llm.RoleAssistant, Content: "compacted away"},
+		{Role: llm.RoleAssistant, Content: "kept one"},
+		{Role: llm.RoleAssistant, Content: "kept two"},
+	}
+
+	s := New(history)
+	for i := range history {
+		index, ok := s.ContextArchiveIndex(i)
+		if !ok || index != i {
+			t.Fatalf("uncompacted position %d = (%d, %v), want (%d, true)", i, index, ok, i)
+		}
+	}
+
+	context := []llm.Message{
+		history[0],
+		history[1],
+		{Role: llm.RoleUser, Content: "summary"},
+		history[3],
+		history[4],
+	}
+	s.Compact(context)
+
+	cases := []struct {
+		position int
+		archive  int
+		ok       bool
+	}{
+		{0, 0, true},
+		{1, 1, true},
+		{2, 0, false},
+		{3, 3, true},
+		{4, 4, true},
+	}
+	for _, tc := range cases {
+		index, ok := s.ContextArchiveIndex(tc.position)
+		if index != tc.archive || ok != tc.ok {
+			t.Fatalf("compacted position %d = (%d, %v), want (%d, %v)", tc.position, index, ok, tc.archive, tc.ok)
+		}
+	}
+}

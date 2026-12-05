@@ -286,7 +286,7 @@ func serveRun(ctx context.Context, d Config, hub *harness.GateHub, emitter *even
 	sum := sha1.Sum([]byte(task + time.Now().String()))
 	taskID := hex.EncodeToString(sum[:])[:8]
 	taskDir := filepath.Join(d.Directory, taskID)
-	stateFile := filepath.Join(taskDir, "state.json")
+	stateFile := filepath.Join(taskDir, conversation.SnapshotFile)
 	_ = conversation.WriteSessionTitle(taskDir, conversation.TitleLine(task))
 
 	cfg := d.Run

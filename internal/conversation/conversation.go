@@ -1,9 +1,16 @@
-// Package conversation owns durable conversation history and its compacted model view.
-// A single snapshot stores each original message once; context is a retained tail
-// plus a summary.
+// Package conversation owns the saved session snapshot: original message
+// history, the compacted model view, run records, request evidence, and the
+// display metadata that travels with a session. A single snapshot stores each
+// original message once; context is a retained tail plus a summary.
+//
+// This is caller-owned data, not a background session service.
 package conversation
 
 import "github.com/keshon/gektor/internal/llm"
+
+// CompactHarness marks the synthesized summary message in Context. The agent
+// uses the same kind for its compact nudge event.
+const CompactHarness = "compact"
 
 // Snapshot keeps the archive independent of the model's working context.
 // ContextStart is an index into History; zero means the entire conversation.
@@ -51,10 +58,14 @@ type Run struct {
 	Error               string               `json:"error,omitempty"`
 }
 
+// New creates an uncompacted snapshot. It copies the history slice, not the
+// messages' nested slices or pointers.
 func New(history []llm.Message) Snapshot {
 	return Snapshot{Version: 1, History: append([]llm.Message(nil), history...)}
 }
 
+// Context projects the model view: the original system and task, a synthesized
+// summary when compacted, and the retained archive tail.
 func (s Snapshot) Context() []llm.Message {
 	if s.ContextStart == 0 {
 		return append([]llm.Message(nil), s.History...)
@@ -64,7 +75,7 @@ func (s Snapshot) Context() []llm.Message {
 	out = append(out, llm.Message{
 		Role:    llm.RoleUser,
 		Content: s.Summary,
-		Harness: "compact",
+		Harness: CompactHarness,
 		Runtime: llm.RuntimeCompactedContext,
 		Request: s.SummaryRequest,
 	})

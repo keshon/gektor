@@ -316,7 +316,7 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 			return nil, fmt.Errorf("cannot open session directory %s", cfg.SessionDirectory)
 		}
 
-		m.stateFile = filepath.Join(cfg.SessionDirectory, "state.json")
+		m.stateFile = filepath.Join(cfg.SessionDirectory, conversation.SnapshotFile)
 		m.sessionTitle = conversation.ReadSessionTitle(cfg.SessionDirectory)
 	}
 
@@ -367,7 +367,7 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 
 	if len(cfg.SeedHistory) > 0 || cfg.SessionDirectory != "" {
 		if cfg.SessionDirectory != "" {
-			m.stateFile = filepath.Join(cfg.SessionDirectory, "state.json")
+			m.stateFile = filepath.Join(cfg.SessionDirectory, conversation.SnapshotFile)
 		}
 
 		m.transcript.blocks = renderHistory(cfg.SeedHistory)
@@ -380,7 +380,7 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 	}
 
 	if cfg.SessionDirectory != "" {
-		m.stateFile = filepath.Join(cfg.SessionDirectory, "state.json")
+		m.stateFile = filepath.Join(cfg.SessionDirectory, conversation.SnapshotFile)
 	}
 
 	m.input.SetValue(cfg.InitialDraft)

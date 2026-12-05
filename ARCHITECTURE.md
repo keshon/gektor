@@ -19,7 +19,7 @@ Paths below are relative to the repository root.
 | internal/harness | Expose agent execution and operator gates to frontends |
 | internal/agentrpc | Frame stdio RPC requests and own per-request lifetime |
 | internal/events | Serialize frontend events |
-| internal/conversation | Save conversation history, model context and run records |
+| internal/conversation | Save session snapshots: archive, compacted context, runs and request evidence |
 | internal/workspace and internal/permission | Resolve file access and authorize effects |
 | internal/tools | Compose Agent tools and session capability discovery |
 | internal/capabilities | Implement shared feature services and their tool/node contracts |
@@ -64,7 +64,8 @@ at http://127.0.0.1:9931. The eval runner uses the same provider defaults.
 internal/app prepares validated profiles and compiled identity as PreparedProfile.
 Runtime clients remain in the composed Backend and role environment.
 internal/roles builds Planner, Interactive and Subagent from Env.
-Role inputs and shared agent configuration are kept together in `internal/roles/env.go`.
+Role inputs live in `internal/roles/env.go`; shared execution settings and prompt
+assembly live in `internal/roles/config.go`.
 
 Subagents
 share the workspace and permission policy and cannot delegate again or ask the

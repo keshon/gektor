@@ -8,6 +8,12 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+// Source labels for persisted prompt revisions and request evidence.
+const (
+	SourceSavedArchive = "saved_archive"
+	SourceModelRequest = "model_request"
+)
+
 // Prompt revisions preserve system text before resume replaces History[0].
 // FirstRequest is zero for an old archived prompt whose delivery is unknown.
 type PromptRevision struct {
@@ -46,13 +52,16 @@ type RequestManifest struct {
 	ImageCount      int            `json:"image_count"`
 }
 
+// RecordPrompt records system text sent in a request, or archives text found
+// on resume when request is zero. An unchanged trailing revision is reused
+// unless a saved-archive copy is replaced by a known request delivery.
 func (s *Snapshot) RecordPrompt(text string, sections []llm.PromptSection, request int) PromptRevision {
-	if n := len(s.Prompts); n > 0 && s.Prompts[n-1].Text == text && !(request > 0 && s.Prompts[n-1].Source == "saved_archive") {
+	if n := len(s.Prompts); n > 0 && s.Prompts[n-1].Text == text && !(request > 0 && s.Prompts[n-1].Source == SourceSavedArchive) {
 		return s.Prompts[n-1]
 	}
-	p := PromptRevision{ID: len(s.Prompts) + 1, Text: text, Source: "saved_archive", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(text)))}
+	p := PromptRevision{ID: len(s.Prompts) + 1, Text: text, Source: SourceSavedArchive, SHA256: promptDigest(text)}
 	if request > 0 {
-		p.Source, p.FirstRequest = "model_request", request
+		p.Source, p.FirstRequest = SourceModelRequest, request
 	}
 	cursor := 0
 	for _, section := range sections {
@@ -69,9 +78,16 @@ func (s *Snapshot) RecordPrompt(text string, sections []llm.PromptSection, reque
 	return p
 }
 
+func promptDigest(text string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+}
+
 func (s Snapshot) validateInspection() error {
 	for i, p := range s.Prompts {
-		if p.ID != i+1 || p.FirstRequest < 0 || (p.Source != "saved_archive" && p.Source != "model_request") || p.SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte(p.Text))) {
+		if p.ID != i+1 ||
+			p.FirstRequest < 0 ||
+			(p.Source != SourceSavedArchive && p.Source != SourceModelRequest) ||
+			p.SHA256 != promptDigest(p.Text) {
 			return fmt.Errorf("invalid prompt revision")
 		}
 		for _, section := range p.Sections {
@@ -81,7 +97,13 @@ func (s Snapshot) validateInspection() error {
 		}
 	}
 	if r := s.LastRequest; r != nil {
-		if r.Number < 1 || r.PromptRevision < 1 || r.PromptRevision > len(s.Prompts) || r.ArchiveMessages < 0 || r.ArchiveMessages > len(s.History) || r.MessageCount < 0 || r.ImageCount < 0 {
+		if r.Number < 1 ||
+			r.PromptRevision < 1 ||
+			r.PromptRevision > len(s.Prompts) ||
+			r.ArchiveMessages < 0 ||
+			r.ArchiveMessages > len(s.History) ||
+			r.MessageCount < 0 ||
+			r.ImageCount < 0 {
 			return fmt.Errorf("invalid request manifest")
 		}
 		end := 0

@@ -123,10 +123,13 @@ workspace access. Consumers: `internal/roles`, `internal/harness`.
 
 ### internal/conversation
 
-Saves conversation history, model context, run records, verification receipts
-and session titles. Owns the snapshot format. Leaf package importing only
-`internal/llm`. Consumers: `internal/agent`, `internal/agentrpc`,
-`internal/tui`.
+Owns the versioned session snapshot: original history, compacted model context,
+run and verification records, prompt/request evidence, capability and browser
+state, child archive paths, session titles and workspace resolution. Saves
+atomically and validates on decode. Leaf package importing only `internal/llm`.
+Consumers: `cmd/eval`, `cmd/gektor`, `internal/agent`, `internal/agentrpc`,
+`internal/app`, `internal/harness`, `internal/retrospective`, `internal/roles`,
+`internal/tools`, `internal/tui`.
 
 ### internal/prompts
 

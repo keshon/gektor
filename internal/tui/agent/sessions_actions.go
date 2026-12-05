@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -220,7 +221,7 @@ func (m *Model) deleteSelected(targets []sessionEntry) {
 		}
 		deleted++
 		delete(s.marked, entry.dir)
-		delete(m.drafts, filepath.Join(entry.dir, "state.json"))
+		delete(m.drafts, filepath.Join(entry.dir, conversation.SnapshotFile))
 		m.savedSessions = withoutSession(m.savedSessions, entry.dir)
 		s.all = withoutSession(s.all, entry.dir)
 		s.entries = withoutSession(s.entries, entry.dir)

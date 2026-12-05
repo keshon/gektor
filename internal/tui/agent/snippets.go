@@ -262,7 +262,7 @@ func receiptText(b block, st styles, width int) []string {
 	}
 	if resume := facts.resume; resume != "" {
 		id := resume
-		if filepath.Base(resume) == "state.json" {
+		if filepath.Base(resume) == conversation.SnapshotFile {
 			id = filepath.Base(filepath.Dir(resume))
 		}
 		details = append(details, "Session: "+id, "Path: "+resume)

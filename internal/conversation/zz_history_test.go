@@ -39,7 +39,7 @@ func TestSearchHistoryBoundsEncodedOutputWithoutLosingMatches(t *testing.T) {
 	for start := 1; start != 0; {
 		rows, next, err := SearchHistory(s, "needle", start, 10)
 		data, _ := json.Marshal(rows)
-		if err != nil || len(rows) == 0 || len(data) > 24032 {
+		if err != nil || len(rows) == 0 || len(data) > historyResponseBytes+32 {
 			t.Fatal(len(data), rows, err)
 		}
 		for _, row := range rows {

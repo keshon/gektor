@@ -25,7 +25,7 @@ func (m *Model) openSelected() tea.Cmd {
 	}
 
 	cur := s.entries[s.Cursor]
-	stateFile := filepath.Join(cur.dir, "state.json")
+	stateFile := filepath.Join(cur.dir, conversation.SnapshotFile)
 	snapshot, err := conversation.Load(stateFile)
 	if err != nil {
 		s.flash = "Cannot read saved history: " + err.Error()
@@ -72,7 +72,7 @@ func (m *Model) openSelected() tea.Cmd {
 // activateSavedSession replaces Agent state only after the new harness session
 // is constructed. A failed construction retains the current session and draft.
 func (m *Model) activateSavedSession(cur sessionEntry, snapshot conversation.Snapshot) (tea.Cmd, error) {
-	stateFile := filepath.Join(cur.dir, "state.json")
+	stateFile := filepath.Join(cur.dir, conversation.SnapshotFile)
 	history := snapshot.History
 	task := conversation.TitleFor(history)
 	if task == "" {

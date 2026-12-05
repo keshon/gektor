@@ -13,5 +13,5 @@ func ChildStatePath(parent, callID string) string {
 		return ""
 	}
 	key := sha256.Sum256([]byte(filepath.Base(parent) + "\x00" + callID))
-	return filepath.Join(filepath.Dir(parent), "children", fmt.Sprintf("%x", key[:]), "state.json")
+	return filepath.Join(filepath.Dir(parent), "children", fmt.Sprintf("%x", key[:]), SnapshotFile)
 }

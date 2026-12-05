@@ -9,6 +9,7 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+// HistoryRow is one bounded excerpt from the original archive.
 type HistoryRow struct {
 	ID         int      `json:"id"`
 	Role       llm.Role `json:"role"`
@@ -19,6 +20,17 @@ type HistoryRow struct {
 	Offset     int      `json:"offset,omitempty"`
 }
 
+// Bounds shared by archive browsing and search.
+const (
+	historyDefaultCount   = 8
+	historyMaxCount       = 10
+	historyExcerptRunes   = 2000
+	historyMatchLeadRunes = 200
+	historyResponseBytes  = 24000
+	historyQueryRunes     = 256
+)
+
+// ArchivedText includes the display-only parts omitted from wire messages.
 func ArchivedText(m llm.Message) string {
 	text := m.Content
 	if len(m.Images) > 0 {
@@ -41,10 +53,10 @@ func ArchivedText(m llm.Message) string {
 // Stable IDs index the original archive, never the compacted projection.
 func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 	if count == 0 {
-		count = 8
+		count = historyDefaultCount
 	}
-	if start < 1 || start > len(s.History) || count < 1 || count > 10 || offset < 0 || (offset > 0 && count != 1) {
-		return nil, fmt.Errorf("invalid history position: start 1–%d, count 1–10; offsets require count=1", len(s.History))
+	if start < 1 || start > len(s.History) || count < 1 || count > historyMaxCount || offset < 0 || (offset > 0 && count != 1) {
+		return nil, fmt.Errorf("invalid history position: start 1–%d, count 1–%d; offsets require count=1", len(s.History), historyMaxCount)
 	}
 	var rows []HistoryRow
 	size := 0
@@ -54,13 +66,13 @@ func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 		if offset > len(runes) {
 			return nil, fmt.Errorf("offset exceeds message length")
 		}
-		end := min(offset+2000, len(runes))
+		end := min(offset+historyExcerptRunes, len(runes))
 		row := HistoryRow{ID: n + 1, Role: m.Role, Text: string(runes[offset:end]), CallID: m.ToolCallID, Failed: m.ToolFailed, Offset: offset}
 		if end < len(runes) {
 			row.NextOffset = end
 		}
 		data, _ := json.Marshal(row)
-		if size+len(data) > 24000 {
+		if size+len(data) > historyResponseBytes {
 			break
 		}
 		size += len(data)
@@ -73,10 +85,10 @@ func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 // archive IDs and offsets for recovering the complete original message.
 func SearchHistory(s Snapshot, query string, start, count int) ([]HistoryRow, int, error) {
 	if count == 0 {
-		count = 8
+		count = historyDefaultCount
 	}
-	if strings.TrimSpace(query) == "" || len([]rune(query)) > 256 || start < 1 || start > len(s.History)+1 || count < 1 || count > 10 {
-		return nil, 0, fmt.Errorf("invalid history search: nonblank query up to 256 characters, start 1–%d, count 1–10", len(s.History)+1)
+	if strings.TrimSpace(query) == "" || len([]rune(query)) > historyQueryRunes || start < 1 || start > len(s.History)+1 || count < 1 || count > historyMaxCount {
+		return nil, 0, fmt.Errorf("invalid history search: nonblank query up to %d characters, start 1–%d, count 1–%d", historyQueryRunes, len(s.History)+1, historyMaxCount)
 	}
 	rows := make([]HistoryRow, 0, count)
 	needle := strings.ToLower(query)
@@ -94,12 +106,12 @@ func SearchHistory(s Snapshot, query string, start, count int) ([]HistoryRow, in
 			return rows, n + 1, nil
 		}
 		match := utf8.RuneCountInString(lower[:position])
-		page, err := PageHistory(s, n+1, 1, max(0, match-200))
+		page, err := PageHistory(s, n+1, 1, max(0, match-historyMatchLeadRunes))
 		if err != nil {
 			return nil, 0, err
 		}
 		data, _ := json.Marshal(page[0])
-		if size+len(data) > 24000 {
+		if size+len(data) > historyResponseBytes {
 			return rows, n + 1, nil
 		}
 		size += len(data)
