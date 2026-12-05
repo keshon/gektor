@@ -111,11 +111,11 @@ const DefaultMaxSteps = 25
 
 const DefaultCompactKeepSteps = 8
 
-// New applies execution defaults and retains cfg's service references.
-// The caller owns those services; use one Agent for sequential runs.
 // LimitToolCalls sets a tool budget on a freshly constructed agent before it runs.
 func (a *Agent) LimitToolCalls(limit int) { a.cfg.MaxToolCalls = limit }
 
+// New applies execution defaults and retains cfg's service references.
+// The caller owns those services; use one Agent for sequential runs.
 func New(cfg Config) *Agent {
 	if cfg.ToolHint == nil {
 		cfg.ToolHint = hintResolver(cfg.Tools)

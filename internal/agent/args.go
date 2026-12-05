@@ -6,12 +6,11 @@ import (
 	"strings"
 )
 
-// toolResource extracts the policy-matched resource from a call's args:
-// command for shell/background, path for file tools, url for check_url.
-// toolResource picks the string a permission rule matches against. It
-// reads the argument shape rather than the tool name: every tool this
-// project ships carries a path, a command or a url, and a new tool is
-// covered by using one of those instead of by being registered here.
+// toolResource picks the string a permission rule matches against: the
+// command for shell/background, the path for file tools, the url for
+// check_url. It reads the argument shape rather than the tool name: every
+// tool this project ships carries a path, a command or a url, and a new
+// tool is covered by using one of those instead of by being registered here.
 func toolResource(args json.RawMessage) string {
 	var fields struct {
 		Command string   `json:"command"`

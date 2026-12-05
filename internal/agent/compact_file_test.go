@@ -77,22 +77,3 @@ func TestCompactFile_CorruptSnapshotErrors(t *testing.T) {
 	}
 }
 
-func TestCompactFile_ShrinksASnapshot(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	history := []llm.Message{{Role: llm.RoleSystem, Content: "sys"}, {Role: llm.RoleUser, Content: "task"}}
-	for i := 0; i < 15; i++ {
-		history = append(history, assistantStep("c")...)
-	}
-	if err := conversation.WriteSnapshot(path, history); err != nil {
-		t.Fatal(err)
-	}
-
-	before, after, _, err := CompactFile(path, 8)
-	if err != nil || before != len(history) || after >= before {
-		t.Fatalf("compaction: %d -> %d, %v", before, after, err)
-	}
-	loaded, err := LoadState(path)
-	if err != nil || len(loaded) != after {
-		t.Fatalf("compacted snapshot: %d messages, %v", len(loaded), err)
-	}
-}

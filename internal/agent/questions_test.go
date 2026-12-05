@@ -41,10 +41,6 @@ func TestAgent_AskUser_PausesWithUnansweredCall(t *testing.T) {
 		t.Fatal("ask_user never invoked")
 	}
 	<-done
-
-	if callID, _, ok := PausedOnQuestion(NewRegistry(), client.lastHistory[:len(client.lastHistory)-1]); ok {
-		_ = callID // history mid-run had unanswered call before tool result appended
-	}
 }
 
 func TestPausedOnQuestion_DetectsAskUserCall(t *testing.T) {
