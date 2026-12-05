@@ -5,10 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/keshon/gektor/internal/llm"
 )
+
+// recentToolsCap bounds the report's tool evidence; full records stay in the archive.
+const recentToolsCap = 24
+
+// maxBatchResultBytes is the whole batch's model-facing output budget;
+// each result gets an equal share.
+const maxBatchResultBytes = 48 * 1024
 
 func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBatch, finishReason string, history []llm.Message, newInstructions []string) []llm.Message {
 	mutatingBefore := st.mutatingSucceeded
@@ -41,7 +49,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		} else if !entry.withheld {
 			if !st.observing {
 				// Embedders may omit the workspace observer.
-				if containsStr(a.cfg.MutatingTools, call.Name) {
+				if slices.Contains(a.cfg.MutatingTools, call.Name) {
 					st.mutatingSucceeded++
 					st.addPaths(mutatedPathsFromCall(call.Arguments))
 				}
@@ -57,10 +65,11 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		if entry.withheld {
 			content = "Not executed because new user input arrived. Reconsider this action using the updated instructions."
 		}
+		share := max(1, maxBatchResultBytes/len(batch.entries))
 		if a.cfg.Outputs != nil {
-			content = a.cfg.Outputs.Limit(content, max(1, 48*1024/len(batch.entries)))
+			content = a.cfg.Outputs.Limit(content, share)
 		} else {
-			content = TruncateMiddle(content, max(1, 48*1024/len(batch.entries)))
+			content = TruncateMiddle(content, share)
 		}
 
 		failed := entry.err != nil
@@ -73,8 +82,8 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 			a.report.ToolsExecuted++
 		}
 		a.report.RecentTools = append(a.report.RecentTools, ToolEvidence{CallID: call.ID, Name: call.Name, Status: status})
-		if len(a.report.RecentTools) > 24 {
-			a.report.RecentTools = a.report.RecentTools[len(a.report.RecentTools)-24:]
+		if len(a.report.RecentTools) > recentToolsCap {
+			a.report.RecentTools = a.report.RecentTools[len(a.report.RecentTools)-recentToolsCap:]
 		}
 
 		if !json.Valid(call.Arguments) || call.InputError != "" {

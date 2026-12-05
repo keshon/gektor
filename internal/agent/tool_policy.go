@@ -14,7 +14,7 @@ func (a *Agent) mayRun(name string) bool {
 		return false
 	}
 	if tool, ok := a.cfg.Tools.lookup(name); ok {
-		if extension, ok := tool.(interface{ ReadOnly() bool }); ok {
+		if extension, ok := tool.(ReadOnly); ok {
 			return extension.ReadOnly()
 		}
 	}
@@ -31,7 +31,7 @@ func (a *Agent) mayRunCall(name string, args json.RawMessage) bool {
 		return false
 	}
 	if tool, ok := a.cfg.Tools.lookup(name); ok {
-		if scoped, ok := tool.(interface{ ReadOnlyCall(json.RawMessage) bool }); ok {
+		if scoped, ok := tool.(ReadOnlyCall); ok {
 			return scoped.ReadOnlyCall(args)
 		}
 	}

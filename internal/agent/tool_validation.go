@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/keshon/gektor/internal/llm"
@@ -69,7 +70,7 @@ func (a *Agent) validateToolCalls(entries []toolExecution, finishReason string, 
 				}
 			}
 			if text != "" && !loaded {
-				if !containsStr(newInstructions, text) {
+				if !slices.Contains(newInstructions, text) {
 					newInstructions = append(newInstructions, text)
 				}
 				if a.cfg.Tools.ModeOf(call.Name) == Exclusive {
@@ -88,9 +89,7 @@ func (a *Agent) callResources(call llm.ToolCall) ([]string, error) {
 	var resources []string
 	tool, known := a.cfg.Tools.lookup(call.Name)
 	if known {
-		if scoped, ok := tool.(interface {
-			Resources(json.RawMessage) ([]string, error)
-		}); ok {
+		if scoped, ok := tool.(ScopedResources); ok {
 			var err error
 			resources, err = scoped.Resources(call.Arguments)
 			if err != nil {
@@ -109,7 +108,7 @@ func (a *Agent) callResources(call llm.ToolCall) ([]string, error) {
 		resources = []string{toolResource(call.Arguments)}
 	}
 
-	binding, bound := tool.(interface{ BindingResource() (string, error) })
+	binding, bound := tool.(BoundResource)
 	if !bound {
 		return resources, nil
 	}

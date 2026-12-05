@@ -229,7 +229,7 @@ func retainArchivedInstructions(snapshot conversation.Snapshot, projection []llm
 		}
 	}
 	text := facts.notice()
-	if len(text) > 64*1024 {
+	if len(text) > maxNoticeBytes {
 		return nil, fmt.Errorf("protected user instructions exceed the 64 KiB compaction budget; archive retained, context was not compacted")
 	}
 	next := append([]llm.Message(nil), projection...)

@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +11,10 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 )
+
+// maxNoticeBytes bounds the compaction notice: it lives in context for the
+// rest of the run, so an oversized summary refuses compaction instead.
+const maxNoticeBytes = 64 * 1024
 
 // notice renders the compaction notice: the base prompt plus the carried
 // summary. Extractive on purpose — no model call, so it cannot fail and
@@ -116,7 +121,7 @@ func (f *droppedFacts) add(dropped [][]llm.Message) {
 }
 
 func (f *droppedFacts) addPath(p string) {
-	if p != "" && !containsStr(f.paths, p) && len(f.paths) < factMaxPaths {
+	if p != "" && !slices.Contains(f.paths, p) && len(f.paths) < factMaxPaths {
 		f.paths = append(f.paths, p)
 	}
 }

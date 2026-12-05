@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,7 +176,7 @@ func TestExhaustedCheckpointFallsBackToMechanicalProjection(t *testing.T) {
 		t.Fatalf("automatic compaction did not fall back: %v", st.compactErr)
 	}
 	facts, ok := parseFacts(strings.TrimPrefix(h[2].Content, harnessPrefix))
-	if !ok || !containsStr(facts.asks, "Preserve exports") || facts.checkpoint != "" {
+	if !ok || !slices.Contains(facts.asks, "Preserve exports") || facts.checkpoint != "" {
 		t.Fatal("fallback projection lost the archived requirement or kept a partial summary", facts)
 	}
 }
@@ -229,7 +230,7 @@ func TestCheckpointKeepsVerbatimRequirements(t *testing.T) {
 		t.Fatal("no checkpoint")
 	}
 	facts, _ := parseFacts(strings.TrimPrefix(h[2].Content, harnessPrefix))
-	if !containsStr(facts.asks, "Keep А; Б\nDo not publish") || !strings.Contains(facts.checkpoint, "verify") || len(c.reqs[0].Tools) != 0 {
+	if !slices.Contains(facts.asks, "Keep А; Б\nDo not publish") || !strings.Contains(facts.checkpoint, "verify") || len(c.reqs[0].Tools) != 0 {
 		t.Fatal("requirements or checkpoint lost", facts)
 	}
 }

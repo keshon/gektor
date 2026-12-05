@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
@@ -208,7 +209,7 @@ type runState struct {
 
 func (st *runState) addPaths(paths []string) {
 	for _, p := range paths {
-		if !containsStr(st.mutatedPaths, p) {
+		if !slices.Contains(st.mutatedPaths, p) {
 			st.mutatedPaths = append(st.mutatedPaths, p)
 		}
 	}

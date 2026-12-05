@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestCheckpointsRecoverEvidenceAcrossCompactionAndResume(t *testing.T) {
 			t.Fatal(err)
 		}
 		facts, ok := parseFacts(strings.TrimPrefix(next[2].Content, harnessPrefix))
-		if !ok || !containsStr(facts.asks, requirement) || strings.Contains(facts.checkpoint, "invented proof") || !strings.Contains(facts.checkpoint, "blocked on credentials") {
+		if !ok || !slices.Contains(facts.asks, requirement) || strings.Contains(facts.checkpoint, "invented proof") || !strings.Contains(facts.checkpoint, "blocked on credentials") {
 			t.Fatal("requirements, blocker or evidence corrupted", facts)
 		}
 		var summary struct{ Evidence []string }

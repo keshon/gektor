@@ -92,6 +92,36 @@ type Questioner interface {
 	Question(args json.RawMessage) string
 }
 
+// ReadOnly marks a tool safe for restricted roles even when it is not in
+// the role's allowlist. A tool that needs its arguments to decide implements
+// ReadOnlyCall instead.
+type ReadOnly interface {
+	ReadOnly() bool
+}
+
+// ReadOnlyCall admits a call for a restricted role based on its arguments.
+type ReadOnlyCall interface {
+	ReadOnlyCall(json.RawMessage) bool
+}
+
+// ScopedResources names the policy resources a tool guards beyond the
+// ordinary workspace fallback: one entry per affected target.
+type ScopedResources interface {
+	Resources(json.RawMessage) ([]string, error)
+}
+
+// BoundResource adds an extra permission resource bound to the tool itself,
+// such as the connection an SSH command runs on. "" means none.
+type BoundResource interface {
+	BindingResource() (string, error)
+}
+
+// StreamingTool emits display-only chunks while running. The returned result
+// remains authoritative for model history.
+type StreamingTool interface {
+	RunStreaming(context.Context, json.RawMessage, func(string)) (string, error)
+}
+
 // ToolCallID identifies the currently executing call without adding model arguments.
 type toolCallIDKey struct{}
 

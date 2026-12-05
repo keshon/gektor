@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
@@ -32,7 +33,7 @@ func (a *Agent) saveSnapshot() {
 	}
 	if err := a.persistState(); err != nil {
 		warning := "session persistence failed: " + err.Error()
-		if !containsStr(a.report.Warnings, warning) {
+		if !slices.Contains(a.report.Warnings, warning) {
 			a.report.Warnings = append(a.report.Warnings, warning)
 			if a.cfg.OnLocal != nil {
 				a.cfg.OnLocal(warning)
@@ -168,15 +169,6 @@ func (a *Agent) closePendingCalls(history []llm.Message, answerID, answer string
 		history = a.nudge(history, "tool_input", diagnostic)
 	}
 	return history
-}
-
-func containsStr(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func (a *Agent) resumeHistory(history []llm.Message) []llm.Message {

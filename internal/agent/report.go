@@ -61,6 +61,36 @@ func (a *Agent) Report() RunReport {
 	return a.report.Clone()
 }
 
+// merge folds a prior run's report into r after an operator-approved
+// extension. Counters add up; lists keep both runs' entries in order.
+// Verification is deliberately not carried over: the new work must be
+// verified again, not inherit the old verdict.
+func (r *RunReport) merge(previous RunReport) {
+	r.Steps += previous.Steps
+	r.MaxSteps += previous.MaxSteps
+	r.ToolsExecuted += previous.ToolsExecuted
+	r.RecentTools = append(previous.RecentTools, r.RecentTools...)
+	if len(r.RecentTools) > recentToolsCap {
+		r.RecentTools = r.RecentTools[len(r.RecentTools)-recentToolsCap:]
+	}
+	r.Usage.PromptTokens += previous.Usage.PromptTokens
+	r.Usage.CompletionTokens += previous.Usage.CompletionTokens
+	r.Usage.CachedTokens += previous.Usage.CachedTokens
+	r.Usage.Estimated = r.Usage.Estimated || previous.Usage.Estimated
+	paths := slices.Clone(previous.MutatedPaths)
+	for _, path := range r.MutatedPaths {
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	r.MutatedPaths = paths
+	for _, warning := range previous.Warnings {
+		if !slices.Contains(r.Warnings, warning) {
+			r.Warnings = append(r.Warnings, warning)
+		}
+	}
+}
+
 // Clone returns an independent snapshot for callers and event observers.
 func (r RunReport) Clone() RunReport {
 	r.RecentTools = slices.Clone(r.RecentTools)

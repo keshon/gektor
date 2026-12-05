@@ -42,7 +42,7 @@ func compactHistory(history []llm.Message, keepSteps int) []llm.Message {
 	facts.add(groups[:cut])
 	// User instructions remain complete. If they alone exceed the bounded
 	// projection, refuse to compact rather than silently discard constraints.
-	if len(facts.notice()) > 64*1024 {
+	if len(facts.notice()) > maxNoticeBytes {
 		return history
 	}
 

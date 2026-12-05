@@ -154,9 +154,7 @@ func (r *Registry) RunStreaming(ctx context.Context, name string, args json.RawM
 	if err := validateArguments(args, t.Schema()); err != nil {
 		return "", err
 	}
-	if streaming, ok := t.(interface {
-		RunStreaming(context.Context, json.RawMessage, func(string)) (string, error)
-	}); ok && onOutput != nil {
+	if streaming, ok := t.(StreamingTool); ok && onOutput != nil {
 		return streaming.RunStreaming(ctx, args, onOutput)
 	}
 	return t.Run(ctx, args)
