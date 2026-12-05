@@ -109,15 +109,9 @@ baselines and all logged calls are retained.
    next request once the estimate reaches $20. Omit it for monitoring only.
    Set `"disabled": true` to turn off tracking and the stop threshold.
 3. Reconcile the total for **the same account and budget** in the
-   dashboard. Enter a current total to start counting from now:
-
-   ```text
-   gektor spend sync openai-personal 4.32
-   gektor spend status openai-personal
-   ```
-
-   For an older provider total, optionally pass its inclusive RFC3339 timestamp
-   after the amount, e.g. `2026-12-04T18:00:00Z`.
+   dashboard. Enter a current total to start counting from now. For an older
+   provider total, optionally pass its inclusive RFC3339 timestamp after the
+   amount, e.g. `2026-12-04T18:00:00Z`.
 4. Start GEKTOR (restart existing Agent windows after editing `accounts.json`).
 
 An account matches one exact API root. All matching Agent sessions and
