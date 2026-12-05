@@ -2,7 +2,6 @@ package agent
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 )
 
@@ -58,33 +57,4 @@ func mutatedPathsFromCall(args json.RawMessage) []string {
 		}
 	}
 	return out
-}
-
-// parseDelegateMutations reads the structured DELEGATE header from a
-// delegate_task result so the parent run can count subagent writes.
-func parseDelegateMutations(content string) (int, []string) {
-	if !strings.HasPrefix(content, "DELEGATE\n") {
-		return 0, nil
-	}
-	mutations := 0
-	var paths []string
-	for _, line := range strings.Split(content, "\n") {
-		if strings.HasPrefix(line, "mutations: ") {
-			var n int
-			if _, err := fmt.Sscanf(line, "mutations: %d", &n); err == nil {
-				mutations = n
-			}
-			continue
-		}
-		if p, ok := strings.CutPrefix(line, "paths: "); ok {
-			if p = strings.TrimSpace(p); p != "" {
-				paths = append(paths, p)
-			}
-			continue
-		}
-		if line == "----" {
-			break
-		}
-	}
-	return mutations, paths
 }

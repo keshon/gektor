@@ -181,6 +181,17 @@ func (r *Registry) AttacherOf(name string) Attacher {
 	return a
 }
 
+// EffectReporterOf returns the tool's effect-reporting half, or nil. Like
+// other optional capabilities, this is opt-in.
+func (r *Registry) EffectReporterOf(name string) EffectReporter {
+	t, ok := r.lookup(name)
+	if !ok {
+		return nil
+	}
+	reporter, _ := t.(EffectReporter)
+	return reporter
+}
+
 // Has reports whether a tool is registered.
 func (r *Registry) Has(name string) bool {
 	_, ok := r.lookup(name)

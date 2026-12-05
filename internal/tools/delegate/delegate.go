@@ -102,11 +102,46 @@ func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	return out, err
 }
 
+// Effects reads the mutation header from a completed delegate report. The
+// parent loop calls it after Run so it can account for subagent writes
+// without knowing this envelope.
+func (*Tool) Effects(result string) (int, []string) {
+	return reportEffects(result)
+}
+
+// reportEffects parses the machine-readable header before the "----" seam.
+func reportEffects(result string) (int, []string) {
+	if !strings.HasPrefix(result, "DELEGATE\n") {
+		return 0, nil
+	}
+	mutations := 0
+	var paths []string
+	for _, line := range strings.Split(result, "\n") {
+		if strings.HasPrefix(line, "mutations: ") {
+			var n int
+			if _, err := fmt.Sscanf(line, "mutations: %d", &n); err == nil {
+				mutations = n
+			}
+			continue
+		}
+		if p, ok := strings.CutPrefix(line, "paths: "); ok {
+			if p = strings.TrimSpace(p); p != "" {
+				paths = append(paths, p)
+			}
+			continue
+		}
+		if line == "----" {
+			break
+		}
+	}
+	return mutations, paths
+}
+
 func formatDelegateReport(report agent.RunReport, result string, runErr error, elapsed time.Duration) string {
 	var b strings.Builder
 	b.WriteString("DELEGATE\n")
 	fmt.Fprintf(&b, "mutations: %d\n", report.Mutations)
-	// Keep the mutation header compatible with parent fallback accounting.
+	// Effects reads this header back for parent accounting.
 	for i, p := range report.MutatedPaths {
 		if i == 32 {
 			fmt.Fprintf(&b, "paths_omitted: %d\n", len(report.MutatedPaths)-i)

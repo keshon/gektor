@@ -32,8 +32,13 @@ type Message struct {
 	Harness string `json:"harness,omitempty"`
 	Request int    `json:"request,omitempty"`
 	// ToolFailed is durable display metadata; wire encoders omit it.
-	ToolFailed   *bool  `json:"tool_failed,omitempty"`
-	ToolStatus   string `json:"tool_status,omitempty"`
+	ToolFailed *bool  `json:"tool_failed,omitempty"`
+	ToolStatus string `json:"tool_status,omitempty"`
+
+	// ToolPaths is durable effect metadata: workspace paths a tool reported
+	// changing when no observer could see them. Wire encoders omit it.
+	ToolPaths []string `json:"tool_paths,omitempty"`
+
 	FinishReason string `json:"finish_reason,omitempty"`
 	Role         Role
 	Content      string

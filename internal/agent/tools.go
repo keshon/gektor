@@ -330,6 +330,16 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 			}
 		}
 
+		var reporter EffectReporter
+		if entry.executed && !entry.withheld {
+			reporter = a.cfg.Tools.EffectReporterOf(call.Name)
+		}
+		var effectMutations int
+		var effectPaths []string
+		if reporter != nil {
+			effectMutations, effectPaths = reporter.Effects(entry.content)
+		}
+
 		content := entry.content
 		if entry.err != nil {
 			if strings.TrimSpace(content) != "" {
@@ -346,11 +356,10 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 			}
 		}
 
-		// A failed delegate may have changed files before it stopped.
-		if entry.executed && !entry.withheld && !st.observing && call.Name == "delegate_task" {
-			mutations, paths := parseDelegateMutations(content)
-			st.mutatingSucceeded += mutations
-			st.addPaths(paths)
+		// A failed effect reporter may have changed files before it stopped.
+		if reporter != nil && !st.observing {
+			st.mutatingSucceeded += effectMutations
+			st.addPaths(effectPaths)
 		}
 		if entry.withheld {
 			content = "Not executed because new user input arrived. Reconsider this action using the updated instructions."
@@ -379,7 +388,14 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		if !json.Valid(call.Arguments) || call.InputError != "" {
 			diagnostics = append(diagnostics, content)
 		} else {
-			message := llm.Message{Role: llm.RoleTool, ToolCallID: call.ID, Content: content, ToolFailed: &failed, ToolStatus: status}
+			message := llm.Message{
+				Role:       llm.RoleTool,
+				ToolCallID: call.ID,
+				Content:    content,
+				ToolFailed: &failed,
+				ToolStatus: status,
+				ToolPaths:  slices.Clone(effectPaths),
+			}
 			if entry.executed && !failed && a.cfg.Catalog != nil && call.Name == "enable_capability" {
 				for _, state := range a.cfg.Catalog.Save() {
 					if content == CapabilityCatalog(state) {

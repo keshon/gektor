@@ -156,6 +156,16 @@ func TestDelegateEnvelopeIsBounded(t *testing.T) {
 	}
 }
 
+func TestToolEffectsReadsEnvelopeHeader(t *testing.T) {
+	mutations, paths := (&Tool{}).Effects("DELEGATE\ndelegate_call_id: d\nmutations: 2\npaths: a.txt\npaths: b.txt\n----\nsub result")
+	if mutations != 2 || len(paths) != 2 || paths[0] != "a.txt" || paths[1] != "b.txt" {
+		t.Fatalf("Effects = %d %v", mutations, paths)
+	}
+	if mutations, paths := (&Tool{}).Effects("plain text"); mutations != 0 || paths != nil {
+		t.Fatalf("unstructured Effects = %d %v, want 0 nil", mutations, paths)
+	}
+}
+
 func TestDelegate_PassesRoleToSpawn(t *testing.T) {
 	var gotRole string
 	d := &Tool{

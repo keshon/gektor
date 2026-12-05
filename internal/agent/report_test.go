@@ -240,15 +240,25 @@ func TestCancellationOnLastStepKeepsEffectsAndCorrectReason(t *testing.T) {
 	}
 }
 
-func TestParseDelegateMutations(t *testing.T) {
-	got, paths := parseDelegateMutations("DELEGATE\nmutations: 2\npaths: a.txt\npaths: b.txt\n----\nsub result")
-	if got != 2 {
-		t.Fatalf("parseDelegateMutations = %d, want 2", got)
+// Delegate effects ride on the tool result so compaction does not parse the
+// human-readable envelope.
+func TestDelegateEffectsRecordedOnToolResult(t *testing.T) {
+	client := &stubClient{responses: []llm.ChatResponse{
+		{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "d", Name: "delegate_task", Arguments: json.RawMessage(`{"task":"edit"}`)}}}},
+		{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}},
+	}}
+	a := New(Config{Client: client, Tools: NewRegistry(delegateStub{mutations: 1, result: "sub done"})})
+	if _, err := a.Run(context.Background(), "task"); err != nil {
+		t.Fatal(err)
 	}
-	if len(paths) != 2 || paths[0] != "a.txt" || paths[1] != "b.txt" {
-		t.Fatalf("paths = %v", paths)
+
+	var got []string
+	for _, m := range client.lastHistory {
+		if m.Role == llm.RoleTool && m.ToolCallID == "d" {
+			got = m.ToolPaths
+		}
 	}
-	if got, paths := parseDelegateMutations("plain text"); got != 0 || paths != nil {
-		t.Fatalf("unstructured content = %d %v, want 0 nil", got, paths)
+	if len(got) != 1 || got[0] != "changed.txt" {
+		t.Fatalf("ToolPaths = %v", got)
 	}
 }

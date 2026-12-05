@@ -51,6 +51,10 @@ in `internal/retrospective`. Frontends coordinate sessions through these owners.
 - `Config.Changes` supplies a stateful change observer. Agent calls `Begin` at
   run preparation and `Observe` during finalization and budget closing. The
   observer owns its baseline and must support bounded scans after cancellation.
+- A tool that changes the workspace through another owner (a delegate)
+  implements `EffectReporter`. The loop records the reported paths on the tool
+  result so compaction keeps them, and counts them only when `Config.Changes`
+  is absent. Do not infer those paths from the call arguments.
 - A static registry needs only `Config.Tools`. Dynamic catalogs additionally
   supply `Config.Catalog`: the existing catalog owns activation and saved state.
   Startup restores browser selection, restores capabilities, establishes the run,

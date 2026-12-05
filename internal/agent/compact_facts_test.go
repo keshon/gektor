@@ -64,9 +64,9 @@ func TestSummarizeDropped_SkipsHarnessNotices(t *testing.T) {
 }
 
 // Delegate reports name no files in their call arguments — the touched
-// paths live in the result envelope. They must survive in the notice,
-// or post-compaction history remembers that a subagent ran but not what
-// it changed.
+// paths ride on the tool result. They must survive in the notice, or
+// post-compaction history remembers that a subagent ran but not what it
+// changed.
 func TestSummarizeDropped_KeepsDelegatePaths(t *testing.T) {
 	history := []llm.Message{
 		{Role: llm.RoleSystem, Content: "sys"},
@@ -75,7 +75,7 @@ func TestSummarizeDropped_KeepsDelegatePaths(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		history = append(history,
 			llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c", Name: "delegate_task"}}},
-			llm.Message{Role: llm.RoleTool, ToolCallID: "c", Content: "DELEGATE\nmutations: 2\npaths: sub/a.go\npaths: sub/b.go\n----\ndone"},
+			llm.Message{Role: llm.RoleTool, ToolCallID: "c", Content: "done", ToolPaths: []string{"sub/a.go", "sub/b.go"}},
 		)
 	}
 	got := compactHistory(history, 3)

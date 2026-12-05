@@ -68,6 +68,15 @@ type Attacher interface {
 	Attach(args json.RawMessage) ([]string, error)
 }
 
+// EffectReporter is implemented by a tool whose result names workspace paths
+// it changed outside the configured observer, such as a delegated subagent.
+// The loop stores the paths on the tool result for later compaction and adds
+// the count to the run when no observer is configured. result is the tool's
+// own output, before harness error decoration.
+type EffectReporter interface {
+	Effects(result string) (mutations int, paths []string)
+}
+
 // ContextReuser may shorten a successful, already limited result using only
 // complete content in the outgoing projection. It must validate completeness.
 // Stored history stays intact; the projection is rebuilt after compaction.

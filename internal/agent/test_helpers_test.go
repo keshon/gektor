@@ -42,6 +42,12 @@ func (d delegateStub) Run(context.Context, json.RawMessage) (string, error) {
 	return fmt.Sprintf("DELEGATE\nmutations: %d\npaths: changed.txt\n----\n%s", d.mutations, d.result), d.err
 }
 
+// Effects mirrors the envelope Run returns, so the loop accounts for the
+// stub's writes without parsing text.
+func (d delegateStub) Effects(string) (int, []string) {
+	return d.mutations, []string{"changed.txt"}
+}
+
 // echoToolStub is a no-op tool that always succeeds — stands in for
 // list_files's "never errors, just returns the same thing" behavior.
 type echoToolStub struct{ name string }

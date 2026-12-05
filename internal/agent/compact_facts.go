@@ -104,12 +104,10 @@ func (f *droppedFacts) add(dropped [][]llm.Message) {
 					f.asks = append(f.asks, a)
 				}
 			case llm.RoleTool:
-				// Delegate reports name no files in their call
-				// arguments — the paths live in the result envelope.
-				// Without this, subagent work compacts down to a bare
-				// delegate_task×N with no record of what it touched.
-				_, dps := parseDelegateMutations(m.Content)
-				for _, p := range dps {
+				// A tool that acts through another owner (a delegate)
+				// records the changed paths on its result; the call
+				// arguments name none.
+				for _, p := range m.ToolPaths {
 					f.addPath(p)
 				}
 			}
