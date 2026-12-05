@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"os"
 	"path/filepath"
 	"strings"
@@ -361,7 +362,7 @@ func TestQueueIsReachableFromRunMenuWhenIdle(t *testing.T) {
 }
 func TestQueueRetainsKnownReceiptWithoutAllowingEdits(t *testing.T) {
 	m := runningModel(t)
-	q := &inputQueue{session: m.sess, stateFile: m.stateFile, view: m.testControls().NewTable(), entries: map[string]queueEntry{"1": {QueuedInput: agent.QueuedInput{ID: 1, Received: true}}}, order: []string{"1"}}
+	q := &inputQueue{session: m.sess, stateFile: m.stateFile, view: m.testControls().NewTable(), entries: map[string]queueEntry{"1": {QueuedInput: inbox.QueuedInput{ID: 1, Received: true}}}, order: []string{"1"}}
 	m.showInputQueue(q)
 	p := m.testControls().TableProps()
 	if p.Actions[1].Enabled || p.Actions[2].Enabled || !strings.Contains(m.chrome.TableSnapshot(m.chrome.DialogID()).Rows[0].Detail, "Received by agent") {

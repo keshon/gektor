@@ -51,7 +51,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		if err := workCtx.Err(); err != nil {
 			return "", err
 		}
-		history = a.acceptInputs(history, a.cfg.Inbox.take(false), &st)
+		history = a.acceptInputs(history, a.cfg.Inbox.Take(false), &st)
 		history = a.acceptNotifications(ctx, history)
 		history = a.withCapabilityInstructions(history)
 		toolBudgetReached := a.cfg.MaxToolCalls > 0 && a.report.ToolsExecuted >= a.cfg.MaxToolCalls
@@ -203,7 +203,7 @@ func (a *Agent) acceptCompletion(ctx context.Context, history []llm.Message, st 
 		a.saveState(next)
 		return next, true
 	}
-	if pending := a.cfg.Inbox.take(true); len(pending) > 0 {
+	if pending := a.cfg.Inbox.Take(true); len(pending) > 0 {
 		a.report.Final = ""
 		return a.acceptInputs(history, pending, st), true
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/events"
+	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/roles"
 )
 
@@ -51,7 +52,7 @@ type Config struct {
 type Session struct {
 	cfg         Config
 	askerBudget *agent.Asker
-	inbox       agent.Inbox
+	inbox       inbox.Inbox
 	lastReport  agent.RunReport
 }
 

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -9,7 +10,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/pkg/tui/components/form"
@@ -29,7 +29,7 @@ type inputQueue struct {
 
 // Missing rows remain inspectable, but disappearance alone does not prove receipt.
 type queueEntry struct {
-	agent.QueuedInput
+	inbox.QueuedInput
 	missing bool
 }
 
@@ -50,7 +50,7 @@ func (m *Model) hasQueued() bool { return len(m.nextRuns) > 0 }
 
 func (m *Model) enqueueNext(text string, images []string) {
 	m.nextRunID++
-	m.nextRuns = append(m.nextRuns, agent.QueuedInput{ID: m.nextRunID, Message: llm.Message{Role: llm.RoleUser, Content: text, Images: images}})
+	m.nextRuns = append(m.nextRuns, inbox.QueuedInput{ID: m.nextRunID, Message: llm.Message{Role: llm.RoleUser, Content: text, Images: images}})
 }
 
 func (m *Model) removeNext(index int) llm.Message {
@@ -142,7 +142,7 @@ func (m *Model) changeQueuedInput(q *inputQueue, id string, value *string) error
 	if raw, ok := strings.CutPrefix(id, nextRunPrefix); ok {
 		inputID, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
-			return agent.ErrInputMissing
+			return inbox.ErrInputMissing
 		}
 		for i, input := range m.nextRuns {
 			if input.ID != inputID {
@@ -158,11 +158,11 @@ func (m *Model) changeQueuedInput(q *inputQueue, id string, value *string) error
 			}
 			return nil
 		}
-		return agent.ErrInputMissing
+		return inbox.ErrInputMissing
 	}
 	inputID, err := strconv.ParseUint(id, 10, 64)
 	if err != nil || q.session == nil {
-		return agent.ErrInputMissing
+		return inbox.ErrInputMissing
 	}
 	if value == nil {
 		return q.session.RemoveInput(inputID)

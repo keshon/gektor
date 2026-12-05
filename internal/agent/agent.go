@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/conversation"
+	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
 )
@@ -18,7 +19,7 @@ type Config struct {
 	// Changes owns a baseline per run and must not be shared by concurrent agents.
 	Changes ChangeObserver
 	Client  llm.Client
-	Inbox   *Inbox
+	Inbox   *inbox.Inbox
 	OnInput func(llm.Message)
 	Tools   *Registry
 	// Catalog manages dynamic tools in Tools. Nil leaves a static registry.

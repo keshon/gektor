@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -37,7 +38,7 @@ func steeringCalls(names ...string) []llm.ToolCall {
 func TestSteeringStopsUnstartedToolsButFinishesActiveTool(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		for _, mode := range []ToolMode{Concurrent, Exclusive} {
-			inbox := &Inbox{}
+			inbox := &inbox.Inbox{}
 			inbox.SetSteering(enabled)
 			var mutations atomic.Int32
 			first := steeringTool{"first", mode, func(ctx context.Context) (string, error) {
@@ -63,7 +64,7 @@ func TestSteeringStopsUnstartedToolsButFinishesActiveTool(t *testing.T) {
 				if _, ok := inbox.RecallLatest(); ok {
 					t.Fatal("claimed input was recalled")
 				}
-				pending := inbox.stop()
+				pending := inbox.Stop()
 				if len(pending) != 1 || pending[0].Images[0] != "image.png" {
 					t.Fatal("lost claimed input", pending)
 				}
@@ -75,7 +76,7 @@ func TestSteeringStopsUnstartedToolsButFinishesActiveTool(t *testing.T) {
 }
 
 func TestSteeringRechecksAfterPermissionAndLatches(t *testing.T) {
-	inbox := &Inbox{}
+	inbox := &inbox.Inbox{}
 	inbox.SetSteering(true)
 	ran := false
 	tool := steeringTool{"write", Exclusive, func(context.Context) (string, error) { ran = true; return "", nil }}
@@ -90,21 +91,21 @@ func TestSteeringRechecksAfterPermissionAndLatches(t *testing.T) {
 	}
 	yielded := true
 	inbox.SetSteering(false)
-	if inbox.admit(&yielded) {
+	if inbox.Admit(&yielded) {
 		t.Fatal("turning off steering resumed a yielded group")
 	}
 }
 
 func TestSteeringRecallRacesAdmission(t *testing.T) {
 	for range 200 {
-		inbox := &Inbox{}
+		inbox := &inbox.Inbox{}
 		inbox.SetSteering(true)
 		_ = inbox.Send("redirect")
 		admitted := make(chan bool, 1)
-		go func() { yielded := false; admitted <- inbox.admit(&yielded) }()
+		go func() { yielded := false; admitted <- inbox.Admit(&yielded) }()
 		_, recalled := inbox.RecallLatest()
 		allowed := <-admitted
-		pending := inbox.stop()
+		pending := inbox.Stop()
 		if recalled != allowed || (recalled && len(pending) != 0) || (!recalled && len(pending) != 1) {
 			t.Fatal("lost or recalled an accepted instruction", recalled, allowed, pending)
 		}
@@ -112,7 +113,7 @@ func TestSteeringRecallRacesAdmission(t *testing.T) {
 }
 
 func TestSteeringBeforeDispatchKeepsCompleteHistory(t *testing.T) {
-	inbox := &Inbox{}
+	inbox := &inbox.Inbox{}
 	inbox.SetSteering(true)
 	var requests int
 	ran := false
@@ -159,7 +160,7 @@ func TestToolCompletionPreviewDoesNotWaitForSibling(t *testing.T) {
 func TestSteeringAcceptedInputSurvivesCancellation(t *testing.T) {
 	for _, persisted := range []bool{false, true} {
 		t.Run(fmt.Sprint(persisted), func(t *testing.T) {
-			inbox := &Inbox{}
+			inbox := &inbox.Inbox{}
 			inbox.SetSteering(true)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()

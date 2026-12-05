@@ -12,17 +12,20 @@ in `internal/retrospective`. Frontends coordinate sessions through these owners.
 2. Follow `run.go` for the ordinary model/tool cycle. `run_lifecycle.go` owns
    preparation/finalization and per-run state; `budget.go` handles deadlines.
 3. For tools, read the contracts in `tool.go`, then `registry.go` for registration,
-   schemas, and invocation. `tool_policy.go`, `tool_validation.go`,
-   `tool_execution.go`, and `tool_results.go` cover admission, execution ordering,
-   and recording. Enabled capability tools use the same registry and call path.
+   schemas, and invocation. `tools.go` covers the whole pipeline in order:
+   admission policy, argument validation, execution ordering, and result
+   recording. Enabled capability tools use the same registry and call path.
 4. For model context, read `context.go`, `context_reuse.go`, and `capabilities.go`.
-   `compact.go` decides when to compact and bounds response tokens;
-   `compact_history.go` selects complete history groups; `compact_facts.go`
-   carries extractive facts forward. `checkpoint.go` handles model-produced
-   checkpoints, and `compact_file.go` provides explicit saved-file compaction.
-5. For persistence and continuation, read `state.go`, `questions.go`, `inbox.go`,
-   and `suspend.go`. `conversation.Snapshot` owns archive/context representation;
+   `compact.go` holds the whole compaction pipeline: when to compact, response
+   token headroom, complete history-group selection, carried extractive facts,
+   and the explicit `/compact` entry point. `checkpoint.go` handles
+   model-produced checkpoints separately.
+5. For persistence and continuation, read `state.go`, `questions.go` (which also
+   owns the ask_user budget), `inbox.go`, and `suspend.go`.
+   `conversation.Snapshot` owns archive/context representation;
    this package coordinates it with runtime state and pending tool calls.
+   The steering queue itself lives in `internal/inbox`: the frontend owns one
+   per session and the loop only drains it at model/tool boundaries.
 6. For completion and recovery, follow `finish.go`, `repeat.go`, and the error
    paths in `run.go`. Verification and measured effects determine the outcome;
    a model's final text is not itself evidence of successful work.

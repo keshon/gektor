@@ -6,6 +6,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -104,7 +105,7 @@ type Model struct {
 	input              composer.Model
 	suggestions        completion.State
 	gatePopup          gate.State
-	nextRuns           []agent.QueuedInput
+	nextRuns           []inbox.QueuedInput
 	nextRunID          uint64
 	suspendedInputEdit *inputQueueEdit
 	draftImages        []string

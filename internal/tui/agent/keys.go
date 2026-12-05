@@ -2,11 +2,11 @@ package agent
 
 import (
 	"errors"
+	"github.com/keshon/gektor/internal/inbox"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -296,7 +296,7 @@ func (m *Model) conversationKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					m.transcript.Viewport.GotoBottom()
 					return m, nil
 				}
-				if !errors.Is(err, agent.ErrInputClosed) {
+				if !errors.Is(err, inbox.ErrInputClosed) {
 					m.appendBlock(errorBlock("Cannot send message: " + err.Error()))
 					return m, nil
 				}
