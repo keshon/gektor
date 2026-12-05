@@ -157,19 +157,6 @@ func TestAgent_Report_ResetOnFailedPreparation(t *testing.T) {
 	}
 }
 
-func TestMutatedPathsFromCall(t *testing.T) {
-	got := mutatedPathsFromCall(json.RawMessage(`{"from":"a","to":"b"}`))
-	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
-		t.Fatalf("move args = %v, want [a b]", got)
-	}
-	if got := mutatedPathsFromCall(json.RawMessage(`{"other":"x"}`)); got != nil {
-		t.Fatalf("pathless args = %v, want nil", got)
-	}
-	if got := mutatedPathsFromCall(json.RawMessage(`not-json`)); got != nil {
-		t.Fatalf("invalid args = %v, want nil", got)
-	}
-}
-
 // repeatingToolClient issues the same single write_file call forever.
 type repeatingToolClient struct {
 	args  json.RawMessage
@@ -255,10 +242,10 @@ func TestDelegateEffectsRecordedOnToolResult(t *testing.T) {
 	var got []string
 	for _, m := range client.lastHistory {
 		if m.Role == llm.RoleTool && m.ToolCallID == "d" {
-			got = m.ToolPaths
+			got = m.ChangedPaths
 		}
 	}
 	if len(got) != 1 || got[0] != "changed.txt" {
-		t.Fatalf("ToolPaths = %v", got)
+		t.Fatalf("ChangedPaths = %v", got)
 	}
 }

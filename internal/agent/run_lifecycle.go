@@ -54,7 +54,7 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 		runErr = ctx.Err()
 	}
 
-	a.report.Mutations = st.mutatingSucceeded
+	a.report.Mutations = st.mutationCount
 	a.report.MutatedPaths = st.mutatedPaths
 	_, a.report.OpenTodos = a.cfg.Tools.TodoProgress()
 	if st.observationErr != nil {
@@ -98,25 +98,27 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 	return answer, runErr
 }
 
-// restoreRun validates wiring and restores saved selections before opening a run.
-func (a *Agent) restoreRun(ctx context.Context) error {
+// validateWiring checks the tool registry and policy before any run state is
+// opened.
+func (a *Agent) validateWiring() error {
 	err := a.cfg.Tools.Err()
 	if err != nil {
 		return fmt.Errorf("tool registry: %w", err)
 	}
-	err = a.cfg.Policy.Validate()
-	if err != nil {
-		return err
-	}
+	return a.cfg.Policy.Validate()
+}
 
+// restoreSelections restores the saved browser profile and capability state
+// before the run starts.
+func (a *Agent) restoreSelections(ctx context.Context) error {
 	if a.cfg.Browser != nil {
-		err = a.cfg.Browser.SelectProfile(a.snapshot.Browser)
+		err := a.cfg.Browser.SelectProfile(a.snapshot.Browser)
 		if err != nil {
 			return fmt.Errorf("restore browser profile: %w", err)
 		}
 	}
 	if a.cfg.Catalog != nil {
-		err = a.cfg.Catalog.Restore(ctx, a.snapshot.Capabilities)
+		err := a.cfg.Catalog.Restore(ctx, a.snapshot.Capabilities)
 		if err != nil {
 			return fmt.Errorf("restore capabilities: %w", err)
 		}
@@ -193,24 +195,31 @@ func (a *Agent) prepareRun(ctx, workCtx context.Context, st *runState, history [
 }
 
 type runState struct {
-	observing                                              bool
-	observationErr                                         error
-	mutatingSucceeded, lastPromptTokens, lastCompactTokens int
-	emptyFinishRetried, overflowRetried                    bool
-	mutatedPaths                                           []string
+	// Workspace effects, from the observer or the tool pipeline.
+	observing      bool
+	observationErr error
+	mutationCount  int
+	mutatedPaths   []string
 
-	// repeatSignature is the previous step's call signature and repeatCount
-	// is how many consecutive steps have now issued it. A model that stops
-	// learning keeps asking the same question, so the loop stops handing it
-	// tools after maxRepeatedSteps. Cleared on mutation: repeating a call
-	// across a write is work, not a spin.
+	// Token accounting for context projection and compaction.
+	lastPromptTokens   int
+	lastCompactTokens  int
+	lastPromptEstimate int
+
+	// Recovery from an empty finish or a context overflow.
+	emptyFinishRetried bool
+	overflowRetried    bool
+	compactErr         error
+
+	// Repetition guard: repeatSignature is the previous step's call signature
+	// and repeatCount is how many consecutive steps have now issued it. A model
+	// that stops learning keeps asking the same question, so the loop stops
+	// handing it tools after maxRepeatedSteps. Cleared on mutation: repeating a
+	// call across a write is work, not a spin.
 	repeatSignature    string
 	repeatCount        int
 	observations       [][32]byte
 	observationWarning bool
-
-	lastPromptEstimate int
-	compactErr         error
 }
 
 func (st *runState) addPaths(paths []string) {
@@ -277,5 +286,5 @@ func (a *Agent) observeWorkspace(ctx context.Context, st *runState) {
 	}
 
 	st.addPaths(paths)
-	st.mutatingSucceeded = len(paths)
+	st.mutationCount = len(paths)
 }

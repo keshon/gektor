@@ -35,9 +35,9 @@ type Message struct {
 	ToolFailed *bool  `json:"tool_failed,omitempty"`
 	ToolStatus string `json:"tool_status,omitempty"`
 
-	// ToolPaths is durable effect metadata: workspace paths a tool reported
+	// ChangedPaths is durable effect metadata: workspace paths a tool reported
 	// changing when no observer could see them. Wire encoders omit it.
-	ToolPaths []string `json:"tool_paths,omitempty"`
+	ChangedPaths []string `json:"changed_paths,omitempty"`
 
 	FinishReason string `json:"finish_reason,omitempty"`
 	Role         Role

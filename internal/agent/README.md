@@ -12,15 +12,17 @@ in `internal/retrospective`. Frontends coordinate sessions through these owners.
 2. Follow `run.go` for the ordinary model/tool cycle. `run_lifecycle.go` owns
    preparation/finalization and per-run state; `budget.go` handles deadlines.
 3. For tools, read the contracts in `tool.go`, then `registry.go` for registration,
-   schemas, and invocation. `tools.go` covers the whole pipeline in order:
+   schemas, and invocation. `tool_execution.go` covers the whole pipeline in order:
    admission policy, argument validation, execution ordering, and result
-   recording. Enabled capability tools use the same registry and call path.
+   recording. `tool_args.go` interprets the shared argument shape for permissions
+   and mutation accounting. Enabled capability tools use the same registry and
+   call path.
 4. For model context, read `context.go` (request projection, reuse, stance)
-   and `capabilities.go`. `compact.go` holds the whole compaction pipeline:
+   and `capability_prompt.go`. `compact.go` holds the whole compaction pipeline:
    when to compact, response token headroom, complete history-group selection,
    carried extractive facts, and the explicit `/compact` entry point.
    `checkpoint.go` handles model-produced checkpoints separately.
-5. For persistence and continuation, read `state.go`, `questions.go` (which also
+5. For persistence and continuation, read `persistence.go`, `questions.go` (which also
    owns the ask_user budget), `inbox.go`, and `suspend.go`.
    `conversation.Snapshot` owns archive/context representation;
    this package coordinates it with runtime state and pending tool calls.

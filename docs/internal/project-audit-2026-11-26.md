@@ -83,7 +83,7 @@ including cancellation while waiting for the answer.
 
 ### F3 — P2: checklist recovery restores attempted actions, not accepted state
 
-[internal/agent/state.go](../../internal/agent/state.go), lines 195–207,
+[internal/agent/persistence.go](../../internal/agent/persistence.go), lines 195–207,
 replays the last checklist call's arguments without checking its recorded result.
 [run_lifecycle.go](../../internal/agent/run_lifecycle.go), line 176, provides
 only the current model projection.

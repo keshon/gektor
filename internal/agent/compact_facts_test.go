@@ -75,7 +75,7 @@ func TestSummarizeDropped_KeepsDelegatePaths(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		history = append(history,
 			llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c", Name: "delegate_task"}}},
-			llm.Message{Role: llm.RoleTool, ToolCallID: "c", Content: "done", ToolPaths: []string{"sub/a.go", "sub/b.go"}},
+			llm.Message{Role: llm.RoleTool, ToolCallID: "c", Content: "done", ChangedPaths: []string{"sub/a.go", "sub/b.go"}},
 		)
 	}
 	got := compactHistory(history, 3)

@@ -89,7 +89,8 @@ func (f *droppedFacts) add(dropped [][]llm.Message) {
 			case llm.RoleAssistant:
 				for _, tc := range m.ToolCalls {
 					f.tools[tc.Name]++
-					for _, p := range mutatedPathsFromCall(tc.Arguments) {
+					args := parseToolArguments(tc.Arguments)
+					for _, p := range args.changedPaths() {
 						f.addPath(p)
 					}
 				}
@@ -107,7 +108,7 @@ func (f *droppedFacts) add(dropped [][]llm.Message) {
 				// A tool that acts through another owner (a delegate)
 				// records the changed paths on its result; the call
 				// arguments name none.
-				for _, p := range m.ToolPaths {
+				for _, p := range m.ChangedPaths {
 					f.addPath(p)
 				}
 			}

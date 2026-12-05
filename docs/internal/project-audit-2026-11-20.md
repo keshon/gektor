@@ -50,7 +50,7 @@ Priority means remediation order, not a claim that every user encounters the bug
 `history` with the nil slice returned for an ordinary chat error. When this is
 the working deadline, [finalizeRun](../../internal/agent/run_lifecycle.go)
 passes it to [closeBudget](../../internal/agent/budget.go), which appends and
-saves only its closing instruction. [captureHistory](../../internal/agent/state.go),
+saves only its closing instruction. [captureHistory](../../internal/agent/persistence.go),
 line 105, then replaces the saved archive's first message with that user-role
 instruction. The closing model request also lacks the original task and work.
 

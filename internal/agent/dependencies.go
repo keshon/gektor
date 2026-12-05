@@ -33,11 +33,11 @@ type BrowserSelection interface {
 	SelectProfile(*conversation.BrowserProfile) error
 }
 
-// ToolPaths resolves workspace instructions and canonical permission resources.
+// PathResolver resolves workspace instructions and canonical permission resources.
 // Tool-specific resources take precedence over this workspace fallback. Empty
 // resources use the ordinary command/URL; lookup errors prevent execution.
 // Instruction lookup runs before admission and may withhold a mutation.
-type ToolPaths interface {
+type PathResolver interface {
 	Instructions(json.RawMessage) (string, error)
 	Resources(string, json.RawMessage) ([]string, error)
 }

@@ -58,7 +58,7 @@ func TestSteeringStopsUnstartedToolsButFinishesActiveTool(t *testing.T) {
 				t.Fatal(history)
 			}
 			if enabled {
-				if mutations.Load() != 0 || st.mutatingSucceeded != 0 || history[1].ToolStatus != "skipped_for_input" || *history[1].ToolFailed {
+				if mutations.Load() != 0 || st.mutationCount != 0 || history[1].ToolStatus != "skipped_for_input" || *history[1].ToolFailed {
 					t.Fatal(history, st)
 				}
 				if _, ok := inbox.RecallLatest(); ok {

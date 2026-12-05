@@ -8,7 +8,7 @@ import (
 // The permission resource is read from the argument shape, not the tool
 // name, so a new tool is covered by using path, command or url rather than
 // by being added to a switch here. These pin that shape.
-func TestToolResourceReadsTheArgumentShape(t *testing.T) {
+func TestToolArgumentsPermissionResource(t *testing.T) {
 	cases := []struct {
 		name string
 		args string
@@ -26,9 +26,29 @@ func TestToolResourceReadsTheArgumentShape(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := toolResource(json.RawMessage(tc.args)); got != tc.want {
-				t.Fatalf("toolResource(%s) = %q, want %q", tc.args, got, tc.want)
+			args := parseToolArguments(json.RawMessage(tc.args))
+			got := args.permissionResource()
+			if got != tc.want {
+				t.Fatalf("permissionResource(%s) = %q, want %q", tc.args, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestToolArgumentsChangedPaths(t *testing.T) {
+	move := parseToolArguments(json.RawMessage(`{"from":"a","to":"b"}`))
+	got := move.changedPaths()
+	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Fatalf("move args = %v, want [a b]", got)
+	}
+
+	pathless := parseToolArguments(json.RawMessage(`{"other":"x"}`))
+	if got := pathless.changedPaths(); got != nil {
+		t.Fatalf("pathless args = %v, want nil", got)
+	}
+
+	invalid := parseToolArguments(json.RawMessage(`not-json`))
+	if got := invalid.changedPaths(); got != nil {
+		t.Fatalf("invalid args = %v, want nil", got)
 	}
 }

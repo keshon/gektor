@@ -143,7 +143,8 @@ func (a *Agent) callResources(call llm.ToolCall) ([]string, error) {
 		}
 	}
 	if len(resources) == 0 {
-		resources = []string{toolResource(call.Arguments)}
+		args := parseToolArguments(call.Arguments)
+		resources = []string{args.permissionResource()}
 	}
 
 	binding, bound := tool.(BoundResource)
@@ -309,7 +310,7 @@ const recentToolsCap = 24
 const maxBatchResultBytes = 48 * 1024
 
 func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBatch, finishReason string, history []llm.Message, newInstructions []string) []llm.Message {
-	mutatingBefore := st.mutatingSucceeded
+	mutatingBefore := st.mutationCount
 	var pictures []string
 	var signature strings.Builder
 	var diagnostics []string
@@ -350,15 +351,16 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 			if !st.observing {
 				// Embedders may omit the workspace observer.
 				if slices.Contains(a.cfg.MutatingTools, call.Name) {
-					st.mutatingSucceeded++
-					st.addPaths(mutatedPathsFromCall(call.Arguments))
+					st.mutationCount++
+					args := parseToolArguments(call.Arguments)
+					st.addPaths(args.changedPaths())
 				}
 			}
 		}
 
 		// A failed effect reporter may have changed files before it stopped.
 		if reporter != nil && !st.observing {
-			st.mutatingSucceeded += effectMutations
+			st.mutationCount += effectMutations
 			st.addPaths(effectPaths)
 		}
 		if entry.withheld {
@@ -389,12 +391,12 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 			diagnostics = append(diagnostics, content)
 		} else {
 			message := llm.Message{
-				Role:       llm.RoleTool,
-				ToolCallID: call.ID,
-				Content:    content,
-				ToolFailed: &failed,
-				ToolStatus: status,
-				ToolPaths:  slices.Clone(effectPaths),
+				Role:         llm.RoleTool,
+				ToolCallID:   call.ID,
+				Content:      content,
+				ToolFailed:   &failed,
+				ToolStatus:   status,
+				ChangedPaths: slices.Clone(effectPaths),
 			}
 			if entry.executed && !failed && a.cfg.Catalog != nil && call.Name == "enable_capability" {
 				for _, state := range a.cfg.Catalog.Save() {
@@ -434,7 +436,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 	}
 
 	// A successful mutation is progress, even when calls repeat.
-	if st.mutatingSucceeded > mutatingBefore {
+	if st.mutationCount > mutatingBefore {
 		st.noteMutation()
 	}
 	return history

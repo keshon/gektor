@@ -31,7 +31,12 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 	ctx, workCtx, cancelBudget := runBudget(ctx, a.cfg.RunTimeout)
 	defer cancelBudget()
 	a.resetReport()
-	if err := a.restoreRun(workCtx); err != nil {
+	err := a.validateWiring()
+	if err != nil {
+		return "", err
+	}
+	err = a.restoreSelections(workCtx)
+	if err != nil {
 		return "", err
 	}
 	var st runState
@@ -39,7 +44,6 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 	defer func() {
 		answer, runErr = a.finalizeRun(ctx, workCtx, &st, history, runStart, answer, runErr)
 	}()
-	var err error
 	history, err = a.prepareRun(ctx, workCtx, &st, history)
 	if err != nil {
 		return "", err

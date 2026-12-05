@@ -248,7 +248,7 @@ func TestBindingPermissionPreservesArgumentAndPathResources(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(resources, []string{"original.txt", tool.target}) {
 		t.Fatal(resources, err)
 	}
-	a = New(Config{Tools: NewRegistry(tool), Paths: fixedToolPaths{resources: []string{"authorized/path"}}})
+	a = New(Config{Tools: NewRegistry(tool), Paths: fixedPathResolver{resources: []string{"authorized/path"}}})
 	resources, err = a.callResources(call)
 	if err != nil || !reflect.DeepEqual(resources, []string{"authorized/path", tool.target}) {
 		t.Fatal(resources, err)

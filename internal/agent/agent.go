@@ -16,28 +16,26 @@ import (
 
 // Config supplies services, limits, and observers for an Agent's sequential runs.
 type Config struct {
-	// Changes owns a baseline per run and must not be shared by concurrent agents.
-	Changes ChangeObserver
-	Client  llm.Client
-	Inbox   *inbox.Inbox
-	OnInput func(llm.Message)
-	Tools   *Registry
-	// Catalog manages dynamic tools in Tools. Nil leaves a static registry.
-	Catalog        ToolCatalog
-	Browser        BrowserSelection
+	// Model.
+	Client       llm.Client
+	MaxTokens    int
+	Temperature  float64
+	ContextLimit int
+	Stream       bool
+	Summarize    bool
+
+	// Prompt and role stance.
 	System         string
 	SystemSections []llm.PromptSection
-	OnPrompt       func(llm.ContextReport)
-	MaxSteps       int
-	MaxToolCalls   int
-	// RunTimeout includes work and a short tool-free closing phase. Zero disables it.
-	RunTimeout    time.Duration
-	MaxTokens     int
-	Temperature   float64
-	ContextLimit  int
-	Workspace     string
-	StateFile     string
-	MutatingTools []string
+	// Directive is the harness turn that states this role's stance, and
+	// Supersedes is the stance turn it answers. A stance cannot live in
+	// System: System is the prompt's first message, so changing it when the
+	// role changes throws away the cached prefix. The loop keeps a stance
+	// turn at the end of the conversation instead, appending one only when
+	// the conversation ended in a different stance. Empty Directive means
+	// the role has no stance turn at all.
+	Directive  string
+	Supersedes string
 	// ReadOnly names the only tools this role may run. The registry still
 	// advertises the full set: a narrower one would change the prompt
 	// prefix, and a backend that caches prompts would then re-read the whole
@@ -49,30 +47,50 @@ type Config struct {
 	// AllowReadOnlyExtensions lets Planner admit locally declared read-only tools.
 	// Other restricted roles retain the exact allowlist above.
 	AllowReadOnlyExtensions bool
-	// Directive is the harness turn that states this role's stance, and
-	// Supersedes is the stance turn it answers. A stance cannot live in
-	// System: System is the prompt's first message, so changing it when the
-	// role changes throws away the cached prefix. The loop keeps a stance
-	// turn at the end of the conversation instead, appending one only when
-	// the conversation ended in a different stance. Empty Directive means
-	// the role has no stance turn at all.
-	Directive  string
-	Supersedes string
-	// Verify performs configured verification once after the final answer.
-	// Its output is recorded without another model call.
-	Verify           func(context.Context) (output string, err error)
-	VerifyCommand    string
+
+	// Run limits.
+	MaxSteps     int
+	MaxToolCalls int
+	// RunTimeout includes work and a short tool-free closing phase. Zero disables it.
+	RunTimeout       time.Duration
 	CompactKeepSteps int
 	CompactAtPercent int
-	Policy           permission.Policy
-	BeforeToolCall   func(context.Context, string, string, json.RawMessage) (permission.Effect, error)
-	Paths            ToolPaths
-	ToolHint         func(string) string
-	Stream           bool
-	OnStep           func(int, llm.Message)
-	OnUsage          func(int, llm.Usage)
-	OnProgress       func(llm.Progress)
-	OnResult         func(ToolResult)
+
+	// Tools and policy.
+	Tools *Registry
+	// Catalog manages dynamic tools in Tools. Nil leaves a static registry.
+	Catalog        ToolCatalog
+	MutatingTools  []string
+	Policy         permission.Policy
+	BeforeToolCall func(context.Context, string, string, json.RawMessage) (permission.Effect, error)
+	Paths          PathResolver
+	ToolHint       func(string) string
+
+	// Services.
+	// Changes owns a baseline per run and must not be shared by concurrent agents.
+	Changes   ChangeObserver
+	Inbox     *inbox.Inbox
+	Browser   BrowserSelection
+	Workspace string
+	StateFile string
+	// ToolContext adds adapter metadata after output binding, before run deadlines.
+	ToolContext   func(context.Context) context.Context
+	Outputs       OutputStore
+	Notifications NotificationSource
+
+	// Verification.
+	// Verify performs configured verification once after the final answer.
+	// Its output is recorded without another model call.
+	Verify        func(context.Context) (output string, err error)
+	VerifyCommand string
+
+	// Observers.
+	OnInput    func(llm.Message)
+	OnPrompt   func(llm.ContextReport)
+	OnStep     func(int, llm.Message)
+	OnUsage    func(int, llm.Usage)
+	OnProgress func(llm.Progress)
+	OnResult   func(ToolResult)
 	// OnToolFinished is a transient execution-complete signal. OnResult follows
 	// after ordered attachment and history processing. Called serially.
 	OnToolFinished func(callID string)
@@ -82,12 +100,7 @@ type Config struct {
 	OnReasoning  func(string)
 	OnNudge      func(kind, text string)
 	OnContext    func(llm.Message)
-	// ToolContext adds adapter metadata after output binding, before run deadlines.
-	ToolContext   func(context.Context) context.Context
-	Outputs       OutputStore
-	Notifications NotificationSource
-	Summarize     bool
-	OnLocal       func(string)
+	OnLocal      func(string)
 }
 
 // Agent owns the state of sequential runs and borrows the services in Config.
