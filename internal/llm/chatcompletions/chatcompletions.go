@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/keshon/gektor/internal/httptransport"
@@ -58,11 +57,7 @@ type Client struct {
 	// the referrer headers OpenRouter asks for. Empty by default.
 	ExtraHeaders map[string]string
 
-	mu          sync.Mutex // guards usage totals
-	totalPrompt int
-	totalGen    int
-	totalCalls  int
-	totalCached int
+	usage llm.UsageMeter
 }
 
 // ClientFor builds a wire client using the selected request dialect.
@@ -79,29 +74,13 @@ func ClientFor(kind, baseURL, model string) (*Client, error) {
 
 // UsageTotals returns cumulative tokens across all Chat/Stream calls.
 func (c *Client) UsageTotals() (prompt, generated, calls int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.totalPrompt, c.totalGen, c.totalCalls
+	return c.usage.UsageTotals()
 }
 
 // CachedTotal returns cumulative prefix-cached prompt tokens. Zero on
 // backends that do not report them.
 func (c *Client) CachedTotal() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.totalCached
-}
-
-func (c *Client) recordUsage(promptTokens, completionTokens, cachedTokens int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	c.totalPrompt += promptTokens
-	c.totalGen += completionTokens
-	c.totalCalls++
-	c.totalCached += cachedTokens
+	return c.usage.CachedTotal()
 }
 
 func newClient(baseURL, model string, d dialect) *Client {
@@ -131,14 +110,12 @@ func (c *Client) WithAPIKey(key string) *Client {
 // plus a fully qualified path for gateways with deeper prefixes.
 func (c *Client) chatURL() string {
 	base := strings.TrimRight(c.baseURL, "/")
-	if len(base) >= len("/chat/completions") && base[len(base)-len("/chat/completions"):] == "/chat/completions" {
+	if strings.HasSuffix(base, "/chat/completions") {
 		return base
 	}
-
-	if len(base) >= 3 && base[len(base)-3:] == "/v1" {
+	if strings.HasSuffix(base, "/v1") {
 		return base + "/chat/completions"
 	}
-
 	return base + "/v1/chat/completions"
 }
 
@@ -221,7 +198,7 @@ func (c *Client) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespons
 		usage.Estimated = true
 	}
 
-	c.recordUsage(usage.PromptTokens, usage.CompletionTokens, usage.CachedTokens)
+	c.usage.Record(usage.PromptTokens, usage.CompletionTokens, usage.CachedTokens)
 	p, g, n := c.UsageTotals()
 	c.logDebug("[%s] --- usage (this call: %d prompt (%d cached) + %d generated; run totals: %d prompt + %d generated over %d calls) ---\n\n",
 		time.Now().Format(time.RFC3339), usage.PromptTokens, usage.CachedTokens, usage.CompletionTokens, p, g, n)
@@ -233,16 +210,9 @@ func (c *Client) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespons
 	}, nil
 }
 
-// normalizeArguments handles the real shape of this wire format: per spec,
-// function.arguments is a JSON-encoded *string*, e.g. the bytes
-// `"{\"command\": \"ls\"}"` rather than `{"command": "ls"}` directly. Some
-// local servers send the object form anyway, so accept either: if the raw
-// bytes are themselves a JSON string, unwrap it once; otherwise pass
-// through unchanged.
-// encodeArguments is normalizeArguments' mirror image for outgoing
-// requests: our internal ToolCall.Arguments is always the plain object
-// form, so re-wrap it as a JSON string before it goes on the wire,
-// matching what this backend actually expects.
+// encodeArguments is the outgoing counterpart to llm.NormalizeArguments:
+// this wire format carries function.arguments as a JSON-encoded string, so
+// re-wrap our internal object form before sending it.
 func encodeArguments(args json.RawMessage) json.RawMessage {
 	wrapped, err := json.Marshal(string(args))
 	if err != nil {

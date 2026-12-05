@@ -35,7 +35,11 @@ func (c *Client) Stream(ctx context.Context, req llm.ChatRequest, onReasoning, o
 		c.logDebug("[%s] --- response stream (status %s) ---\n", time.Now().Format(time.RFC3339), resp.Status)
 	}
 
-	state := streamAccumulator{calls: map[int]*deltaCall{}, progress: llm.Progress{Phase: "waiting", PromptTokens: llm.EstimatePromptTokens(req), Estimated: true}, generationKnown: true}
+	state := streamAccumulator{
+		calls:           map[int]*deltaCall{},
+		progress:        llm.Progress{Phase: "waiting", PromptTokens: llm.EstimatePromptTokens(req), Estimated: true},
+		generationKnown: true,
+	}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for sc.Scan() {
@@ -68,7 +72,7 @@ func (c *Client) Stream(ctx context.Context, req llm.ChatRequest, onReasoning, o
 		return llm.ChatResponse{Message: msg, FinishReason: "incomplete_stream"}, fmt.Errorf("%w: EOF before completion", llm.ErrIncompleteStream)
 	}
 	usage := state.usage(req)
-	c.recordUsage(usage.PromptTokens, usage.CompletionTokens, usage.CachedTokens)
+	c.usage.Record(usage.PromptTokens, usage.CompletionTokens, usage.CachedTokens)
 	p, g, n := c.UsageTotals()
 	c.logDebug("[%s] --- usage (stream: %d prompt + %d generated; run totals: %d prompt + %d generated over %d calls) ---\n\n", time.Now().Format(time.RFC3339), usage.PromptTokens, usage.CompletionTokens, p, g, n)
 	return llm.ChatResponse{Message: msg, FinishReason: state.finish, Usage: usage}, nil

@@ -39,7 +39,7 @@ func (a *Agent) withCapabilityInstructions(history []llm.Message) []llm.Message 
 			}
 		}
 		if !present {
-			history = append(history, llm.Message{Role: llm.RoleUser, Harness: marker, Content: harnessPrefix + CapabilityCatalog(state)})
+			history = append(history, llm.Message{Role: llm.RoleUser, Harness: marker, Runtime: llm.RuntimeLoadedContext, Content: harnessPrefix + CapabilityCatalog(state)})
 		}
 	}
 	return history

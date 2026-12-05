@@ -44,17 +44,22 @@ func Attachments(ctx context.Context) []Attachment {
 }
 
 func IsAttachment(name string) bool {
+	_, ok := attachmentIndex(name)
+	return ok
+}
+
+func attachmentIndex(name string) (int, bool) {
 	if !strings.HasPrefix(name, "attachment:") {
-		return false
+		return 0, false
 	}
 	n, err := strconv.Atoi(strings.TrimPrefix(name, "attachment:"))
-	return err == nil && n > 0 && name == fmt.Sprintf("attachment:%d", n)
+	return n, err == nil && n > 0 && name == fmt.Sprintf("attachment:%d", n)
 }
 
 func ResolveAttachment(ctx context.Context, id string) (string, error) {
 	paths, _ := ctx.Value(attachmentKey{}).([]string)
-	n, err := strconv.Atoi(strings.TrimPrefix(id, "attachment:"))
-	if err != nil || !IsAttachment(id) || n < 1 || n > len(paths) || id != fmt.Sprintf("attachment:%d", n) {
+	n, ok := attachmentIndex(id)
+	if !ok || n > len(paths) {
 		return "", fmt.Errorf("unknown image attachment %q; list image_attachments in this session", id)
 	}
 	return paths[n-1], nil

@@ -126,5 +126,5 @@ func (a *Agent) withDirective(history []llm.Message) []llm.Message {
 	if last == mine {
 		return history
 	}
-	return append(history, llm.Message{Role: llm.RoleUser, Content: mine, Harness: harnessDirective})
+	return append(history, llm.Message{Role: llm.RoleUser, Content: mine, Harness: harnessDirective, Runtime: llm.RuntimeRunMode})
 }

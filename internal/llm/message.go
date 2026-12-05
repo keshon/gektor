@@ -30,7 +30,10 @@ type Message struct {
 	// Harness marks model-facing diagnostics. Delivery is recorded only when
 	// the message is included in a request, independently of UI visibility.
 	Harness string `json:"harness,omitempty"`
-	Request int    `json:"request,omitempty"`
+	// Runtime names the envelope used when a harness message reaches a model.
+	// Empty means a generic notice.
+	Runtime RuntimeKind `json:"runtime,omitempty"`
+	Request int         `json:"request,omitempty"`
 	// ToolFailed is durable display metadata; wire encoders omit it.
 	ToolFailed *bool  `json:"tool_failed,omitempty"`
 	ToolStatus string `json:"tool_status,omitempty"`

@@ -87,7 +87,7 @@ func (w wireUsage) usage(tier string) llm.Usage {
 
 // decodeContent reads response content: servers answer with a plain
 // string; a multipart array degrades to its text parts rather than
-// failing the turn on an shape we never send outbound.
+// failing the turn on a shape we never send outbound.
 func decodeContent(raw json.RawMessage) string {
 	var s string
 	if err := json.Unmarshal(raw, &s); err == nil {

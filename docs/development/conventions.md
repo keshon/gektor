@@ -168,7 +168,7 @@ after emission. Harness and child adapters own event translation and identities;
 the TUI alone bridges to its existing cancellable screen queue. Diagnostics owns
 its log lifetime and must not change execution outcomes.
 
-Shared provider contract tests in `internal/llm/provider_contract_test.go` exercise
+Shared provider contract tests in `internal/llm/zz_provider_contract_test.go` exercise
 both real protocols against local HTTP fixtures. They test normalized cancellation
 without imposing identical provider-specific replay or response formats.
 

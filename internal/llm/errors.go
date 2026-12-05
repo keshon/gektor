@@ -188,7 +188,12 @@ func RetryAfterHeaders(headers http.Header) time.Duration {
 // PermanentQuotaCode distinguishes billing and hard quota errors from throttling.
 func PermanentQuotaCode(code string) bool {
 	switch code {
-	case "credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
+	case "credit_balance_exhausted",
+		"insufficient_quota",
+		"billing_hard_limit_reached",
+		"project_spend_limit_exceeded",
+		"organization_spend_limit_exceeded",
+		"organization_usage_limit_exceeded":
 		return true
 	}
 	return false

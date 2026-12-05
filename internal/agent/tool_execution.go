@@ -429,7 +429,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		history = a.nudge(history, "tool_input", diagnostic)
 	}
 	for _, instructions := range newInstructions {
-		history = a.nudge(history, "instructions", instructions)
+		history = a.runtimeNudge(history, "instructions", instructions, llm.RuntimeLoadedContext)
 	}
 	if !batch.yielded {
 		st.trackSignature(signature.String())
@@ -442,6 +442,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		history = append(history, llm.Message{
 			Role:    llm.RoleUser,
 			Harness: "tool_images",
+			Runtime: llm.RuntimeToolAttachments,
 			Content: pictureNote(pictures),
 			Images:  pictures,
 		})

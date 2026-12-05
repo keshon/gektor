@@ -72,14 +72,8 @@ func ValidateImageFile(f *os.File, path string) error {
 	if fi.Size() > MaxImageBytes {
 		return fmt.Errorf("image %q: %d bytes over the %d-byte cap", path, fi.Size(), MaxImageBytes)
 	}
-	header := make([]byte, 512)
-	n, err := f.ReadAt(header, 0)
-	if err != nil && err != io.EOF {
-		return err
-	}
-	mime := http.DetectContentType(header[:n])
-	if ImageExtension(mime) == "" {
-		return fmt.Errorf("image %q: unsupported content type %s", path, mime)
+	if _, err := ImageMIME(f); err != nil {
+		return fmt.Errorf("image %q: %w", path, err)
 	}
 	return nil
 }
@@ -201,5 +195,3 @@ func EncodeImageFile(path string) (string, error) {
 	}
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw), nil
 }
-
-// contentPart is one OpenAI content part: text or an image URL.

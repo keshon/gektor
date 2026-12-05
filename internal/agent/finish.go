@@ -55,7 +55,11 @@ func (a *Agent) notifyNudge(kind, text string) {
 }
 
 func (a *Agent) nudge(history []llm.Message, kind, text string) []llm.Message {
+	return a.runtimeNudge(history, kind, text, "")
+}
+
+func (a *Agent) runtimeNudge(history []llm.Message, kind, text string, runtime llm.RuntimeKind) []llm.Message {
 	marked := harnessText(text)
 	a.notifyNudge(kind, marked)
-	return append(history, llm.Message{Role: llm.RoleUser, Content: marked, Harness: kind})
+	return append(history, llm.Message{Role: llm.RoleUser, Content: marked, Harness: kind, Runtime: runtime})
 }

@@ -14,21 +14,27 @@ type RetryPolicy struct {
 	MaxDelay   time.Duration // default 30s
 }
 
+const (
+	defaultMaxRetries = 5
+	defaultRetryDelay = 2 * time.Second
+	defaultRetryLimit = 30 * time.Second
+)
+
 // DefaultRetryPolicy is 5 retries, 2s initial doubling with 25% jitter,
 // capped at 30s — matching opencode's session/retry.ts shape.
 func DefaultRetryPolicy() RetryPolicy {
-	return RetryPolicy{MaxRetries: 5, Initial: 2 * time.Second, MaxDelay: 30 * time.Second}
+	return RetryPolicy{MaxRetries: defaultMaxRetries, Initial: defaultRetryDelay, MaxDelay: defaultRetryLimit}
 }
 
 func (p RetryPolicy) withDefaults() RetryPolicy {
 	if p.MaxRetries <= 0 {
-		p.MaxRetries = 5
+		p.MaxRetries = defaultMaxRetries
 	}
 	if p.Initial <= 0 {
-		p.Initial = 2 * time.Second
+		p.Initial = defaultRetryDelay
 	}
 	if p.MaxDelay <= 0 {
-		p.MaxDelay = 30 * time.Second
+		p.MaxDelay = defaultRetryLimit
 	}
 	return p
 }

@@ -65,6 +65,7 @@ func (s Snapshot) Context() []llm.Message {
 		Role:    llm.RoleUser,
 		Content: s.Summary,
 		Harness: "compact",
+		Runtime: llm.RuntimeCompactedContext,
 		Request: s.SummaryRequest,
 	})
 

@@ -66,11 +66,15 @@ func AnalyzeContext(req ChatRequest, sections []PromptSection) ContextReport {
 		r.Sections = append(r.Sections, ContextCost{Name: "history_and_task", Bytes: bytes, EstimatedTokens: EstimatePromptTokens(ChatRequest{Messages: history})})
 	}
 	if len(req.Tools) > 0 {
-		data, _ := json.Marshal(req.Tools)
-		add("tool_schemas", string(data))
+		if data, err := json.Marshal(req.Tools); err == nil {
+			add("tool_schemas", string(data))
+		}
 	}
 	for _, tool := range req.Tools {
-		data, _ := json.Marshal(tool)
+		data, err := json.Marshal(tool)
+		if err != nil {
+			continue
+		}
 		r.Tools = append(r.Tools, ContextCost{tool.Name, len(data), utf8.RuneCount(data) / 4})
 	}
 	sort.Slice(r.Tools, func(i, j int) bool {

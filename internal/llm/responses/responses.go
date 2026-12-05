@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/keshon/gektor/internal/llm"
@@ -28,11 +27,7 @@ type Client struct {
 	apiKeyRoute    bool
 	compatible     bool
 
-	mu          sync.Mutex // guards usage totals
-	totalPrompt int
-	totalGen    int
-	totalCached int
-	totalCalls  int
+	usage llm.UsageMeter
 }
 
 // NewAPI uses a project key and the connection's HTTP transport.
@@ -73,28 +68,12 @@ func (c *Client) Stream(ctx context.Context, req llm.ChatRequest, r, t func(stri
 	return c.responses(ctx, req, r, t)
 }
 
-func (c *Client) recordUsage(p, g, cached int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	c.totalPrompt += p
-	c.totalGen += g
-	c.totalCached += cached
-	c.totalCalls++
-}
-
 func (c *Client) UsageTotals() (int, int, int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.totalPrompt, c.totalGen, c.totalCalls
+	return c.usage.UsageTotals()
 }
 
 func (c *Client) CachedTotal() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.totalCached
+	return c.usage.CachedTotal()
 }
 
 // ConfigureReasoning sets launch-scoped options before the client is used.

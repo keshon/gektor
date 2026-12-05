@@ -116,6 +116,7 @@ func (a *Agent) captureHistory(history []llm.Message) {
 		}
 		if index < len(a.snapshot.History) {
 			a.snapshot.History[index].Harness = msg.Harness
+			a.snapshot.History[index].Runtime = msg.Runtime
 			a.snapshot.History[index].Request = msg.Request
 		}
 	}

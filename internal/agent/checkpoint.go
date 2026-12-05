@@ -127,7 +127,7 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 	encoded, _ := json.Marshal(summary)
 	facts.checkpoint = string(encoded)
 	next = append([]llm.Message(nil), next...)
-	next[2] = llm.Message{Role: llm.RoleUser, Content: facts.notice(), Harness: NudgeCompact}
+	next[2] = llm.Message{Role: llm.RoleUser, Content: facts.notice(), Harness: NudgeCompact, Runtime: llm.RuntimeCompactedContext}
 	return next, nil
 }
 
@@ -183,7 +183,7 @@ func (a *Agent) fitCheckpoint(projection []llm.Message, budget int) ([]llm.Messa
 		facts.add(groups[:1])
 		groups = groups[1:]
 		next := append([]llm.Message(nil), projection[:2]...)
-		next = append(next, llm.Message{Role: llm.RoleUser, Content: facts.notice(), Harness: NudgeCompact})
+		next = append(next, llm.Message{Role: llm.RoleUser, Content: facts.notice(), Harness: NudgeCompact, Runtime: llm.RuntimeCompactedContext})
 		for _, group := range groups {
 			next = append(next, group...)
 		}
@@ -235,5 +235,6 @@ func retainArchivedInstructions(snapshot conversation.Snapshot, projection []llm
 	}
 	next[2].Content = text
 	next[2].Harness = NudgeCompact
+	next[2].Runtime = llm.RuntimeCompactedContext
 	return next, nil
 }
