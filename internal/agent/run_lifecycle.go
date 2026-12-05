@@ -54,7 +54,7 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 		runErr = ctx.Err()
 	}
 
-	a.LastRunMutations = st.mutatingSucceeded
+	a.report.Mutations = st.mutatingSucceeded
 	a.report.MutatedPaths = st.mutatedPaths
 	_, a.report.OpenTodos = a.cfg.Tools.TodoProgress()
 	if st.observationErr != nil {
@@ -125,6 +125,12 @@ func (a *Agent) restoreRun(ctx context.Context) error {
 	return nil
 }
 
+// resetReport opens a fresh report before run validation, so a preparation
+// failure cannot expose the previous run's outcome.
+func (a *Agent) resetReport() {
+	a.report = RunReport{MaxSteps: a.cfg.MaxSteps, Archive: a.cfg.StateFile}
+}
+
 // startRun records the archive boundary before accepting tools or steering.
 func (a *Agent) startRun(history []llm.Message) ([]llm.Message, int) {
 	runStart := len(a.snapshot.History)
@@ -151,8 +157,6 @@ func (a *Agent) startRun(history []llm.Message) ([]llm.Message, int) {
 		runStart = n - 1
 	}
 
-	a.LastRunMutations = 0
-	a.report = RunReport{MaxSteps: a.cfg.MaxSteps, Archive: a.cfg.StateFile}
 	a.report.VerificationReceipt = &conversation.VerificationReceipt{Disposition: conversation.VerificationNotRequested}
 	if a.cfg.Verify != nil {
 		a.report.VerificationReceipt.Disposition = conversation.VerificationNotRun

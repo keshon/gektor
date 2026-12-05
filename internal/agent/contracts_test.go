@@ -49,7 +49,7 @@ func TestFinalAnswerDoesNotTriggerSpeculativeRetries(t *testing.T) {
 	c.responses = append(c.responses, llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "incomplete"}})
 	a := New(Config{Client: c, Tools: NewRegistry(), MaxSteps: 2})
 	out, err := a.Run(context.Background(), "Create notes.txt")
-	if err != nil || out != "I created notes.txt" || c.calls != 1 || a.LastRunMutations != 0 {
+	if err != nil || out != "I created notes.txt" || c.calls != 1 || a.Report().Mutations != 0 {
 		t.Fatalf("repro failed %q %v", out, err)
 	}
 
@@ -66,8 +66,9 @@ func TestVerificationAfterLastMutation(t *testing.T) {
 	c.responses = append(c.responses, llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "confirmed"}})
 	a := New(Config{Client: c, Tools: NewRegistry(auditTool{&ran}), MutatingTools: []string{"audit_tool"}, Verify: func(context.Context) (string, error) { checks++; return "PASSED", nil }})
 	_, err := a.Run(context.Background(), "edit and verify")
-	if err != nil || checks != 1 || c.calls != 3 || a.LastRunMutations != 2 {
-		t.Fatalf("repro failed checks=%d mutations=%d err=%v", checks, a.LastRunMutations, err)
+	r := a.Report()
+	if err != nil || checks != 1 || c.calls != 3 || r.Mutations != 2 {
+		t.Fatalf("repro failed checks=%d mutations=%d err=%v", checks, r.Mutations, err)
 	}
 
 }

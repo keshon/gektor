@@ -143,14 +143,14 @@ func (delegateFailedCheck) Run(context.Context, json.RawMessage) (string, error)
 }
 
 func TestDelegateEnvelopeIsBounded(t *testing.T) {
-	r := agent.RunReport{Summary: strings.Repeat("s", 100000), OpenTodos: []string{strings.Repeat("t", 100000)}, Verification: strings.Repeat("v", 100000)}
+	r := agent.RunReport{Summary: strings.Repeat("s", 100000), OpenTodos: []string{strings.Repeat("t", 100000)}, Verification: strings.Repeat("v", 100000), Mutations: 1000}
 	for i := 0; i < 1000; i++ {
 		r.MutatedPaths = append(r.MutatedPaths, strings.Repeat("p", 1000))
 	}
 	for i := 0; i < 24; i++ {
 		r.RecentTools = append(r.RecentTools, agent.ToolEvidence{CallID: strings.Repeat("i", 1000), Name: strings.Repeat("n", 1000), Status: strings.Repeat("e", 1000)})
 	}
-	out := formatDelegateReport(r, 1000, strings.Repeat("a", 100000), agent.ErrMaxSteps, 0)
+	out := formatDelegateReport(r, strings.Repeat("a", 100000), agent.ErrMaxSteps, 0)
 	if len(out) > 40*1024 || !strings.Contains(out, "paths_omitted: 968") || !strings.Contains(out, "termination: step_limit") {
 		t.Fatalf("unbounded or incomplete report: %d bytes", len(out))
 	}

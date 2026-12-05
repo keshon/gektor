@@ -77,8 +77,9 @@ func TestAgent_ToolCallsWithLengthFinish_ExecuteNormally(t *testing.T) {
 	if _, err := a.Run(context.Background(), "task"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if a.LastRunMutations != 1 {
-		t.Fatalf("mutations = %d, want 1 — the delivered tool call must execute", a.LastRunMutations)
+	r := a.Report()
+	if r.Mutations != 1 {
+		t.Fatalf("mutations = %d, want 1 — the delivered tool call must execute", r.Mutations)
 	}
 }
 

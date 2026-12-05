@@ -20,7 +20,6 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		ctx, closeRun = client.BeginRun(ctx)
 		defer closeRun()
 	}
-	a.report = RunReport{MaxSteps: a.cfg.MaxSteps, Archive: a.cfg.StateFile}
 	// Derive both deadlines from the enriched context: tools execute on workCtx,
 	// so enriching only the hard-deadline context loses vision/output metadata.
 	if a.cfg.Outputs != nil {
@@ -31,6 +30,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 	}
 	ctx, workCtx, cancelBudget := runBudget(ctx, a.cfg.RunTimeout)
 	defer cancelBudget()
+	a.resetReport()
 	if err := a.restoreRun(workCtx); err != nil {
 		return "", err
 	}
@@ -158,8 +158,8 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		}
 	}
 
-	// LastRunMutations and report.MutatedPaths are set by the defer above,
-	// which owns them for every exit path.
+	// The deferred finalizer owns report.Mutations and report.MutatedPaths
+	// for every exit path.
 	return "", fmt.Errorf("%w (%d) without finishing", ErrMaxSteps, a.cfg.MaxSteps)
 }
 

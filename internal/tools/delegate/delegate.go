@@ -94,7 +94,7 @@ func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if err == nil && strings.TrimSpace(result) == "" {
 		err = fmt.Errorf("subagent returned empty result")
 	}
-	out := formatDelegateReport(sub.Report(), sub.LastRunMutations, result, err, time.Since(started))
+	out := formatDelegateReport(sub.Report(), result, err, time.Since(started))
 	out = strings.Replace(out, "termination:", fmt.Sprintf("tool_call_limit: %d\ntermination:", maxToolCalls), 1)
 	if id := agent.ToolCallID(ctx); id != "" {
 		out = strings.Replace(out, "DELEGATE\n", "DELEGATE\ndelegate_call_id: "+reportLine(id)+"\n", 1)
@@ -102,10 +102,10 @@ func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	return out, err
 }
 
-func formatDelegateReport(report agent.RunReport, mutations int, result string, runErr error, elapsed time.Duration) string {
+func formatDelegateReport(report agent.RunReport, result string, runErr error, elapsed time.Duration) string {
 	var b strings.Builder
 	b.WriteString("DELEGATE\n")
-	fmt.Fprintf(&b, "mutations: %d\n", mutations)
+	fmt.Fprintf(&b, "mutations: %d\n", report.Mutations)
 	// Keep the mutation header compatible with parent fallback accounting.
 	for i, p := range report.MutatedPaths {
 		if i == 32 {

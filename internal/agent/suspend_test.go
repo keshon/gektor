@@ -49,11 +49,10 @@ func TestBudgetContinuePreservesEffectsAndGrantsExactlyTheOfferedBudget(t *testi
 			state := filepath.Join(t.TempDir(), "state.json")
 			client := &stubClient{responses: []llm.ChatResponse{say("done")}}
 			a := New(Config{Client: client, Tools: NewRegistry(), MaxSteps: base, StateFile: state})
-			a.report = RunReport{Steps: base, MaxSteps: base, MutatedPaths: []string{"a.txt"}, OpenTodos: []string{"work"}, Verification: "PASSED old", Warnings: []string{"old warning"}}
+			a.report = RunReport{Steps: base, MaxSteps: base, MutatedPaths: []string{"a.txt"}, Mutations: 1, OpenTodos: []string{"work"}, Verification: "PASSED old", Warnings: []string{"old warning"}}
 			a.report.ToolsExecuted = 1
 			a.report.RecentTools = []ToolEvidence{{CallID: "old", Name: "write_file", Status: "success"}}
 			a.report.Usage = llm.Usage{PromptTokens: 10, CompletionTokens: 3, Estimated: true}
-			a.LastRunMutations = 1
 			if err := SaveState(state, []llm.Message{{Role: llm.RoleSystem, Content: ""}, {Role: llm.RoleUser, Content: "task"}}); err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +74,7 @@ func TestBudgetContinuePreservesEffectsAndGrantsExactlyTheOfferedBudget(t *testi
 			if observedBudget != DefaultMaxSteps || a.cfg.MaxSteps != base || r.MaxSteps != base+DefaultMaxSteps || r.Steps != base+1 {
 				t.Fatalf("budgets wrong: observed=%d cfg=%+v report=%+v", observedBudget, a.cfg, r)
 			}
-			if len(r.MutatedPaths) != 1 || r.MutatedPaths[0] != "a.txt" || a.LastRunMutations != 1 || len(r.Warnings) != 1 || r.Verification != "" {
+			if len(r.MutatedPaths) != 1 || r.MutatedPaths[0] != "a.txt" || r.Mutations != 1 || len(r.Warnings) != 1 || r.Verification != "" {
 				t.Fatalf("effects/verdict wrong: %+v", r)
 			}
 		})
@@ -92,8 +91,8 @@ func TestBudgetContinueAccumulatesRealRunsWithOverlappingPaths(t *testing.T) {
 	}
 	ans, err, ok := BudgetContinue(t.Context(), a, err, state, func(context.Context, SuspendRequest) (SuspendReply, error) { return SuspendReply{Answer: "yes"}, nil })
 	r := a.Report()
-	if err != nil || !ok || ans != "done" || !slices.Equal(r.MutatedPaths, []string{"a.txt", "b.txt"}) || a.LastRunMutations != 3 || r.Steps != 4 || r.MaxSteps != 26 {
-		t.Fatalf("continuation: %+v mutations=%d ans=%q err=%v", r, a.LastRunMutations, ans, err)
+	if err != nil || !ok || ans != "done" || !slices.Equal(r.MutatedPaths, []string{"a.txt", "b.txt"}) || r.Mutations != 3 || r.Steps != 4 || r.MaxSteps != 26 {
+		t.Fatalf("continuation: %+v mutations=%d ans=%q err=%v", r, r.Mutations, ans, err)
 	}
 }
 

@@ -34,6 +34,10 @@ type RunReport struct {
 	// Without an observer, these are paths from successful mutating calls.
 	MutatedPaths []string
 
+	// Mutations counts changed paths, or successful mutating calls when no
+	// workspace observer is configured.
+	Mutations int
+
 	// Final is the model's final answer text ("" if the run errored out).
 	Final string
 
@@ -69,6 +73,7 @@ func (r *RunReport) merge(previous RunReport) {
 	r.Steps += previous.Steps
 	r.MaxSteps += previous.MaxSteps
 	r.ToolsExecuted += previous.ToolsExecuted
+	r.Mutations += previous.Mutations
 	r.RecentTools = append(previous.RecentTools, r.RecentTools...)
 	if len(r.RecentTools) > recentToolsCap {
 		r.RecentTools = r.RecentTools[len(r.RecentTools)-recentToolsCap:]

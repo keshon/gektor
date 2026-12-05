@@ -92,14 +92,13 @@ func BudgetContinue(ctx context.Context, a *Agent, runErr error, stateFile strin
 	// Metadata identifies this generated notice independently of its text.
 	note := fmt.Sprintf("[harness] Step budget extended by operator approval (+%d steps). Continue the remaining work: %s. Do not restart finished items.",
 		DefaultMaxSteps, remainingWork(open))
-	previous, mutations := a.Report(), a.LastRunMutations
+	previous := a.Report()
 	maxSteps := a.cfg.MaxSteps
 	a.cfg.MaxSteps = DefaultMaxSteps
 	defer func() { a.cfg.MaxSteps = maxSteps }()
 	ans, err := a.resume(ctx, history, llm.Message{Role: llm.RoleUser, Content: note, Harness: "budget_extension"})
 	// Approval extends this run. Keep its measured effects, but never carry a
 	// verification verdict across the new work without running it again.
-	a.LastRunMutations += mutations
 	a.report.merge(previous)
 	return ans, err, true
 }

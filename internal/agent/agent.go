@@ -101,10 +101,6 @@ type Agent struct {
 	// allowed is the read-only allowlist, nil when unrestricted.
 	allowed map[string]bool
 
-	// LastRunMutations counts changed paths. Embedders without
-	// Changes fall back to successful mutating tool calls.
-	LastRunMutations int
-
 	report RunReport
 }
 

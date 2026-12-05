@@ -94,8 +94,8 @@ func TestAgent_Report_PopulatedEvenWhenMaxStepsExceeded(t *testing.T) {
 		t.Fatalf("MutatedPaths = %v, want [half-done.txt] — a run that hit "+
 			"MaxSteps still wrote files, and the harness must know", r.MutatedPaths)
 	}
-	if a.LastRunMutations != 2 {
-		t.Fatalf("LastRunMutations = %d, want 2", a.LastRunMutations)
+	if r.Mutations != 2 {
+		t.Fatalf("Mutations = %d, want 2", r.Mutations)
 	}
 	if r.Final != "" {
 		t.Fatalf("Final = %q, want empty for an unfinished run", r.Final)
@@ -130,6 +130,30 @@ func TestAgent_Report_ResetBetweenRuns(t *testing.T) {
 	}
 	if r.Final != "second done" {
 		t.Fatalf("Final = %q, want %q", r.Final, "second done")
+	}
+}
+
+// A run that fails validation before starting must not expose the previous
+// run's report to observers.
+func TestAgent_Report_ResetOnFailedPreparation(t *testing.T) {
+	a := New(Config{
+		Client: &stubClient{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "first done"}}}},
+		Tools:  NewRegistry(),
+		System: "sys",
+	})
+
+	if _, err := a.Run(context.Background(), "task one"); err != nil {
+		t.Fatalf("first Run: %v", err)
+	}
+
+	a.cfg.Tools = NewRegistry(echoToolStub{}, echoToolStub{})
+	if _, err := a.Run(context.Background(), "task two"); err == nil {
+		t.Fatal("accepted invalid registry")
+	}
+
+	r := a.Report()
+	if r.Outcome != "" || r.Final != "" || r.Mutations != 0 {
+		t.Fatalf("failed preparation kept previous report: %+v", r)
 	}
 }
 
@@ -198,8 +222,9 @@ func TestFailedDelegateRetainsEffectsAndFailure(t *testing.T) {
 	if _, err := a.Run(t.Context(), "test"); err != nil {
 		t.Fatal(err)
 	}
-	if a.LastRunMutations != 1 || len(a.MutatedPaths()) != 1 || a.MutatedPaths()[0] != "changed.txt" || !result.Failed || !strings.Contains(result.Output, "partial evidence") {
-		t.Fatalf("report=%+v result=%+v", a.Report(), result)
+	r := a.Report()
+	if r.Mutations != 1 || len(r.MutatedPaths) != 1 || r.MutatedPaths[0] != "changed.txt" || !result.Failed || !strings.Contains(result.Output, "partial evidence") {
+		t.Fatalf("report=%+v result=%+v", r, result)
 	}
 }
 
@@ -209,8 +234,9 @@ func TestCancellationOnLastStepKeepsEffectsAndCorrectReason(t *testing.T) {
 	client := &stubClient{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "last", Name: "echo", Arguments: json.RawMessage(`{"path":"changed.txt"}`)}}}}}}
 	a := New(Config{Client: client, MaxSteps: 1, Tools: NewRegistry(echoToolStub{}), MutatingTools: []string{"echo"}, OnResult: func(ToolResult) { cancel() }})
 	_, err := a.Run(ctx, "test")
-	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrMaxSteps) || client.calls != 1 || a.LastRunMutations != 1 || a.Report().Outcome != "cancelled" {
-		t.Fatalf("err=%v report=%+v", err, a.Report())
+	r := a.Report()
+	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrMaxSteps) || client.calls != 1 || r.Mutations != 1 || r.Outcome != "cancelled" {
+		t.Fatalf("err=%v report=%+v", err, r)
 	}
 }
 

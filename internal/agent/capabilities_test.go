@@ -198,7 +198,7 @@ func TestDirectOptionalSchemaAndAdmission(t *testing.T) {
 			if ran != (kind == "allowed") || checked != (kind == "allowed") {
 				t.Fatal("direct call bypassed admission", kind, ran, checked)
 			}
-			if kind == "allowed" && a.LastRunMutations != 1 {
+			if kind == "allowed" && a.Report().Mutations != 1 {
 				t.Fatal("lost direct mutation tracking")
 			}
 			if !reflect.DeepEqual(client.reqs[1].Messages[2].ToolCalls[0], call) {
