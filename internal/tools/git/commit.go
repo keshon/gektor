@@ -13,7 +13,7 @@ import (
 
 type Commit struct{ WS *workspace.Workspace }
 
-const gitAttribution = "Co-authored-by: GEKTOR <no-reply@keshon.ru>"
+const gitAttribution = "Co-authored-by: GEKTOR <gektor-harness@proton.me>"
 
 func (Commit) Name() string         { return "git_commit" }
 func (Commit) Mode() agent.ToolMode { return agent.Exclusive }

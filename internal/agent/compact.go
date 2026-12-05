@@ -81,7 +81,7 @@ func (a *Agent) compactionCooldown() int {
 // compactHistory returns its input unchanged when there is nothing left
 // to drop, which is what stops a full history from being compacted every
 // step to no effect.
-func (a *Agent) maybeCompact(history *[]llm.Message, usage llm.Usage, st *runState, contexts ...context.Context) bool {
+func (a *Agent) maybeCompact(ctx context.Context, history *[]llm.Message, usage llm.Usage, st *runState) bool {
 	if a.cfg.ContextLimit <= 0 || a.cfg.CompactKeepSteps <= 0 || usage.PromptTokens <= 0 {
 		return false
 	}
@@ -109,10 +109,6 @@ func (a *Agent) maybeCompact(history *[]llm.Message, usage llm.Usage, st *runSta
 		return false
 	}
 	a.captureHistory(*history)
-	ctx := context.Background()
-	if len(contexts) > 0 {
-		ctx = contexts[0]
-	}
 	compacted, err := a.prepareCompaction(ctx, *history, compacted, inputBudget)
 	if err != nil {
 		st.compactErr = err

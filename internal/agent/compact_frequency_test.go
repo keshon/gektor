@@ -61,7 +61,7 @@ func TestCompactionFrequencyWhenTheWindowStillOverflows(t *testing.T) {
 		)
 		// Prompt size roughly proportional to the history we hold.
 		usage := llm.Usage{PromptTokens: len(history) * 12}
-		if a.maybeCompact(&history, usage, &st) {
+		if a.maybeCompact(t.Context(), &history, usage, &st) {
 			fires++
 			prefixAtFire = append(prefixAtFire, stablePrefix(prev, history))
 		}

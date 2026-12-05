@@ -22,7 +22,7 @@ func TestCompactionWaitsForMeaningfulGrowthBeforePayingAgain(t *testing.T) {
 	var st runState
 
 	// Over the threshold, so the first pass runs.
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: 20000}, &st) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 20000}, &st) {
 		t.Fatal("setup: the first pass over the threshold did not run")
 	}
 	trigger := 20000
@@ -31,7 +31,7 @@ func TestCompactionWaitsForMeaningfulGrowthBeforePayingAgain(t *testing.T) {
 	// pass here frees nothing the first one did not already take, so it is
 	// not worth the re-read even though there are groups to drop again.
 	for _, tokens := range []int{trigger + 1, trigger + 100, trigger + 999} {
-		if a.maybeCompact(&history, llm.Usage{PromptTokens: tokens}, &st) {
+		if a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: tokens}, &st) {
 			t.Fatalf("compacted again at %d tokens, only %d past the last pass",
 				tokens, tokens-trigger)
 		}
@@ -40,7 +40,7 @@ func TestCompactionWaitsForMeaningfulGrowthBeforePayingAgain(t *testing.T) {
 	// Enough new work to make another pass worth its re-read. History has to
 	// have grown too, or there is simply nothing left to drop.
 	history = append(history, longHistory(4, 400)[2:]...)
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: trigger + a.compactionCooldown()}, &st) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: trigger + a.compactionCooldown()}, &st) {
 		t.Fatalf("did not compact after %d tokens of new work", a.compactionCooldown())
 	}
 }
@@ -55,21 +55,21 @@ func TestCompactionCooldownResetsOnEachPass(t *testing.T) {
 	var st runState
 	first := 20000
 	history := longHistory(40, 400)
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: first}, &st) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: first}, &st) {
 		t.Fatal("setup: did not compact")
 	}
 	second := first + a.compactionCooldown()
 	history = longHistory(40, 400)
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: second}, &st) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: second}, &st) {
 		t.Fatal("the second pass did not run")
 	}
 	// The cooldown is measured from the newest pass, not the first.
 	history = longHistory(40, 400)
-	if a.maybeCompact(&history, llm.Usage{PromptTokens: second + 1}, &st) {
+	if a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: second + 1}, &st) {
 		t.Fatal("the cooldown was still measured from the first pass")
 	}
 	history = longHistory(40, 400)
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: second + a.compactionCooldown()}, &st) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: second + a.compactionCooldown()}, &st) {
 		t.Fatal("the third pass did not run")
 	}
 }
@@ -88,7 +88,7 @@ func TestOverflowRecoveryIgnoresTheCooldown(t *testing.T) {
 	// Put the cooldown in the "recently compacted" state.
 	st.lastCompactTokens = 90000
 
-	next, err := a.handleChatError(&st, 1, errors.New("maximum context length exceeded"), history)
+	next, err := a.handleChatError(t.Context(), &st, 1, errors.New("maximum context length exceeded"), history)
 	if err != nil {
 		t.Fatalf("overflow should recover, got %v", err)
 	}

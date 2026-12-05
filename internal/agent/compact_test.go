@@ -147,7 +147,7 @@ func TestMaybeCompact_LeavesHistoryAloneBelowThreshold(t *testing.T) {
 	a := compactAgent(t, 60)
 	h := historyWithSteps(10)
 	before := len(h)
-	if a.maybeCompact(&h, llm.Usage{PromptTokens: 500}, &runState{}) {
+	if a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 500}, &runState{}) {
 		t.Error("compacted at 50% with a 60% threshold")
 	}
 	if len(h) != before {
@@ -159,7 +159,7 @@ func TestMaybeCompact_FiresAtTheThreshold(t *testing.T) {
 	a := compactAgent(t, 60)
 	h := historyWithSteps(10)
 	before := len(h)
-	if !a.maybeCompact(&h, llm.Usage{PromptTokens: 600}, &runState{}) {
+	if !a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 600}, &runState{}) {
 		t.Fatal("did not compact at the threshold")
 	}
 	if len(h) >= before {
@@ -174,14 +174,14 @@ func TestMaybeCompact_CompactsAgainAfterHistoryGrows(t *testing.T) {
 	a := compactAgent(t, 60)
 	st := &runState{}
 	h := historyWithSteps(10)
-	if !a.maybeCompact(&h, llm.Usage{PromptTokens: 700}, st) {
+	if !a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 700}, st) {
 		t.Fatal("first compaction did not fire")
 	}
 	// The run keeps going, and the prompt grows with it. Growth is what buys
 	// the next pass: without it, a second pass over an unchanged prompt frees
 	// nothing the first did not already take, and costs a full re-read.
 	h = append(h, historyWithSteps(10)[2:]...)
-	if !a.maybeCompact(&h, llm.Usage{PromptTokens: 700 + a.compactionCooldown()}, st) {
+	if !a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 700 + a.compactionCooldown()}, st) {
 		t.Fatal("second compaction did not fire - a long run stays unprotected")
 	}
 }
@@ -192,10 +192,10 @@ func TestMaybeCompact_StopsWhenThereIsNothingLeftToDrop(t *testing.T) {
 	a := compactAgent(t, 60)
 	st := &runState{}
 	h := historyWithSteps(10)
-	if !a.maybeCompact(&h, llm.Usage{PromptTokens: 900}, st) {
+	if !a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 900}, st) {
 		t.Fatal("first compaction did not fire")
 	}
-	if a.maybeCompact(&h, llm.Usage{PromptTokens: 900}, st) {
+	if a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 900}, st) {
 		t.Error("compacted again with nothing left to drop")
 	}
 }

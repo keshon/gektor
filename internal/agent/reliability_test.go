@@ -172,7 +172,7 @@ func TestExhaustedCheckpointFallsBackToMechanicalProjection(t *testing.T) {
 	a := New(Config{Client: c, Tools: NewRegistry(), Summarize: true, ContextLimit: 4096, CompactKeepSteps: 2})
 	st := &runState{}
 	before := len(h)
-	if !a.maybeCompact(&h, llm.Usage{PromptTokens: 4000}, st, t.Context()) || st.compactErr != nil || len(h) >= before {
+	if !a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 4000}, st) || st.compactErr != nil || len(h) >= before {
 		t.Fatalf("automatic compaction did not fall back: %v", st.compactErr)
 	}
 	facts, ok := parseFacts(strings.TrimPrefix(h[2].Content, harnessPrefix))
@@ -226,7 +226,7 @@ func TestCheckpointKeepsVerbatimRequirements(t *testing.T) {
 	h[3].Content = "Keep А; Б\nDo not publish"
 	c := &repeatSeqClient{responses: []llm.ChatResponse{say(`{"goal":"repair","decisions":[],"completed":[],"remaining":["verify"],"evidence":[]}`)}}
 	a := New(Config{Client: c, Tools: NewRegistry(), Summarize: true, ContextLimit: 4096, CompactKeepSteps: 2})
-	if !a.maybeCompact(&h, llm.Usage{PromptTokens: 4000}, &runState{}, t.Context()) {
+	if !a.maybeCompact(t.Context(), &h, llm.Usage{PromptTokens: 4000}, &runState{}) {
 		t.Fatal("no checkpoint")
 	}
 	facts, _ := parseFacts(strings.TrimPrefix(h[2].Content, harnessPrefix))

@@ -28,7 +28,7 @@ func TestMaybeCompactReportsTheDrop(t *testing.T) {
 		)
 	}
 	var st runState
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: 500}, &st) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 500}, &st) {
 		t.Fatal("did not compact")
 	}
 	if len(seen) != 1 {
@@ -57,7 +57,7 @@ func TestMaybeCompactStaysQuietWhenNothingDrops(t *testing.T) {
 	})
 	history := historyWithSteps(3)
 	var st runState
-	if a.maybeCompact(&history, llm.Usage{PromptTokens: 500}, &st) {
+	if a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 500}, &st) {
 		t.Fatal("compacted a history shorter than the keep window")
 	}
 	if len(seen) != 0 {
@@ -72,7 +72,7 @@ func TestNegativeKeepStepsDisablesThresholdCompaction(t *testing.T) {
 	history := historyWithSteps(20)
 	before := len(history)
 	var st runState
-	if a.maybeCompact(&history, llm.Usage{PromptTokens: 900}, &st) {
+	if a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 900}, &st) {
 		t.Fatal("compaction ran with compaction disabled")
 	}
 	if len(history) != before {

@@ -76,7 +76,7 @@ results are limited to 50 commits; all output is byte-bounded.
 
 `git_add` stages a literal workspace-relative path. `git_commit` commits the
 already-staged changes using the supplied message and appends
-`Co-authored-by: GEKTOR <no-reply@keshon.ru>`. It keeps the configured author
+`Co-authored-by: GEKTOR <gektor-harness@proton.me>`. It keeps the configured author
 and runs normal repository hooks. These two tools are unavailable for
 execution in Plan and read-only workers. Inspect staged changes and obtain
 user authorization before committing; a commit includes unrelated changes

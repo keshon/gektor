@@ -65,7 +65,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		}
 		estimate := llm.EstimatePromptTokens(req)
 		promptTokens := st.projectPrompt(estimate)
-		if a.maybeCompact(&history, llm.Usage{PromptTokens: promptTokens}, &st, workCtx) {
+		if a.maybeCompact(workCtx, &history, llm.Usage{PromptTokens: promptTokens}, &st) {
 			st.lastPromptEstimate = 0
 			history = a.withDirective(history)
 			history = a.withCapabilityInstructions(history)
@@ -107,7 +107,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 				a.saveState(history)
 				return "", fmt.Errorf("step %d: incomplete response retained: %w", step, err)
 			}
-			history, err = a.handleChatError(&st, step, err, history, workCtx)
+			history, err = a.handleChatError(workCtx, &st, step, err, history)
 			if err != nil {
 				return "", err
 			}
@@ -209,7 +209,7 @@ func (a *Agent) acceptNotifications(ctx context.Context, history []llm.Message) 
 	return history
 }
 
-func (a *Agent) handleChatError(st *runState, step int, err error, history []llm.Message, contexts ...context.Context) ([]llm.Message, error) {
+func (a *Agent) handleChatError(ctx context.Context, st *runState, step int, err error, history []llm.Message) ([]llm.Message, error) {
 	if !llm.IsOverflow(err) {
 		return history, fmt.Errorf("step %d: chat: %w", step, err)
 	}
@@ -236,10 +236,6 @@ func (a *Agent) handleChatError(st *runState, step int, err error, history []llm
 		// refusal texts cite content that must really be gone.
 		if next := compactHistory(history, keep/2); len(next) < len(history) {
 			a.captureHistory(history)
-			ctx := context.Background()
-			if len(contexts) > 0 {
-				ctx = contexts[0]
-			}
 			next, compactErr := a.prepareCompaction(ctx, history, next, a.compactInputBudget())
 			if compactErr != nil {
 				return history, fmt.Errorf("overflow recovery compaction failed; original archive and context retained: %w", compactErr)

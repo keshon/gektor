@@ -182,7 +182,7 @@ func TestCompactionRestoresTheStance(t *testing.T) {
 				Client: &stubClient{}, Tools: NewRegistry(), System: "sys", Directive: stance,
 				ContextLimit: 1000, CompactKeepSteps: 2, CompactAtPercent: 10,
 			})
-			if !a.maybeCompact(&history, llm.Usage{PromptTokens: 500}, &runState{}) {
+			if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 500}, &runState{}) {
 				t.Fatal("compaction did not fire")
 			}
 			for _, msg := range history {
@@ -209,10 +209,10 @@ func TestDefaultCompactionLeavesTheWindowUsable(t *testing.T) {
 		t.Fatalf("default CompactAtPercent = %d, want 85", got)
 	}
 	history := historyWithSteps(10)
-	if a.maybeCompact(&history, llm.Usage{PromptTokens: 60000}, &runState{}) {
+	if a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 60000}, &runState{}) {
 		t.Error("compacted at 60% of a 100k window")
 	}
-	if !a.maybeCompact(&history, llm.Usage{PromptTokens: 85000}, &runState{}) {
+	if !a.maybeCompact(t.Context(), &history, llm.Usage{PromptTokens: 85000}, &runState{}) {
 		t.Error("did not compact at 85%")
 	}
 }
