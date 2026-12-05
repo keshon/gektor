@@ -15,20 +15,21 @@ in `internal/retrospective`. Frontends coordinate sessions through these owners.
    schemas, and invocation. `tools.go` covers the whole pipeline in order:
    admission policy, argument validation, execution ordering, and result
    recording. Enabled capability tools use the same registry and call path.
-4. For model context, read `context.go`, `context_reuse.go`, and `capabilities.go`.
-   `compact.go` holds the whole compaction pipeline: when to compact, response
-   token headroom, complete history-group selection, carried extractive facts,
-   and the explicit `/compact` entry point. `checkpoint.go` handles
-   model-produced checkpoints separately.
+4. For model context, read `context.go` (request projection, reuse, stance)
+   and `capabilities.go`. `compact.go` holds the whole compaction pipeline:
+   when to compact, response token headroom, complete history-group selection,
+   carried extractive facts, and the explicit `/compact` entry point.
+   `checkpoint.go` handles model-produced checkpoints separately.
 5. For persistence and continuation, read `state.go`, `questions.go` (which also
    owns the ask_user budget), `inbox.go`, and `suspend.go`.
    `conversation.Snapshot` owns archive/context representation;
    this package coordinates it with runtime state and pending tool calls.
    The steering queue itself lives in `internal/inbox`: the frontend owns one
    per session and the loop only drains it at model/tool boundaries.
-6. For completion and recovery, follow `finish.go`, `repeat.go`, and the error
-   paths in `run.go`. Verification and measured effects determine the outcome;
-   a model's final text is not itself evidence of successful work.
+6. For completion and recovery, follow `finish.go`, `repeat.go`,
+   `run_lifecycle.go` (finalization and the verification receipt), and the
+   error paths in `run.go`. Verification and measured effects determine the
+   outcome; a model's final text is not itself evidence of successful work.
 
 ## Contracts to preserve
 
