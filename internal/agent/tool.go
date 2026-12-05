@@ -1,7 +1,3 @@
-// Package agent runs model/tool conversations with bounded execution, context
-// management, and archived history. Callers supply the model client, tools,
-// permissions, and observers; concrete providers and tool implementations live
-// outside this package.
 package agent
 
 import (
@@ -21,21 +17,16 @@ type ToolResult struct {
 	Status   string
 }
 
-// ToolMode tells the loop whether a tool may run concurrently with others
-// in the same step, or must run alone. A type-level signal cannot know
-// whether two write_file calls touch the same path, so rather than inspect
-// arguments, every Exclusive tool just runs alone — occasionally
-// serializing two writes to different files is cheaper than a write racing
-// a read of the same path.
+// ToolMode tells the loop whether a tool may run concurrently with others in
+// the same step. Exclusive tools run alone because the loop cannot prove two
+// calls do not touch the same path.
 type ToolMode int
 
 const (
-	// Concurrent tools are safe to run alongside anything else in the
-	// same batch: read-only operations.
+	// Concurrent tools are safe to run alongside anything else in the batch.
 	Concurrent ToolMode = iota
-	// Exclusive tools mutate the workspace, or do something unanalyzable
-	// (an arbitrary shell command). They separate concurrent read batches
-	// and execute in model call order.
+	// Exclusive tools mutate the workspace or do something unanalyzable, such
+	// as an arbitrary shell command. They execute in model call order.
 	Exclusive
 )
 
@@ -59,51 +50,68 @@ type Tool interface {
 	Run(ctx context.Context, args json.RawMessage) (string, error)
 }
 
-// Attacher is implemented by a tool whose successful result includes
-// pictures the model should see. The loop asks for absolute paths after
-// Run succeeds and appends them to a user turn, because the OpenAI wire
-// format has no image parts in a role:tool message. A tool without this
-// interface is exactly as before.
+// Attacher returns pictures from a successful result. The loop appends them
+// as a user turn because role:tool has no image parts on the wire.
 type Attacher interface {
 	Attach(args json.RawMessage) ([]string, error)
 }
 
-// EffectReporter is implemented by a tool whose result names workspace paths
-// it changed outside the configured observer, such as a delegated subagent.
-// The loop stores the paths on the tool result for later compaction and adds
-// the count to the run when no observer is configured. result is the tool's
-// own output, before harness error decoration.
+// EffectReporter reports workspace paths a tool changed outside the configured
+// observer, such as a delegated subagent. result is the tool's own output.
 type EffectReporter interface {
 	Effects(result string) (mutations int, paths []string)
 }
 
-// ContextReuser may shorten a successful, already limited result using only
-// complete content in the outgoing projection. It must validate completeness.
-// Stored history stays intact; the projection is rebuilt after compaction.
+// Mutator marks a tool whose successful call changes the workspace.
+type Mutator interface {
+	Mutates() bool
+}
+
+// CatalogActivator marks a tool that enables a capability pack. Fingerprint
+// identifies the activation result so the loop can tag it for later unload.
+type CatalogActivator interface {
+	CatalogFingerprint(result string) (fingerprint string, ok bool)
+}
+
+// ContextReuser may shorten a successful result in the outgoing projection.
+// It must validate completeness; stored history is unchanged.
 type ContextReuser interface {
 	ReuseInContext(args json.RawMessage, result string, history []llm.Message) string
 }
 
-// Checklister is a tool carrying the model's checklist, which the loop
-// reads for reporting and restores on resume. *tools.Todo is one. The
-// interface exists so the loop finds the checklist by shape rather than
-// by the name "todo".
+// Checklister carries the model's checklist, which the loop reports and
+// restores on resume.
 type Checklister interface {
 	Tool
 	Progress() (done int, open []string)
 }
 
-// Questioner is a tool that puts a question to a human. The loop finds an
-// unanswered one in history on resume, so it needs the question text back
-// out of the call arguments.
+// Questioner puts a question to a human and recovers its text from a call.
 type Questioner interface {
 	Tool
 	Question(args json.RawMessage) string
 }
 
-// ReadOnly marks a tool safe for restricted roles even when it is not in
-// the role's allowlist. A tool that needs its arguments to decide implements
-// ReadOnlyCall instead.
+// ArchiveReader retrieves messages omitted from the visible context. The loop
+// appends its hint after compaction.
+type ArchiveReader interface {
+	ArchiveHint() string
+}
+
+// SkillLoader loads a complete skill guide. The loop records successful loads
+// as context evidence.
+type SkillLoader interface {
+	LoadedSkill(args json.RawMessage) (id string, ok bool)
+}
+
+// NudgeAdvisor offers model-facing advice after a loop condition. The registry
+// uses the first non-empty advice for the situation.
+type NudgeAdvisor interface {
+	NudgeAdvice(situation string) string
+}
+
+// ReadOnly marks a tool safe for restricted roles even when it is not in the
+// role's allowlist. Argument-sensitive tools implement ReadOnlyCall.
 type ReadOnly interface {
 	ReadOnly() bool
 }

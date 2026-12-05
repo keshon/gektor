@@ -131,6 +131,7 @@ func (t Save) Description() string {
 	return fmt.Sprintf("Save a workflow definition to %q. Accepts a recipe object; no other destination or file operation is available. Validate the saved file separately before claiming it is ready to execute.", t.Path)
 }
 func (Save) Mode() agent.ToolMode { return agent.Exclusive }
+func (Save) Mutates() bool        { return true }
 func (Save) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"recipe":{"type":"object"}},"required":["recipe"],"additionalProperties":false}`)
 }

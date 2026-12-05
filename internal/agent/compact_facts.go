@@ -16,9 +16,8 @@ import (
 // rest of the run, so an oversized summary refuses compaction instead.
 const maxNoticeBytes = 64 * 1024
 
-// notice renders the compaction notice: the base prompt plus the carried
-// summary. Extractive on purpose — no model call, so it cannot fail and
-// costs nothing on a weak backend.
+// notice renders the base prompt plus the carried summary. It is extractive,
+// so it costs no model call and cannot fail.
 func (f droppedFacts) notice() string {
 	body := prompts.CompactNotice
 	if summary := f.render(); summary != "" {
@@ -27,12 +26,9 @@ func (f droppedFacts) notice() string {
 	return harnessText(body)
 }
 
-// droppedFacts is what a compaction carries forward about the turns it
-// dropped. It exists so the next compaction can merge into these instead
-// of rebuilding from a window that no longer contains them.
-//
-// Every field is bounded: this string lives in context for the rest of the
-// run, so it must never become the largest thing in the prompt.
+// droppedFacts carries facts about removed turns so the next compaction can
+// merge into them. Every field is bounded; this string lives in context for
+// the rest of the run.
 type droppedFacts struct {
 	steps      int
 	tools      map[string]int
@@ -63,18 +59,10 @@ const (
 
 func newFacts() droppedFacts { return droppedFacts{tools: map[string]int{}} }
 
-// add extracts ground facts from dropped step groups: how many steps, which
-// tools ran, which paths were touched, what the user asked for, what the
-// plan was, and the last assistant text snippet.
-//
-// The dropped user requests and the plan are the load-bearing part. Without
-// them a compaction that keeps the first user message as the standing task
-// leaves the model holding an already-answered aside and no checklist: it
-// finishes the work still visible in the tail, runs out, and answers a
-// question from twenty steps ago.
-//
-// Order matters: asks append and the plan overwrites, because the carried
-// set is already older than this drop.
+// add extracts steps, tools, paths, user asks, the plan, and the last
+// assistant text. The asks and plan matter most: without them the model can
+// answer an aside from twenty steps ago and never finish the carried work.
+// Asks append because the plan overwrites.
 func (f *droppedFacts) add(dropped [][]llm.Message) {
 	if len(dropped) == 0 {
 		return

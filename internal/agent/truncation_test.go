@@ -237,6 +237,15 @@ func TestAgent_InvalidArgsRemainPersistableAndReplayable(t *testing.T) {
 	}
 }
 
+type writeHintStub struct{ echoToolStub }
+
+func (writeHintStub) NudgeAdvice(situation string) string {
+	if situation == NudgeTruncated {
+		return "write smaller pieces"
+	}
+	return ""
+}
+
 func TestTruncatedHint_AppendedOnlyForWriters(t *testing.T) {
 	run := func(reg *Registry) []llm.Message {
 		client := &stubClient{responses: []llm.ChatResponse{
@@ -250,7 +259,7 @@ func TestTruncatedHint_AppendedOnlyForWriters(t *testing.T) {
 		}
 		return client.lastHistory
 	}
-	if h := run(NewRegistry(echoToolStub{name: "write_file"})); countInjected(h, "smaller pieces") != 1 {
+	if h := run(NewRegistry(writeHintStub{echoToolStub{name: "write_file"}})); countInjected(h, "smaller pieces") != 1 {
 		t.Fatal("writer must get the write-in-pieces advice")
 	}
 	if h := run(NewRegistry()); countInjected(h, "smaller pieces") != 0 {

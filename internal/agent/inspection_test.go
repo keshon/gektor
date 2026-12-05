@@ -20,7 +20,7 @@ func TestInspectionMapsCompactedRequestAndRetainsArchive(t *testing.T) {
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "bad", Name: "broken", InputError: "invalid"}}},
 		{Role: llm.RoleUser, Content: "latest"},
 	}
-	a := New(Config{Tools: NewRegistry()})
+	a := New(Config{Tools: NewRegistry(skillLoaderStub{echoToolStub{name: "load_skill"}})})
 	a.snapshot = conversation.New(history)
 	a.snapshot.ContextStart, a.snapshot.Summary = 3, "checkpoint"
 	req := llm.ChatRequest{Messages: a.snapshot.Context()}

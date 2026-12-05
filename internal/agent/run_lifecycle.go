@@ -211,11 +211,9 @@ type runState struct {
 	overflowRetried    bool
 	compactErr         error
 
-	// Repetition guard: repeatSignature is the previous step's call signature
-	// and repeatCount is how many consecutive steps have now issued it. A model
-	// that stops learning keeps asking the same question, so the loop stops
-	// handing it tools after maxRepeatedSteps. Cleared on mutation: repeating a
-	// call across a write is work, not a spin.
+	// Repetition guard: the loop stops offering tools after maxRepeatedSteps
+	// identical signatures. A mutation clears it; repeating across a write is
+	// work, not a spin.
 	repeatSignature    string
 	repeatCount        int
 	observations       [][32]byte

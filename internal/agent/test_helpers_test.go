@@ -69,6 +69,19 @@ func (echoToolStub) Run(context.Context, json.RawMessage) (string, error) {
 	return "ok", nil
 }
 
+type skillLoaderStub struct{ echoToolStub }
+
+func (skillLoaderStub) LoadedSkill(args json.RawMessage) (string, bool) {
+	var in struct {
+		ID       string `json:"id"`
+		Resource string `json:"resource"`
+	}
+	if json.Unmarshal(args, &in) != nil || in.ID == "" || in.Resource != "" {
+		return "", false
+	}
+	return in.ID, true
+}
+
 // varyingArgsClient issues a different tool call (different args) on
 // every step, then finishes — confirms distinct calls are never flagged
 // as a repeat.

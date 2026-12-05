@@ -285,6 +285,7 @@ type echoWriteStub struct{}
 func (echoWriteStub) Name() string            { return "write_file" }
 func (echoWriteStub) Description() string     { return "write" }
 func (echoWriteStub) Mode() agent.ToolMode    { return agent.Exclusive }
+func (echoWriteStub) Mutates() bool           { return true }
 func (echoWriteStub) Schema() json.RawMessage { return json.RawMessage(`{}`) }
 func (echoWriteStub) Run(context.Context, json.RawMessage) (string, error) {
 	return "ok", nil

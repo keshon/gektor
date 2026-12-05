@@ -8,6 +8,8 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+const capabilityCatalogPrefix = "capability_catalog:"
+
 // Schemas come from the registry; only operational instructions need restoration.
 func (a *Agent) withCapabilityInstructions(history []llm.Message) []llm.Message {
 	if a.cfg.Catalog == nil {
@@ -16,7 +18,7 @@ func (a *Agent) withCapabilityInstructions(history []llm.Message) []llm.Message 
 	for _, state := range a.cfg.Catalog.Save() {
 		if state.Unloaded {
 			projected := append([]llm.Message(nil), history...)
-			marker := "capability_catalog:" + state.Fingerprint
+			marker := capabilityCatalogPrefix + state.Fingerprint
 			for i, message := range projected {
 				if message.Harness == marker {
 					projected[i].Content = "Toolset " + state.ID + " is not loaded in this conversation."
@@ -28,7 +30,7 @@ func (a *Agent) withCapabilityInstructions(history []llm.Message) []llm.Message 
 		if strings.TrimSpace(state.Instructions) == "" || strings.Contains(a.cfg.System, state.Instructions) {
 			continue
 		}
-		marker := "capability_catalog:" + state.Fingerprint
+		marker := capabilityCatalogPrefix + state.Fingerprint
 		present := false
 		for _, message := range history {
 			if message.Harness == marker {
@@ -43,6 +45,7 @@ func (a *Agent) withCapabilityInstructions(history []llm.Message) []llm.Message 
 	return history
 }
 
+// CapabilityCatalog describes an activated pack and its tools.
 func CapabilityCatalog(state conversation.Capability) string {
 	names := make([]string, 0, len(state.Tools))
 	for _, tool := range state.Tools {

@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -53,7 +52,7 @@ func (a *Agent) recordInspection(req llm.ChatRequest) {
 			continue
 		}
 		m = projected[0]
-		if a.cfg.Directive != "" && m.Role == llm.RoleUser && m.Harness == "directive" && m.Content == harnessPrefix+a.cfg.Directive {
+		if a.cfg.Directive != "" && m.Role == llm.RoleUser && m.Harness == harnessDirective && m.Content == harnessPrefix+a.cfg.Directive {
 			v.Directive = a.cfg.Directive
 		}
 		r.MessageCount++
@@ -69,27 +68,32 @@ func (a *Agent) recordInspection(req llm.ChatRequest) {
 			r.HasSummary, v.Summary = true, m.Content
 			continue
 		}
-		id := archiveIndex + 1
-		if n := len(r.Included); n > 0 && r.Included[n-1].End+1 == id {
-			r.Included[n-1].End = id
+		archiveID := archiveIndex + 1
+		if n := len(r.Included); n > 0 && r.Included[n-1].End+1 == archiveID {
+			r.Included[n-1].End = archiveID
 		} else {
-			r.Included = append(r.Included, conversation.MessageRange{Start: id, End: id})
+			r.Included = append(r.Included, conversation.MessageRange{Start: archiveID, End: archiveID})
 		}
-		if id <= len(a.snapshot.History) {
-			original := a.snapshot.History[id-1]
+		if archiveID <= len(a.snapshot.History) {
+			original := a.snapshot.History[archiveID-1]
 			if m.Content != original.Content || !reflect.DeepEqual(m.ToolCalls, original.ToolCalls) || !reflect.DeepEqual(m.Images, original.Images) {
-				r.Rewritten = append(r.Rewritten, id)
+				r.Rewritten = append(r.Rewritten, archiveID)
 			}
 		}
 		for _, call := range m.ToolCalls {
 			calls[call.ID] = call
 		}
-		if call, ok := calls[m.ToolCallID]; ok && call.Name == "load_skill" && m.Role == llm.RoleTool && m.ToolFailed != nil && !*m.ToolFailed {
-			var input struct{ ID, Resource string }
-			if json.Unmarshal(call.Arguments, &input) == nil && input.ID != "" && input.Resource == "" && !seenSkills[input.ID] {
-				v.Skills = append(v.Skills, ContextSkill{input.ID, id})
-				seenSkills[input.ID] = true
+		if call, ok := calls[m.ToolCallID]; ok && m.Role == llm.RoleTool && m.ToolFailed != nil && !*m.ToolFailed {
+			loader := a.cfg.Tools.SkillLoaderOf(call.Name)
+			if loader == nil {
+				continue
 			}
+			skillID, loaded := loader.LoadedSkill(call.Arguments)
+			if !loaded || seenSkills[skillID] {
+				continue
+			}
+			v.Skills = append(v.Skills, ContextSkill{ID: skillID, ArchiveID: archiveID})
+			seenSkills[skillID] = true
 		}
 	}
 	prompt := a.snapshot.RecordPrompt(system, a.cfg.SystemSections, a.requests)

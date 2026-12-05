@@ -41,10 +41,8 @@ func ValidateToolName(name string) error {
 	return nil
 }
 
-// Names returns this registry's tool names, sorted. What an agent may do
-// is worth asserting on rather than assuming — see internal/roles, where
-// a hand-assembled agent silently ended up with a smaller tool set than
-// the one that ships.
+// Names returns this registry's tool names, sorted. Tests assert on this after a
+// hand-assembled agent silently shipped a smaller tool set.
 func (r *Registry) Names() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -123,6 +121,71 @@ func (r *Registry) lookup(name string) (Tool, bool) {
 	return t, ok
 }
 
+func lookupAs[T any](r *Registry, name string) (T, bool) {
+	var zero T
+	if r == nil {
+		return zero, false
+	}
+	t, ok := r.lookup(name)
+	if !ok {
+		return zero, false
+	}
+	value, ok := t.(T)
+	return value, ok
+}
+
+// MutatorOf returns the tool's mutation marker, or nil.
+func (r *Registry) MutatorOf(name string) Mutator {
+	mutator, _ := lookupAs[Mutator](r, name)
+	return mutator
+}
+
+// SkillLoaderOf returns the tool's skill loader, or nil.
+func (r *Registry) SkillLoaderOf(name string) SkillLoader {
+	loader, _ := lookupAs[SkillLoader](r, name)
+	return loader
+}
+
+// CatalogActivatorOf returns the tool's capability activator, or nil.
+func (r *Registry) CatalogActivatorOf(name string) CatalogActivator {
+	activator, _ := lookupAs[CatalogActivator](r, name)
+	return activator
+}
+
+// ArchiveHint returns the first registered archive tool's retrieval hint.
+func (r *Registry) ArchiveHint() string {
+	if r == nil {
+		return ""
+	}
+	for _, name := range r.Names() {
+		reader, ok := lookupAs[ArchiveReader](r, name)
+		if !ok {
+			continue
+		}
+		if hint := reader.ArchiveHint(); hint != "" {
+			return hint
+		}
+	}
+	return ""
+}
+
+// NudgeAdvice returns the first non-empty advice for a situation.
+func (r *Registry) NudgeAdvice(situation string) string {
+	if r == nil {
+		return ""
+	}
+	for _, name := range r.Names() {
+		advisor, ok := lookupAs[NudgeAdvisor](r, name)
+		if !ok {
+			continue
+		}
+		if advice := advisor.NudgeAdvice(situation); advice != "" {
+			return advice
+		}
+	}
+	return ""
+}
+
 func (r *Registry) Run(ctx context.Context, name string, args json.RawMessage) (string, error) {
 	return r.RunStreaming(ctx, name, args, nil)
 }
@@ -160,9 +223,8 @@ func (r *Registry) RunStreaming(ctx context.Context, name string, args json.RawM
 	return t.Run(ctx, args)
 }
 
-// ModeOf reports a tool's concurrency mode. An unknown name (shouldn't
-// happen — the model can only call tools it was offered) is treated as
-// Exclusive: the safe default when in doubt.
+// ModeOf reports a tool's concurrency mode. An unknown name is Exclusive, the
+// safe default.
 func (r *Registry) ModeOf(name string) ToolMode {
 	if t, ok := r.lookup(name); ok {
 		return t.Mode()
@@ -170,8 +232,7 @@ func (r *Registry) ModeOf(name string) ToolMode {
 	return Exclusive
 }
 
-// AttacherOf returns the tool's picture-returning half, or nil. Like
-// other optional capabilities, this is opt-in.
+// AttacherOf returns the tool's picture-returning half, or nil.
 func (r *Registry) AttacherOf(name string) Attacher {
 	t, ok := r.lookup(name)
 	if !ok {
@@ -181,8 +242,7 @@ func (r *Registry) AttacherOf(name string) Attacher {
 	return a
 }
 
-// EffectReporterOf returns the tool's effect-reporting half, or nil. Like
-// other optional capabilities, this is opt-in.
+// EffectReporterOf returns the tool's effect-reporting half, or nil.
 func (r *Registry) EffectReporterOf(name string) EffectReporter {
 	t, ok := r.lookup(name)
 	if !ok {

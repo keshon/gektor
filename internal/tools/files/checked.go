@@ -27,6 +27,17 @@ func (c *checked) Name() string            { return c.inner.Name() }
 func (c *checked) Description() string     { return c.inner.Description() }
 func (c *checked) Schema() json.RawMessage { return c.inner.Schema() }
 func (c *checked) Mode() agent.ToolMode    { return c.inner.Mode() }
+func (c *checked) Mutates() bool {
+	mutator, ok := c.inner.(agent.Mutator)
+	return ok && mutator.Mutates()
+}
+func (c *checked) NudgeAdvice(situation string) string {
+	advisor, ok := c.inner.(agent.NudgeAdvisor)
+	if !ok {
+		return ""
+	}
+	return advisor.NudgeAdvice(situation)
+}
 func (c *checked) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	out, err := c.inner.Run(ctx, args)
 	if err != nil {

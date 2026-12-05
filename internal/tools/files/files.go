@@ -63,6 +63,7 @@ type Move struct{ WS *workspace.Workspace }
 
 func (Move) Name() string         { return "move_file" }
 func (Move) Mode() agent.ToolMode { return agent.Exclusive }
+func (Move) Mutates() bool        { return true }
 func (Move) Description() string {
 	return "Rename or move a file within the workspace, preserving its contents exactly. " +
 		"Always use this for renames instead of a shell command or read_file+write_file."

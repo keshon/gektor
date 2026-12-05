@@ -6,18 +6,11 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
-// compactHistory drops older assistant-led step groups from history while
-// keeping the system prompt, original user task, and the most recent
-// keepSteps groups intact. Tool results are never separated from their
-// matching assistant tool_call. The inserted notice carries an extractive
-// summary of what was dropped (step count, tools used, paths touched) so
-// the model keeps ground facts instead of just being told text is gone.
-//
-// The notice is cumulative. Compaction exists for runs that outlive one
-// pass, and a summary rebuilt from each pass's own window describes only
-// that window: the previous notice is lifted back out, its facts merged
-// forward, and the merged set re-emitted. Without that the plan and the
-// dropped requests survive exactly one pass.
+// compactHistory drops older assistant-led step groups while keeping the
+// system prompt, original task, and most recent keepSteps groups. Tool results
+// stay with their calls. The inserted notice carries extracted facts about the
+// dropped turns, and the previous notice is merged forward so the plan and
+// dropped requests survive more than one pass.
 func compactHistory(history []llm.Message, keepSteps int) []llm.Message {
 	if keepSteps <= 0 || len(history) <= 2 {
 		return history

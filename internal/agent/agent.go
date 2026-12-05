@@ -1,5 +1,7 @@
-// Package agent executes model conversations and tool calls with bounded context
-// and persisted checkpoints. Callers supply clients, tools, and execution policy.
+// Package agent executes model conversations and tool calls with bounded
+// context, persisted checkpoints, and archived history. Callers supply the
+// model client, tools, permissions, and observers; concrete providers and
+// tool implementations live outside this package.
 package agent
 
 import (
@@ -27,21 +29,14 @@ type Config struct {
 	// Prompt and role stance.
 	System         string
 	SystemSections []llm.PromptSection
-	// Directive is the harness turn that states this role's stance, and
-	// Supersedes is the stance turn it answers. A stance cannot live in
-	// System: System is the prompt's first message, so changing it when the
-	// role changes throws away the cached prefix. The loop keeps a stance
-	// turn at the end of the conversation instead, appending one only when
-	// the conversation ended in a different stance. Empty Directive means
-	// the role has no stance turn at all.
+	// Directive is the harness turn stating this role's stance; Supersedes is
+	// the stance it answers. A stance cannot live in System because changing
+	// it would invalidate the cached prefix. Empty Directive means no stance.
 	Directive  string
 	Supersedes string
 	// ReadOnly names the only tools this role may run. The registry still
-	// advertises the full set: a narrower one would change the prompt
-	// prefix, and a backend that caches prompts would then re-read the whole
-	// conversation whenever the operator switches roles. A call outside the
-	// set is refused before it runs, so the capability is still removed by
-	// the harness rather than by asking the model to hold back. Nil means
+	// advertises the full set so a role switch does not change the prompt
+	// prefix; calls outside the set are refused before they run. Nil means
 	// unrestricted; a non-nil empty slice means nothing may run.
 	ReadOnly []string
 	// AllowReadOnlyExtensions lets Planner admit locally declared read-only tools.
@@ -59,7 +54,10 @@ type Config struct {
 	// Tools and policy.
 	Tools *Registry
 	// Catalog manages dynamic tools in Tools. Nil leaves a static registry.
-	Catalog        ToolCatalog
+	Catalog ToolCatalog
+	// MutatingTools names tools that change the workspace when no observer is
+	// configured. Prefer Mutator on the tool; this list covers tools that cannot
+	// implement it.
 	MutatingTools  []string
 	Policy         permission.Policy
 	BeforeToolCall func(context.Context, string, string, json.RawMessage) (permission.Effect, error)
@@ -136,10 +134,6 @@ func New(cfg Config) *Agent {
 	}
 	if cfg.MaxTokens <= 0 {
 		cfg.MaxTokens = 8192
-	}
-
-	if len(cfg.MutatingTools) == 0 {
-		cfg.MutatingTools = []string{"write_file", "patch_file", "move_file"}
 	}
 
 	if cfg.CompactKeepSteps == 0 {

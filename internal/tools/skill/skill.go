@@ -23,6 +23,19 @@ func (Tool) Mode() agent.ToolMode { return agent.Concurrent }
 func (Tool) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"resource":{"type":"string","description":"Optional supporting text file relative to this skill's directory"}},"required":["id"],"additionalProperties":false}`)
 }
+
+// LoadedSkill reports whether args load a complete guide, not a resource read.
+func (Tool) LoadedSkill(args json.RawMessage) (string, bool) {
+	var in struct {
+		ID       string `json:"id"`
+		Resource string `json:"resource"`
+	}
+	if json.Unmarshal(args, &in) != nil || in.ID == "" || in.Resource != "" {
+		return "", false
+	}
+	return in.ID, true
+}
+
 func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err

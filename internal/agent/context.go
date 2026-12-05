@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/keshon/gektor/internal/llm"
-	"github.com/keshon/gektor/internal/prompts"
 )
 
 // StartupContext previews a fresh run without tools, network or state writes.
@@ -13,10 +12,8 @@ func (a *Agent) StartupContext(task string) llm.ContextReport {
 	return llm.AnalyzeContext(llm.ChatRequest{Messages: llm.ModelMessages(history), Tools: a.previewTools()}, a.cfg.SystemSections)
 }
 
-// reuseContext rebuilds the outgoing projection so a tool may shorten its own
-// successful result for this request only. Rebuilt per request: a guide
-// removed by compaction cannot justify a reminder in a retained step. Copies
-// prevent changing the archive or resume.
+// reuseContext lets a tool shorten its own result in this request only.
+// Copies keep the archive and resume state unchanged.
 func (a *Agent) reuseContext(history []llm.Message) []llm.Message {
 	out := append([]llm.Message(nil), history...)
 	calls := map[string]llm.ToolCall{}
@@ -68,12 +65,14 @@ func (a *Agent) requestIdentity(req *llm.ChatRequest) {
 func (a *Agent) modelRequest(history []llm.Message) llm.ChatRequest {
 	history = a.withCapabilityInstructions(history)
 	req := llm.ChatRequest{Messages: a.reuseContext(history), Tools: a.cfg.Tools.Defs()}
-	if len(req.Messages) > 2 && a.cfg.Tools != nil && a.cfg.Tools.Has("read_history") {
+	if len(req.Messages) > 2 && a.cfg.Tools != nil {
 		notice := &req.Messages[2]
 		body, marked := strings.CutPrefix(notice.Content, harnessPrefix)
 		if marked {
 			if _, ok := parseFacts(body); ok {
-				notice.Content += "\n" + archiveRecoveryHint
+				if hint := a.cfg.Tools.ArchiveHint(); hint != "" {
+					notice.Content += "\n" + hint
+				}
 			}
 		}
 	}
@@ -81,24 +80,9 @@ func (a *Agent) modelRequest(history []llm.Message) llm.ChatRequest {
 	return req
 }
 
-const archiveRecoveryHint = "If the current request depends on an earlier decision, exact wording, identifier, or result missing from the visible messages, call read_history before answering or repeating work. Search with query using a distinctive term, or use start for a known archive ID. Read the matching record and surrounding messages as needed."
-
-// situationHints names, per nudge situation, the tools that could help.
-// A situation whose tools are all absent yields nothing.
-var situationHints = map[string][]string{"truncated": {"write_file", "patch_file"}}
-
-var situationPrompts = map[string]string{"truncated": prompts.WriteHint}
-
-// hintResolver answers from a registry which of a situation's tools are
-// actually registered. It is the default Config.ToolHint; a caller that
-// wants different advice replaces it.
+// hintResolver is the default Config.ToolHint: ask registered tools for advice.
 func hintResolver(reg *Registry) func(string) string {
-	return func(situation string) string {
-		if !reg.HasAny(situationHints[situation]...) {
-			return ""
-		}
-		return situationPrompts[situation]
-	}
+	return reg.NudgeAdvice
 }
 
 // hint asks the run's owner which registered tool suits this situation.
@@ -113,13 +97,9 @@ func (a *Agent) hint(situation string) string {
 	return ""
 }
 
-// withDirective keeps the role's stance at the end of the conversation. A
-// stance is a harness turn rather than part of System because System is the
-// prompt's first message: changing it when the role changes makes a caching
-// backend re-read the entire conversation. The turn is only appended when the
-// conversation ended in a different stance, so resuming in the same role adds
-// nothing, and calling this after compaction restores a stance the compaction
-// dropped.
+// withDirective keeps the role's stance at the end of the conversation, where
+// changing it cannot invalidate a cached System prompt. The turn is only
+// appended when the conversation ended in a different stance.
 func (a *Agent) withDirective(history []llm.Message) []llm.Message {
 	if a.cfg.Directive == "" {
 		return history
@@ -131,7 +111,7 @@ func (a *Agent) withDirective(history []llm.Message) []llm.Message {
 	}
 	last := ""
 	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role != llm.RoleUser || history[i].Harness != "directive" {
+		if history[i].Role != llm.RoleUser || history[i].Harness != harnessDirective {
 			continue
 		}
 		if history[i].Content == mine {
@@ -146,5 +126,5 @@ func (a *Agent) withDirective(history []llm.Message) []llm.Message {
 	if last == mine {
 		return history
 	}
-	return append(history, llm.Message{Role: llm.RoleUser, Content: mine, Harness: "directive"})
+	return append(history, llm.Message{Role: llm.RoleUser, Content: mine, Harness: harnessDirective})
 }

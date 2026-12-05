@@ -43,6 +43,7 @@ const (
 	NudgeVerification = "verification"
 	NudgeRecovery     = "capability_recovery"
 	harnessPrefix     = "[harness] "
+	harnessDirective  = "directive"
 )
 
 func harnessText(text string) string { return harnessPrefix + text }

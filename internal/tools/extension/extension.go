@@ -501,6 +501,21 @@ func (EnableCapability) Description() string {
 func (EnableCapability) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`)
 }
+
+// CatalogFingerprint identifies the activation result so the loop can tag it
+// for restoration or unload after compaction.
+func (t EnableCapability) CatalogFingerprint(result string) (string, bool) {
+	if t.Catalog == nil {
+		return "", false
+	}
+	for _, state := range t.Catalog.Save() {
+		if result == agent.CapabilityCatalog(state) {
+			return state.Fingerprint, true
+		}
+	}
+	return "", false
+}
+
 func (t EnableCapability) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	return t.RunStreaming(ctx, args, nil)
 }

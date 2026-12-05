@@ -17,6 +17,7 @@ type mutStub struct{ name string }
 func (m mutStub) Name() string          { return m.name }
 func (m mutStub) Description() string   { return "stub" }
 func (mutStub) Mode() ToolMode          { return Exclusive }
+func (mutStub) Mutates() bool           { return true }
 func (mutStub) Schema() json.RawMessage { return json.RawMessage(`{}`) }
 func (mutStub) Run(context.Context, json.RawMessage) (string, error) {
 	return "ok", nil

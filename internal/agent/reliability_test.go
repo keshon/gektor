@@ -181,12 +181,16 @@ func TestExhaustedCheckpointFallsBackToMechanicalProjection(t *testing.T) {
 	}
 }
 
+type archiveHintStub struct{ readStub }
+
+func (archiveHintStub) ArchiveHint() string { return "archive retrieval hint" }
+
 func TestResumedCompactionPromptsArchiveRetrieval(t *testing.T) {
 	h := compactHistory(longHistory(12, 200), 2)
 	notice := h[2].Content
-	a := New(Config{Tools: NewRegistry(readStub{name: "read_history"})})
+	a := New(Config{Tools: NewRegistry(archiveHintStub{readStub{name: "read_history"}})})
 	req := a.modelRequest(h)
-	if !strings.Contains(req.Messages[2].Content, archiveRecoveryHint) || h[2].Content != notice {
+	if !strings.Contains(req.Messages[2].Content, "archive retrieval hint") || h[2].Content != notice {
 		t.Fatal("archive retrieval guidance should appear only in the outgoing request")
 	}
 	a = New(Config{Tools: NewRegistry()})

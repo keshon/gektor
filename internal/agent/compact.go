@@ -8,9 +8,7 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
-// pruneMinimumTokens stops compaction from firing on small windows: below
-// this many prompt tokens there is nothing worth summarizing and the churn
-// costs more than it saves.
+// pruneMinimumTokens keeps large-window compaction from firing on small gains.
 const pruneMinimumTokens = 20000
 
 // projectPrompt anchors the estimate to the last provider count and adds
@@ -29,12 +27,10 @@ func (a *Agent) effectiveMaxTokens(lastPromptTokens int) int {
 	}
 	promptEstimate := lastPromptTokens
 	if promptEstimate <= 0 {
-		// First call, nothing measured yet. System prompt + tool schemas
-		// alone are routinely 1000+ tokens (we've seen 1135 in practice)
-		// — don't assume zero just because we haven't measured it.
+		// System prompt and tool schemas alone are routinely over 1000 tokens.
 		promptEstimate = 1536
 	}
-	const safetyMargin = 256 // chat template / role overhead, not exact
+	const safetyMargin = 256 // chat template and role overhead
 	room := a.cfg.ContextLimit - promptEstimate - safetyMargin
 	if room < 1 {
 		room = 1 // the backend reports an overflow if even this cannot fit
@@ -45,43 +41,25 @@ func (a *Agent) effectiveMaxTokens(lastPromptTokens int) int {
 	return room
 }
 
-// The threshold is a share of the full input+output context window. Input
-// is projected before sending; the remaining output budget is capped separately.
+// defaultCompactAtPercent is a share of the full input and output window.
 const defaultCompactAtPercent = 85
 
-// compactionCooldown is how much the prompt must grow past the size that
-// triggered the last compaction before another threshold pass is worth its
-// price. A share of the window, floored so a small window is not re-read
-// every single step.
-//
-// Compaction rewrites history from the notice onward, so a backend that
-// caches prompts re-reads everything. Without a cooldown, a run whose
-// keep-window alone sits above the threshold compacts on every step
-// forever: each pass drops one group and the next step adds one back, the
-// notice's own step count changes, and the prompt prefix changes with it.
-// Measured against a real loop, that turned 9 of 12 steps into full
-// re-reads. The fix is not to compact less eagerly but to stop paying for a
-// pass that cannot help: if one pass left us above the line, the next will
-// too, because the only difference is one step of work.
-//
-// Overflow recovery (handleChatError) is unaffected and still compacts hard
-// and immediately, so being late to the threshold costs a warning-free
-// steady state rather than an overflow.
+// compactionCooldown is how much the prompt must grow past the last
+// compaction before another pass is worth its price. Compaction rewrites
+// history from the notice onward, so a caching backend re-reads everything.
+// Without a cooldown, a keep-window above the threshold compacts every step:
+// each pass drops one group, the next adds one back, and the notice changes.
+// One measured loop turned 9 of 12 steps into full re-reads. Overflow recovery
+// still compacts immediately.
 const compactionCooldownNumerator = 20
 
 func (a *Agent) compactionCooldown() int {
 	return max(a.cfg.ContextLimit/compactionCooldownNumerator, 512)
 }
 
-// maybeCompact drops old step groups once the prompt passes the
-// threshold, and may do so more than once in a run — a long run that
-// compacted at step 12 and then grew again is in exactly the state
-// compaction exists for. How often it may do so is bounded by
-// compactionCooldown.
-//
-// compactHistory returns its input unchanged when there is nothing left
-// to drop, which is what stops a full history from being compacted every
-// step to no effect.
+// maybeCompact drops old step groups after the prompt passes the threshold. It
+// may run again later in a long run, bounded by compactionCooldown; an
+// unchanged history stops it from repeating to no effect.
 func (a *Agent) maybeCompact(ctx context.Context, history *[]llm.Message, usage llm.Usage, st *runState) bool {
 	if a.cfg.ContextLimit <= 0 || a.cfg.CompactKeepSteps <= 0 || usage.PromptTokens <= 0 {
 		return false
@@ -118,11 +96,8 @@ func (a *Agent) maybeCompact(ctx context.Context, history *[]llm.Message, usage 
 	a.compactContext(*history, compacted)
 	*history = compacted
 	st.lastCompactTokens = usage.PromptTokens
-	// Report the compaction. The notice lives in the model's history, so
-	// without this an observer sees a transcript holding turns the model can
-	// no longer read, with nothing saying where they went. The text is the
-	// notice itself rather than a second rendering of it, so the two cannot
-	// disagree.
+	// Put the notice itself on the event stream so observers know where the
+	// dropped turns went.
 	if len(compacted) > 2 && strings.HasPrefix(compacted[2].Content, harnessPrefix) {
 		a.notifyNudge(NudgeCompact, compacted[2].Content)
 	}

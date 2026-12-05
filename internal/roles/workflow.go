@@ -102,7 +102,6 @@ func WorkflowAuthor(e Env, recipePath, stateFile string) (*agent.Agent, error) {
 		toolfiles.Operation{Operation: filecontract.Operation{Service: files.Service{WS: e.WS}, Kind: "archive_list"}},
 		toolimages.NewOperation(e.WS, "inspect"), toolimages.NewOperation(e.WS, "preview"),
 	)
-	cfg.MutatingTools = []string{"workflow_save"}
 	cfg.Verify = validation.verifySaved
 	cfg.MaxSteps = e.MaxSteps
 	if cfg.MaxSteps <= 0 || cfg.MaxSteps > 16 {

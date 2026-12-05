@@ -47,6 +47,16 @@ func (a *Agent) mayRunCall(name string, args json.RawMessage) bool {
 	return false
 }
 
+// callMutates reports whether a successful call counts as a workspace mutation
+// when no observer measured it.
+func (a *Agent) callMutates(call llm.ToolCall) bool {
+	if slices.Contains(a.cfg.MutatingTools, call.Name) {
+		return true
+	}
+	mutator := a.cfg.Tools.MutatorOf(call.Name)
+	return mutator != nil && mutator.Mutates()
+}
+
 // validateToolCalls runs serially before any calls are admitted, so newly found
 // scoped instructions can withhold mutations before execution begins.
 func (a *Agent) validateToolCalls(entries []toolExecution, finishReason string, history []llm.Message) []string {
@@ -350,7 +360,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		} else if !entry.withheld {
 			if !st.observing {
 				// Embedders may omit the workspace observer.
-				if slices.Contains(a.cfg.MutatingTools, call.Name) {
+				if a.callMutates(call) {
 					st.mutationCount++
 					args := parseToolArguments(call.Arguments)
 					st.addPaths(args.changedPaths())
@@ -398,10 +408,12 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 				ToolStatus:   status,
 				ChangedPaths: slices.Clone(effectPaths),
 			}
-			if entry.executed && !failed && a.cfg.Catalog != nil && call.Name == "enable_capability" {
-				for _, state := range a.cfg.Catalog.Save() {
-					if content == CapabilityCatalog(state) {
-						message.Harness = "capability_catalog:" + state.Fingerprint
+			if entry.executed && !failed && a.cfg.Catalog != nil {
+				activator := a.cfg.Tools.CatalogActivatorOf(call.Name)
+				if activator != nil {
+					fingerprint, ok := activator.CatalogFingerprint(content)
+					if ok {
+						message.Harness = capabilityCatalogPrefix + fingerprint
 					}
 				}
 			}
