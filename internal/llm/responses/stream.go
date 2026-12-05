@@ -17,7 +17,7 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
-func (c *Client) responses(ctx context.Context, req llm.ChatRequest, onReasoning, onContent func(string)) (llm.ChatResponse, error) {
+func (c *Client) complete(ctx context.Context, req llm.ChatRequest, onReasoning, onContent func(string)) (llm.ChatResponse, error) {
 	body, fallback, err := c.buildRequest(req)
 	if err != nil {
 		return llm.ChatResponse{}, err

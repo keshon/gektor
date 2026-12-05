@@ -61,11 +61,11 @@ func New(baseURL, model, scope string, token func(context.Context) (string, erro
 }
 
 func (c *Client) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
-	return c.responses(ctx, req, nil, nil)
+	return c.complete(ctx, req, nil, nil)
 }
 
 func (c *Client) Stream(ctx context.Context, req llm.ChatRequest, r, t func(string)) (llm.ChatResponse, error) {
-	return c.responses(ctx, req, r, t)
+	return c.complete(ctx, req, r, t)
 }
 
 func (c *Client) UsageTotals() (int, int, int) {

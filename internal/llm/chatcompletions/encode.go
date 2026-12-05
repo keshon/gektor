@@ -82,3 +82,15 @@ func encodeMessages(messages []llm.Message, allowImages bool) ([]wireMessage, er
 	}
 	return out, nil
 }
+
+// encodeArguments is the outgoing counterpart to llm.NormalizeArguments:
+// this wire format carries function.arguments as a JSON-encoded string, so
+// re-wrap our internal object form before sending it.
+func encodeArguments(args json.RawMessage) json.RawMessage {
+	wrapped, err := json.Marshal(string(args))
+	if err != nil {
+		return json.RawMessage(`"{}"`)
+	}
+
+	return json.RawMessage(wrapped)
+}

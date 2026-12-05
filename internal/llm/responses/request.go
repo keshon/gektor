@@ -3,6 +3,7 @@ package responses
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/keshon/gektor/internal/llm"
@@ -178,4 +179,12 @@ func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 	body, err := json.Marshal(wire)
 
 	return body, fallback, err
+}
+
+func encodeImage(path string) (string, error) {
+	if strings.EqualFold(filepath.Ext(path), ".bmp") {
+		return "", fmt.Errorf("ChatGPT image input does not support BMP; convert %q to PNG", path)
+	}
+
+	return llm.EncodeImageFile(path)
 }
