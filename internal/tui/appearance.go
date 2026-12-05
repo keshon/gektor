@@ -138,7 +138,7 @@ func (m *Model) applicationAction(command string) bool {
 		return true
 	case command == "/spend" || command == "/spend-sync":
 		m.chrome.CloseHeader()
-		m.openSpend(command == "/spend-sync")
+		m.openSpend()
 		return true
 	case strings.HasPrefix(command, "/theme "):
 		name := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(command, "/theme ")))

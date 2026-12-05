@@ -31,11 +31,14 @@ type Config struct {
 }
 
 type Account struct {
-	Endpoint  string          `json:"endpoint"`
-	LimitUSD  string          `json:"limit_usd,omitempty"`
-	Disabled  bool            `json:"disabled,omitempty"`
-	SyncAfter int64           `json:"sync_after_unix_micro,omitempty"`
-	Rates     map[string]Rate `json:"rates,omitempty"`
+	Endpoint       string          `json:"endpoint"`
+	LimitUSD       string          `json:"limit_usd,omitempty"`
+	BalanceMode    bool            `json:"balance_mode,omitempty"`
+	BudgetRevision int64           `json:"budget_revision,omitempty"`
+	Disabled       bool            `json:"disabled,omitempty"`
+	Soft429        bool            `json:"soft_429,omitempty"`
+	SyncAfter      int64           `json:"sync_after_unix_micro,omitempty"`
+	Rates          map[string]Rate `json:"rates,omitempty"`
 }
 
 // Rates are USD per million tokens. Omitted cache prices mean the input rate.
@@ -111,9 +114,12 @@ func (c Config) validate() error {
 			return fmt.Errorf("spend account %q needs a unique HTTPS API root and an ID without spaces", id)
 		}
 		endpoints[a.Endpoint] = true
+		if a.BalanceMode && a.LimitUSD == "" {
+			return fmt.Errorf("spend account %q: balance mode requires a balance", id)
+		}
 		if a.LimitUSD != "" {
 			n, err := usd(a.LimitUSD)
-			if err != nil || n == 0 {
+			if err != nil || (n == 0 && !a.BalanceMode) {
 				return fmt.Errorf("spend account %q: limit_usd must be a positive USD amount (up to two decimal places) or omitted", id)
 			}
 		}
@@ -153,6 +159,14 @@ func SaveAccount(path, id string, settings Account) error {
 	if err != nil {
 		return err
 	}
+	err = cfg.updateAccount(id, settings, time.Now())
+	if err != nil {
+		return err
+	}
+	return cfg.save(path)
+}
+
+func (cfg *Config) updateAccount(id string, settings Account, now time.Time) error {
 	boundID, account := cfg.Match(settings.Endpoint)
 	if boundID != "" && boundID != id {
 		return fmt.Errorf("this API root is already bound to spend account %q", boundID)
@@ -166,17 +180,18 @@ func SaveAccount(path, id string, settings Account) error {
 
 	account.Endpoint = settings.Endpoint
 	account.LimitUSD = settings.LimitUSD
+	account.BalanceMode = settings.BalanceMode
+	account.Soft429 = settings.Soft429
 	// The previous baseline may omit spend while tracking was off.
 	if account.Disabled && !settings.Disabled {
-		account.SyncAfter = time.Now().UnixMicro()
+		account.SyncAfter = now.UnixMicro()
 	}
 	account.Disabled = settings.Disabled
 	cfg.Accounts[id] = account
-	err = cfg.validate()
-	if err != nil {
-		return err
-	}
+	return cfg.validate()
+}
 
+func (cfg Config) save(path string) error {
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err

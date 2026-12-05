@@ -96,7 +96,7 @@ func TestMissingPreferencesUseDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if preferences != (Preferences{Version: 1}) {
+	if preferences != (Preferences{Version: 1, Harness: Harness{Steering: true}}) {
 		t.Fatalf("missing-file defaults = %+v", preferences)
 	}
 }

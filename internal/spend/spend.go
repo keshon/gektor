@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -68,9 +69,36 @@ func Open(path, id string, account Account) (*Meter, error) {
 
 func (m *Meter) Close() error      { return m.db.Close() }
 func (m *Meter) AccountID() string { return m.id }
+func (m *Meter) capped() bool      { return m.limit > 0 || m.account.BalanceMode }
 
 // Keep the old no-reset key so existing reconciliations survive the upgrade.
 const budgetKey int64 = -62135596800000000 // time.Time{}.UnixMicro()
+
+func (m *Meter) budgetKey() int64 {
+	if m.account.BudgetRevision != 0 {
+		return m.account.BudgetRevision
+	}
+	return budgetKey
+}
+
+func (m *Meter) stageBaseline(ctx context.Context, amount string, now time.Time) (int64, error) {
+	n, err := usd(amount)
+	if err != nil {
+		return 0, err
+	}
+
+	// Legacy monthly keys are positive. Never overwrite a staged revision.
+	cutoff := now.UnixMicro()
+	revision := -cutoff
+	var staged int64
+	err = m.db.QueryRowContext(ctx, totals+`INSERT INTO spend_sync(account,period,through,amount)
+ SELECT ?1,?3,?4,?5 FROM ledger WHERE ?4>=cutoff AND pending=0
+ RETURNING period`, m.id, m.budgetKey(), revision, cutoff, n).Scan(&staged)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, errors.New("starting amount not saved: check for pending requests or a newer reconciliation")
+	}
+	return staged, err
+}
 
 // Sync replaces the account's baseline. Recover permits clearing an
 // abandoned pending entry; the operator must first stop all relevant runs.
@@ -87,7 +115,7 @@ func (m *Meter) Sync(ctx context.Context, amount string, through, now time.Time,
    SELECT 1 FROM spend_calls WHERE account=?1 AND state='pending' AND started<=?3
    AND started>COALESCE((SELECT through FROM spend_sync WHERE account=?1 AND period=?2),?2-1)
  ) ON CONFLICT(account,period) DO UPDATE SET through=excluded.through,amount=excluded.amount
- WHERE excluded.through>=spend_sync.through`, m.id, budgetKey, through.UnixMicro(), n, recoverPending)
+ WHERE excluded.through>=spend_sync.through`, m.id, m.budgetKey(), through.UnixMicro(), n, recoverPending)
 	if err != nil {
 		return err
 	}
@@ -108,30 +136,35 @@ const totals = `WITH bounds AS (
         COUNT(CASE WHEN state='pending' THEN 1 END) AS pending,
         COUNT(CASE WHEN state='unpriced' THEN 1 END) AS unpriced,
         COUNT(CASE WHEN state='bounded' THEN 1 END) AS bounded,
+        COUNT(CASE WHEN state='uncertain_429' THEN 1 END) AS uncertain429,
         COUNT(CASE WHEN state IN ('estimated','partial') THEN 1 END) AS estimated
  FROM spend_calls LEFT JOIN bounds ON TRUE
  WHERE account=?1 AND started>cutoff
 ), ledger AS (
- SELECT delta,pending,unpriced,bounded,estimated,bounds.baseline,bounds.cutoff FROM totals CROSS JOIN bounds
+ SELECT delta,pending,unpriced,bounded,estimated,uncertain429,bounds.baseline,bounds.cutoff FROM totals CROSS JOIN bounds
 ) `
 
 type Snapshot struct {
 	Account                               string
 	Baseline, Delta, Limit                int64
-	Synced, NeedsResync                   bool
+	Synced, NeedsResync, Soft429          bool
+	BalanceMode                           bool
+	Uncertain429                          int
 	Through                               time.Time
 	Pending, Unpriced, Bounded, Estimated int
 }
 
-func (s Snapshot) Total() int64   { return s.Baseline + s.Delta }
-func Dollars(amount int64) string { return fmt.Sprintf("$%.2f", float64(amount)/micro) }
+func (s Snapshot) Total() int64     { return s.Baseline + s.Delta }
+func (s Snapshot) Remaining() int64 { return max(0, s.Limit-s.Total()) }
+func (s Snapshot) capped() bool     { return s.Limit > 0 || s.BalanceMode }
+func Dollars(amount int64) string   { return fmt.Sprintf("$%.2f", float64(amount)/micro) }
 
 func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
-	s := Snapshot{Account: m.id, Limit: m.limit}
+	s := Snapshot{Account: m.id, Limit: m.limit, Soft429: m.account.Soft429, BalanceMode: m.account.BalanceMode}
 	var baseline sql.NullInt64
 	var cutoff int64
-	err := m.db.QueryRowContext(ctx, totals+`SELECT baseline,cutoff,delta,pending,unpriced,bounded,estimated FROM ledger`, m.id, budgetKey).
-		Scan(&baseline, &cutoff, &s.Delta, &s.Pending, &s.Unpriced, &s.Bounded, &s.Estimated)
+	err := m.db.QueryRowContext(ctx, totals+`SELECT baseline,cutoff,delta,pending,unpriced,bounded,estimated,uncertain429 FROM ledger`, m.id, m.budgetKey()).
+		Scan(&baseline, &cutoff, &s.Delta, &s.Pending, &s.Unpriced, &s.Bounded, &s.Estimated, &s.Uncertain429)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -148,25 +181,26 @@ func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
 	// While capped, another in-flight request must finish before admission.
 	var id int64
 	err := m.db.QueryRowContext(ctx, totals+`INSERT INTO spend_calls(account,started,state)
- SELECT ?1,?3,'pending' FROM ledger WHERE ?3>cutoff AND (?4=0 OR
- (baseline IS NOT NULL AND cutoff>=?5 AND baseline+delta<?4 AND pending=0 AND unpriced=0 AND estimated=0))
- RETURNING id`, m.id, budgetKey, now.UnixMicro(), m.limit, m.account.SyncAfter).Scan(&id)
+ SELECT ?1,?3,'pending' FROM ledger WHERE ?3>cutoff AND (NOT ?7 OR
+ (baseline IS NOT NULL AND cutoff>=?5 AND baseline+delta<?4 AND pending=0 AND unpriced=0 AND estimated=0
+  AND (?6 OR uncertain429=0)))
+ RETURNING id`, m.id, m.budgetKey(), now.UnixMicro(), m.limit, m.account.SyncAfter, m.account.Soft429, m.capped()).Scan(&id)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return id, err
 	}
-	return 0, fmt.Errorf("spend limit for %s: request not sent; check the threshold, uncertain usage, and panel cutoff in /usage or `gektor spend status %s`", m.id, m.id)
+	return 0, fmt.Errorf("spend limit for %s: request not sent; check the entered total, limit, and uncertain usage in /usage or `gektor spend status %s`", m.id, m.id)
 }
 
 func (m *Meter) Call(ctx context.Context, model string, call func(context.Context) (llm.ChatResponse, error)) (llm.ChatResponse, error) {
 	rate, priced := m.account.rate(model)
-	if !priced && m.limit > 0 {
+	if !priced && m.capped() {
 		return llm.ChatResponse{}, fmt.Errorf("spend limit for %s: no tariff for %s; request not sent", m.id, model)
 	}
 	id, err := m.begin(ctx, time.Now())
 	if err != nil {
 		return llm.ChatResponse{}, fmt.Errorf("spend: %w", err)
 	}
-	callCtx, attempts := llm.TrackRequestAttempts(ctx, m.limit == 0)
+	callCtx, attempts := llm.TrackRequestAttempts(ctx, !m.capped())
 	response, callErr := call(callCtx)
 	// Cancellation of inference must not cancel completion of the ledger entry.
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 6*time.Second)
@@ -182,6 +216,9 @@ func (m *Meter) Call(ctx context.Context, model string, call func(context.Contex
 	case errors.Is(callErr, llm.ErrStreamUnsupported), rejected:
 		state = "rejected"
 		amount = 0
+	case priced && hasOutput && isAPI && api.Status == http.StatusTooManyRequests && (noUsage || (!unpriced && response.Usage.Estimated)):
+		// Preserve uncertainty; only an explicit policy opts out of the pause.
+		state = "uncertain_429"
 	case !priced || unpriced:
 		state = "unpriced"
 		amount = 0

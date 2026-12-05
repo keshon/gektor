@@ -12,7 +12,7 @@ import (
 )
 
 func runSpend(args []string) error {
-	const help = "usage: gektor spend init | status ACCOUNT | sync ACCOUNT AMOUNT THROUGH_RFC3339 [--recover-pending]"
+	const help = "usage: gektor spend init | status ACCOUNT | sync ACCOUNT AMOUNT [THROUGH_RFC3339 [--recover-pending]]"
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
 		fmt.Println(help)
 		return nil
@@ -27,7 +27,7 @@ func runSpend(args []string) error {
 	}
 
 	recoverPending := args[0] == "sync" && len(args) == 5 && args[4] == "--recover-pending"
-	sync := args[0] == "sync" && (len(args) == 4 || recoverPending)
+	sync := args[0] == "sync" && (len(args) == 3 || len(args) == 4 && args[3] != "--recover-pending" || recoverPending)
 	status := args[0] == "status" && len(args) == 2
 	if !sync && !status {
 		return errors.New(help)
@@ -44,8 +44,8 @@ func runSpend(args []string) error {
 	}
 
 	now := time.Now()
-	var cutoff time.Time
-	if sync {
+	cutoff := now
+	if sync && len(args) >= 4 {
 		cutoff, err = time.Parse(time.RFC3339, args[3])
 		if err != nil {
 			return errors.New("use the panel's inclusive cutoff in RFC3339, e.g. 2026-12-04T18:00:00Z")

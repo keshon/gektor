@@ -178,7 +178,7 @@ func TestPreferencesWithoutHarnessStillLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Harness != (config.Harness{}) {
+	if p.Harness != (config.Harness{Steering: true}) {
 		t.Fatalf("absent harness became %+v", p.Harness)
 	}
 	if err := p.Validate(); err != nil {

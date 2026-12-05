@@ -8,9 +8,23 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/keshon/gektor/internal/llm"
 )
+
+func TestResponseErrorDistinguishesQuotaAndRateLimit(t *testing.T) {
+	for _, code := range []string{"rate_limit_exceeded", "insufficient_quota"} {
+		resp := &http.Response{StatusCode: 429, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":{"code":"` + code + `"}}`))}
+		resp.Header.Set("Retry-After", "3600")
+		resp.Header.Set("Retry-After-Ms", "3000")
+		err := responseError(resp)
+		api, ok := llm.AsAPIError(err)
+		if !ok || api.Code != code || api.Retryable() != (code == "rate_limit_exceeded") || api.RetryAfter != time.Hour {
+			t.Fatalf("code=%s: %+v", code, api)
+		}
+	}
+}
 
 func TestOpenAIClient_RegisteredAsKind(t *testing.T) {
 	c, err := ClientFor("openai", "https://api.openai.com/v1", "gpt-4o-mini")

@@ -63,7 +63,7 @@ func (n Network) Validate() error {
 
 // LoadPreferences reads strict application JSON. A missing file returns version-one defaults.
 func LoadPreferences(path string) (Preferences, error) {
-	preferences := Preferences{Version: 1}
+	preferences := Preferences{Version: 1, Harness: Harness{Steering: true}}
 	file, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return preferences, nil

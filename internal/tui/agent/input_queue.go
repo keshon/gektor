@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,12 +20,11 @@ import (
 // A queue window belongs to one session. Its rows keep their identity even
 // after consumption; those rows remain readable until the window closes.
 type inputQueue struct {
-	session        *harness.Session
-	nextRunVersion uint64
-	view           screen.TableID
-	stateFile      string
-	entries        map[string]queueEntry
-	order          []string
+	session   *harness.Session
+	view      screen.TableID
+	stateFile string
+	entries   map[string]queueEntry
+	order     []string
 }
 
 // Missing rows remain inspectable, but disappearance alone does not prove receipt.
@@ -43,22 +43,58 @@ type inputQueueEdit struct {
 	form      pendingForm
 }
 
+const nextRunPrefix = "next:"
+const maxNextRuns = 64
+
+func (m *Model) hasQueued() bool { return len(m.nextRuns) > 0 }
+
+func (m *Model) enqueueNext(text string, images []string) {
+	m.nextRunID++
+	m.nextRuns = append(m.nextRuns, agent.QueuedInput{ID: m.nextRunID, Message: llm.Message{Role: llm.RoleUser, Content: text, Images: images}})
+}
+
+func (m *Model) removeNext(index int) llm.Message {
+	msg := m.nextRuns[index].Message
+	m.nextRuns = slices.Delete(m.nextRuns, index, index+1)
+	return msg
+}
+
+// Run local commands in order until one needs UI input or starts another turn.
+func (m *Model) advanceNextRuns() tea.Cmd {
+	for m.hasQueued() && m.state == stDone {
+		canAdvance := !m.mcpBusy && !m.clipboardBusy && !m.quit && m.modeChange == nil &&
+			strings.TrimSpace(m.input.Value()) == "" && len(m.draftImages) == 0
+		if !canAdvance {
+			break
+		}
+
+		stateFile, dialog := m.stateFile, m.chrome.DialogID()
+		next := m.removeNext(0)
+		m.input.SetValue(next.Content)
+		m.draftImages = next.Images
+		_, cmd := m.followUp()
+		if cmd != nil || m.stateFile != stateFile || m.chrome.DialogID() != dialog {
+			return cmd
+		}
+	}
+	return nil
+}
+
 func (m *Model) queueSummary() (labels []string, preview string) {
 	var latest llm.Message
 	if m.sess != nil {
 		msg, count, received := m.sess.InputPreview()
 		if count > received {
-			labels = append(labels, fmt.Sprintf("Queued %d", count-received))
+			labels = append(labels, fmt.Sprintf("Steer pending %d", count-received))
 		}
 		if received > 0 {
-			labels = append(labels, fmt.Sprintf("Received %d", received))
+			labels = append(labels, fmt.Sprintf("Steer accepted %d", received))
 		}
 		latest = msg
 	}
 	if m.hasQueued() {
-		// The fallback holds a follow-up for the next run (for example a command).
-		labels = append(labels, "Next run 1")
-		latest = llm.Message{Content: m.queued, Images: m.queuedImages}
+		labels = append(labels, fmt.Sprintf("Next run %d", len(m.nextRuns)))
+		latest = m.nextRuns[len(m.nextRuns)-1].Message
 	}
 	if len(labels) == 0 {
 		return nil, ""
@@ -80,7 +116,7 @@ func (m *Model) openInputQueue() {
 		}
 		delete(m.returnDialogs, edit.dialog)
 	}
-	q := &inputQueue{session: m.sess, stateFile: m.stateFile, nextRunVersion: m.queuedVersion, view: m.chrome.NewTable(), entries: map[string]queueEntry{}}
+	q := &inputQueue{session: m.sess, stateFile: m.stateFile, view: m.chrome.NewTable(), entries: map[string]queueEntry{}}
 	m.showInputQueue(q)
 }
 func (m *Model) showInputQueue(q *inputQueue) {
@@ -103,21 +139,26 @@ func (m *Model) changeQueuedInput(q *inputQueue, id string, value *string) error
 	if m.sess != q.session || m.stateFile != q.stateFile {
 		return fmt.Errorf("this session has changed; copy your edit before closing")
 	}
-	if id == "next" {
-		if m.queuedVersion != q.nextRunVersion || !m.hasQueued() {
+	if raw, ok := strings.CutPrefix(id, nextRunPrefix); ok {
+		inputID, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
 			return agent.ErrInputMissing
 		}
-		if value == nil {
-			m.queued = ""
-			m.queuedImages = nil
-			m.queuedVersion++
-		} else {
-			if strings.TrimSpace(*value) == "" && len(m.queuedImages) == 0 {
-				return fmt.Errorf("message is empty")
+		for i, input := range m.nextRuns {
+			if input.ID != inputID {
+				continue
 			}
-			m.queued = *value
+			if value == nil {
+				m.removeNext(i)
+			} else {
+				if strings.TrimSpace(*value) == "" && len(input.Message.Images) == 0 {
+					return fmt.Errorf("message is empty")
+				}
+				m.nextRuns[i].Message.Content = *value
+			}
+			return nil
 		}
-		return nil
+		return agent.ErrInputMissing
 	}
 	inputID, err := strconv.ParseUint(id, 10, 64)
 	if err != nil || q.session == nil {
@@ -150,8 +191,12 @@ func (m *Model) refreshInputQueue(q *inputQueue) {
 			ids = append(ids, id)
 		}
 	}
-	if m.sess == q.session && m.stateFile == q.stateFile && m.queuedVersion == q.nextRunVersion && m.hasQueued() {
-		active["next"] = queueEntry{QueuedInput: agent.QueuedInput{Message: llm.Message{Content: m.queued, Images: append([]string(nil), m.queuedImages...)}}}
+	if m.sess == q.session && m.stateFile == q.stateFile {
+		for _, input := range m.nextRuns {
+			id := nextRunPrefix + strconv.FormatUint(input.ID, 10)
+			active[id] = queueEntry{QueuedInput: input}
+			ids = append(ids, id)
+		}
 	}
 	for _, id := range q.order {
 		input := q.entries[id]
@@ -159,9 +204,6 @@ func (m *Model) refreshInputQueue(q *inputQueue) {
 		q.entries[id] = input
 	}
 	// Snapshot order follows send order, never map iteration order.
-	if _, ok := active["next"]; ok {
-		ids = append(ids, "next")
-	}
 	for _, id := range ids {
 		if _, exists := q.entries[id]; !exists {
 			q.order = append(q.order, id)
@@ -172,8 +214,8 @@ func (m *Model) refreshInputQueue(q *inputQueue) {
 	rows := []table.Row{}
 	for n, id := range q.order {
 		input := q.entries[id]
-		status := "Queued"
-		if id == "next" {
+		status := "Current run · pending"
+		if strings.HasPrefix(id, nextRunPrefix) {
 			status = "Next run"
 		}
 		if input.Received {

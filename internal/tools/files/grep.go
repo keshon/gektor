@@ -26,19 +26,20 @@ func (Grep) Mode() agent.ToolMode { return agent.Concurrent }
 
 // Idempotent: a search returns the same matches until something mutates.
 func (Grep) Description() string {
-	return "Search recursively with a Go regex, or exact text with literal=true. Returns path:line:content, at most 200 matches; truncates long lines and skips binaries. Context windows merge. Explicit files and directory roots are searched even if ignored."
+	return "Recursive Go regex or literal search. Returns path:line:content with merged context. Skips binaries. Explicit roots bypass ignore rules."
 }
 func (Grep) Schema() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"path": {"type": "string", "description": "file or directory to search; defaults to the workspace root"},
+			"path": {"type": "string", "description": "file or directory; default workspace root"},
 			"pattern": {"type": "string", "description": "regular expression"},
-			"literal": {"type":"boolean", "description":"match exact text instead of regex; avoids escaping punctuation"},
-			"glob": {"type": "string", "description": "optional filename glob filter, e.g. *.go"},
+			"literal": {"type":"boolean", "description":"match pattern as exact text"},
+			"glob": {"type": "string", "description": "filename filter, e.g. *.go"},
+			"max_matches": {"type":"integer", "minimum":1, "maximum":200, "description":"total matching lines; default 200"},
 			"before_context": {"type":"integer","minimum":0,"maximum":10},
 			"after_context": {"type":"integer","minimum":0,"maximum":10},
-			"include_ignored": {"type":"boolean", "description":"include generated and hidden directories; default false"}
+			"include_ignored": {"type":"boolean", "description":"include ignored files and directories"}
 		},
 		"required": ["pattern"],
 		"additionalProperties": false
@@ -58,6 +59,7 @@ type grepArguments struct {
 	Literal        bool   `json:"literal"`
 	Glob           string `json:"glob"`
 	IncludeIgnored bool   `json:"include_ignored"`
+	MaxMatches     int    `json:"max_matches"`
 	Before         int    `json:"before_context"`
 	After          int    `json:"after_context"`
 }
@@ -92,7 +94,7 @@ func (t Grep) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if rel, _ := filepath.Rel(t.WS.Root(), root); rel != "." && dirs != nil && !dirs[rel] {
 		files, dirs = nil, nil
 	}
-	search := grepSearch{pattern: re, before: in.Before, after: in.After}
+	search := grepSearch{pattern: re, before: in.Before, after: in.After, maxMatches: in.MaxMatches}
 	searchPath, _ := t.WS.Relative(in.Path)
 	walkErr := fs.WalkDir(t.WS.FS(), filepath.ToSlash(searchPath), func(name string, entry fs.DirEntry, err error) error {
 		p := filepath.Join(t.WS.Root(), filepath.FromSlash(name))
@@ -106,7 +108,7 @@ func (t Grep) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		if err != nil {
 			return err
 		}
-		if search.matches >= grepMaxMatches {
+		if search.matches >= search.maxMatches {
 			return filepath.SkipAll
 		}
 		if info.IsDir() {
@@ -156,16 +158,22 @@ func (t Grep) Run(ctx context.Context, args json.RawMessage) (string, error) {
 }
 
 func parseGrepArguments(args json.RawMessage) (grepArguments, *regexp.Regexp, error) {
-	var in grepArguments
-	if err := json.Unmarshal(args, &in); err != nil {
+	in := grepArguments{MaxMatches: grepMaxMatches}
+	err := json.Unmarshal(args, &in)
+	if err != nil {
 		return in, nil, fmt.Errorf("bad arguments: %w", err)
 	}
-	if err := agent.RejectUnknownFields(args, "path", "pattern", "literal", "glob", "include_ignored", "before_context", "after_context"); err != nil {
+	err = agent.RejectUnknownFields(args, "path", "pattern", "literal", "glob", "include_ignored", "max_matches", "before_context", "after_context")
+	if err != nil {
 		return in, nil, err
 	}
 	if in.Before < 0 || in.Before > 10 || in.After < 0 || in.After > 10 {
 		return in, nil, fmt.Errorf("before_context and after_context must be between 0 and 10")
 	}
+	if in.MaxMatches < 1 || in.MaxMatches > grepMaxMatches {
+		return in, nil, fmt.Errorf("max_matches must be between 1 and %d", grepMaxMatches)
+	}
+
 	if strings.TrimSpace(in.Path) == "" {
 		in.Path = "."
 	}

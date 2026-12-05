@@ -32,7 +32,7 @@ func (c *lifecycleClient) Chat(_ context.Context, request llm.ChatRequest) (llm.
 	return llm.ChatResponse{Message: message}, nil
 }
 
-func lifecycleConfig(t *testing.T, client *lifecycleClient) harness.Config {
+func lifecycleConfig(t *testing.T, client llm.Client) harness.Config {
 	t.Helper()
 	procs := toolbackground.New()
 	t.Cleanup(procs.StopAll)

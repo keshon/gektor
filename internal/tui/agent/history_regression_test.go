@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,6 +50,110 @@ func TestHistoryAuditFinalStepKeepsFullStreamedResponse(t *testing.T) {
 	harness.EmitStep(emitter, "", 0, llm.Message{Role: llm.RoleAssistant, Content: body}, false, 25)
 	if len(m.transcript.blocks) != 1 || m.transcript.blocks[0].text != body {
 		t.Fatal("complete streamed response replaced by truncated final step")
+	}
+}
+
+func TestSteerAndLaterAcrossRealSessionRuns(t *testing.T) {
+	root := t.TempDir()
+	ws, err := workspace.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.Close() })
+	const steer = "Do not create stale.txt."
+	const later = "Report whether stale.txt exists."
+	const last = "Summarize what changed."
+	entered, release := make(chan struct{}), make(chan struct{})
+	calls := 0
+	client := scriptClient(func(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
+		calls++
+		switch calls {
+		case 1:
+			close(entered)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return llm.ChatResponse{}, ctx.Err()
+			}
+			return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
+				{ID: "obsolete", Name: "write_file", Arguments: []byte(`{"path":"stale.txt","content":"old intent"}`)},
+			}}}, nil
+		case 2, 3, 4:
+			hasSteer, hasLater, hasLast, withheld := false, false, false, false
+			for _, msg := range req.Messages {
+				hasSteer = hasSteer || (msg.Role == llm.RoleUser && msg.Content == steer)
+				hasLater = hasLater || (msg.Role == llm.RoleUser && msg.Content == later)
+				hasLast = hasLast || (msg.Role == llm.RoleUser && msg.Content == last)
+				withheld = withheld || (msg.ToolCallID == "obsolete" && msg.ToolStatus == "skipped_for_input")
+			}
+			if !hasSteer || !withheld || hasLater != (calls >= 3) || hasLast != (calls == 4) {
+				return llm.ChatResponse{}, fmt.Errorf("call %d: steer=%v later=%v last=%v withheld=%v", calls, hasSteer, hasLater, hasLast, withheld)
+			}
+			return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "Done."}}, nil
+		default:
+			return llm.ChatResponse{}, errors.New("unexpected additional model call")
+		}
+	})
+	m := sizeModel(t, testModel())
+	m.steering = true
+	m.stateFile = filepath.Join(t.TempDir(), "state.json")
+	m.newSession = func(task, path string, _ []string) (*harness.Session, error) {
+		return harness.New(harness.Config{Task: task, StateFile: path, Env: roles.Env{Client: client, WS: ws}})
+	}
+	done := make(chan doneMsg, 2)
+	m.send = func(msg tea.Msg) {
+		if d, ok := msg.(doneMsg); ok {
+			done <- d
+		}
+	}
+	t.Cleanup(func() {
+		m.cancel()
+		m.workers.Wait()
+	})
+	if err := m.startInitial("Create stale.txt", nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("initial model request never started")
+	}
+	m.input.SetValue("/comp")
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if firstNext(m).Content != "/compact" {
+		t.Fatalf("expected /compact at the head of the queue, got %q", firstNext(m).Content)
+	}
+	for _, text := range []string{later, last} {
+		m.input.SetValue(text)
+		m.testKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+	m.input.SetValue(steer)
+	m.handleEnter()
+	close(release)
+	for run := 1; run <= 3; run++ {
+		select {
+		case d := <-done:
+			if d.err != nil {
+				t.Fatalf("run %d: %v", run, d.err)
+			}
+			m.testUpdate(d)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("run %d never completed", run)
+		}
+	}
+	if m.hasQueued() {
+		t.Fatal("next-run queue did not drain")
+	}
+	compacted := false
+	for _, block := range m.transcript.blocks {
+		compacted = compacted || strings.Contains(block.text, "nothing to compact") || strings.Contains(block.text, "- compacted:")
+	}
+	if !compacted {
+		t.Fatal("queued local command did not run")
+	}
+	if _, err := os.Stat(filepath.Join(root, "stale.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("obsolete write reached the workspace: %v", err)
 	}
 }
 

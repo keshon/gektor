@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -31,6 +32,15 @@ func (m *Model) headerBadges() []screen.Badge {
 			phase = "REPLY"
 		case "retry":
 			phase = "RETRY"
+			if m.progress.RetryReason == "rate_limit" || m.progress.RetryStatus == 429 {
+				phase = "429 RETRY"
+			}
+			if ms := m.progress.RetryDelayMS; ms > 0 {
+				remaining := time.Duration(ms)*time.Millisecond - time.Since(m.progressStarted)
+				if remaining > 0 {
+					phase += fmt.Sprintf(" %ds", (remaining-1)/time.Second+1)
+				}
+			}
 		case "checkpoint":
 			phase = "COMPACT"
 		}
@@ -229,7 +239,7 @@ func (m *Model) badgeItems(menu string) []screen.MenuItem {
 	idle := m.state == stDone
 	switch menu {
 	case "steering":
-		return []screen.MenuItem{{Text: "Steering", Command: "toggle-steering", Enabled: true}}
+		return []screen.MenuItem{{Text: "Skip pending tools", Command: "toggle-steering", Enabled: true}}
 	case "mode":
 		return []screen.MenuItem{{Text: "ACT   Execute changes with tools", Command: "/mode act", Enabled: idle}, {Text: "PLAN  Read-only exploration and planning", Command: "/mode plan", Enabled: idle}}
 	case "activity":

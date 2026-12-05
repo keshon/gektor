@@ -19,21 +19,19 @@ func (m *Model) supportsSpend() bool {
 	return err == nil && supported
 }
 
-func (m *Model) openSpend(reconcile bool) {
+func (m *Model) openSpend() {
 	switch {
 	case !m.supportsSpend():
 		m.chrome.Open("API spend", []string{"Available for HTTPS OpenAI-compatible and OpenRouter API connections, not ChatGPT plans or local providers."})
 	case !m.toolsIdle():
 		m.chrome.Open("API spend", []string{"Finish or stop the current run before changing spend settings."})
-	case reconcile:
-		m.openSpendSync()
 	default:
 		m.openSpendSettings()
 	}
 }
 
 func (m *Model) openSpendSettings() {
-	path, _, pathErr := spend.Paths()
+	path, ledger, pathErr := spend.Paths()
 	if pathErr != nil {
 		m.chrome.Open("API spend", []string{pathErr.Error()})
 		return
@@ -46,29 +44,45 @@ func (m *Model) openSpendSettings() {
 
 	endpoint := m.launch.BackendURL
 	id, account := cfg.Match(endpoint)
-	existing := id != ""
-	if !existing {
+	if id == "" {
 		id = "api-spend"
 		if strings.TrimRight(endpoint, "/") == "https://api.openai.com/v1" {
 			id = "openai-personal"
+		}
+		base := id
+		for n := 2; ; n++ {
+			if _, taken := cfg.Accounts[id]; !taken {
+				break
+			}
+			id = fmt.Sprintf("%s-%d", base, n)
 		}
 	}
 	tracking := "on"
 	if account.Disabled {
 		tracking = "off"
 	}
+	mode, limit := "spent", account.LimitUSD
+	if account.BalanceMode {
+		mode, limit = "balance", ""
+	}
 	dialog := screen.Form{
 		Title: "API spend",
-		Hint:  "Leave the limit blank to monitor only. The spend total does not reset automatically.",
+		Hint:  "Enter fresh amounts from your provider to start counting from now. No automatic billing reset. A blank limit means no stop threshold.",
 		Fields: []form.Field{
+			{Key: "mode", Label: "Mode", Value: mode},
+			{Key: "amount", Label: "Already spent (USD)"},
+			{Key: "limit", Label: "Limit (USD)", Value: limit},
+			{Key: "balance", Label: "Current balance (USD)"},
 			{Key: "tracking", Label: "Track API spend", Value: tracking},
-			{Key: "limit", Label: "Stop at (USD, optional)", Value: account.LimitUSD},
-			{Key: "account", Label: "Spend account ID", Value: id, ReadOnly: existing},
-			{Key: "endpoint", Label: "API root", Value: endpoint, ReadOnly: true},
 		},
-		Choices:       map[string][]string{"tracking": {"on", "off"}},
-		InlineChoices: map[string]int{"tracking": 2},
-		ApplyLabel:    "Save and restart",
+		Choices:       map[string][]string{"tracking": {"on", "off"}, "mode": {"spent", "balance"}},
+		InlineChoices: map[string]int{"tracking": 2, "mode": 2},
+		ShowWhen: map[string][]form.Condition{
+			"amount":  {{Key: "mode", Value: "spent"}},
+			"limit":   {{Key: "mode", Value: "spent"}},
+			"balance": {{Key: "mode", Value: "balance"}},
+		},
+		ApplyLabel: "Save and restart",
 	}
 	restart := m.application != nil && !m.application.Temporary
 	if !restart {
@@ -82,15 +96,18 @@ func (m *Model) openSpendSettings() {
 		if restart && m.workflows != nil && m.workflows.Dirty() {
 			return fmt.Errorf("save or discard the retained workflow before restarting")
 		}
-		settings := account
-		settings.Endpoint = endpoint
-		settings.Disabled = values["tracking"] == "off"
-		if !settings.Disabled {
-			settings.LimitUSD = strings.TrimSpace(values["limit"])
+		amountField := "amount"
+		balanceMode := values["mode"] == "balance"
+		if balanceMode {
+			amountField = "balance"
 		}
-		accountID := id
-		if !existing {
-			accountID = strings.TrimSpace(values["account"])
+		input := spend.BudgetUpdate{
+			AccountID:      id,
+			Endpoint:       endpoint,
+			Disabled:       values["tracking"] == "off",
+			BalanceMode:    balanceMode,
+			StartingAmount: strings.TrimSpace(values[amountField]),
+			LimitUSD:       strings.TrimSpace(values["limit"]),
 		}
 
 		var snapshot *ModeChange
@@ -101,7 +118,9 @@ func (m *Model) openSpendSettings() {
 			}
 			snapshot.Preferences = m.application.Preferences
 		}
-		err = spend.SaveAccount(path, accountID, settings)
+		ctx, cancel := context.WithTimeout(m.base, 2*time.Second)
+		defer cancel()
+		err = spend.SaveBudget(ctx, path, ledger, input)
 		if err != nil {
 			return fmt.Errorf("saving spend settings: %w", err)
 		}
@@ -112,46 +131,6 @@ func (m *Model) openSpendSettings() {
 		}
 		m.modeChange = snapshot
 		m.commands = append(m.commands, tea.Quit)
-		return nil
-	})
-}
-
-func (m *Model) openSpendSync() {
-	var meter *spend.Meter
-	if client, ok := m.launch.Env.Client.(interface{ SpendMeter() *spend.Meter }); ok {
-		meter = client.SpendMeter()
-	}
-	if meter == nil {
-		m.chrome.Open("Sync API spend", []string{"Turn on tracking in /spend first, then sync the total from your provider panel."})
-		return
-	}
-
-	hint := meter.AccountID() + " · Enter the panel total and the time through which it includes charges."
-	m.openForm(screen.Form{
-		Title:      "Sync API spend",
-		Hint:       hint,
-		ApplyLabel: "Sync panel total",
-		Fields: []form.Field{
-			{Key: "amount", Label: "Already spent (USD)"},
-			{Key: "through", Label: "Panel cutoff (RFC3339)"},
-		},
-	}, func(values map[string]string) error {
-		if !m.toolsIdle() {
-			return fmt.Errorf("finish or stop the current run first")
-		}
-		through, err := time.Parse(time.RFC3339, strings.TrimSpace(values["through"]))
-		if err != nil {
-			return fmt.Errorf("enter the panel's cutoff with timezone, for example 2026-12-04T18:00:00Z")
-		}
-
-		ctx, cancel := context.WithTimeout(m.base, 2*time.Second)
-		defer cancel()
-		amount := strings.TrimSpace(values["amount"])
-		err = meter.Sync(ctx, amount, through, time.Now(), false)
-		if err != nil {
-			return err
-		}
-		m.chrome.Open("API spend synced", []string{"Panel total saved. See /usage for the updated estimate."})
 		return nil
 	})
 }

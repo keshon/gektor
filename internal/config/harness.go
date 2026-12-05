@@ -8,7 +8,7 @@ const UnlimitedSteps = 999999
 // Harness stores operator preferences for execution, independently of the model.
 type Harness struct {
 	MaxSteps         int  `json:"max_steps,omitempty"`
-	Steering         bool `json:"steering,omitempty"`
+	Steering         bool `json:"steering"`
 	DelegateSteps    int  `json:"delegate_steps,omitempty"`
 	DelegateMaxSteps int  `json:"delegate_max_steps,omitempty"`
 }

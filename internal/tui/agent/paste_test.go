@@ -15,12 +15,12 @@ func TestMultilinePasteWaitsForEnterInConversationStates(t *testing.T) {
 		m.testUpdate(tea.PasteStartMsg{})
 		m.testUpdate(tea.PasteMsg{Content: text})
 		m.testUpdate(tea.PasteEndMsg{})
-		if m.input.Value() != text || m.state != state || m.queued != "" || m.quit {
+		if m.input.Value() != text || m.state != state || m.hasQueued() || m.quit {
 			t.Fatalf("paste changed task in state %d: %q", state, m.input.Value())
 		}
 		if state == stRunning {
 			m.testUpdate(tea.KeyPressMsg{Code: tea.KeyEnter})
-			if m.input.Value() != "" || m.queued != strings.TrimSpace(text) {
+			if m.input.Value() != "" || firstNext(m).Content != strings.TrimSpace(text) {
 				t.Fatal("Enter did not submit pasted draft")
 			}
 		}

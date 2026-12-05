@@ -50,7 +50,8 @@ func (m *Model) openHelp() {
 func helpSections() []helpSection {
 	return []helpSection{
 		{"Input", [][2]string{
-			{"Enter", "Send a message; queue a follow-up while running"},
+			{"Enter", "Send a message; steer the current run while running"},
+			{"Tab", "Queue the draft for the next run while running (unless completing a suggestion)"},
 			{"Ctrl+O", "Insert a new line"},
 			{"Ctrl+V", "Paste text or an image when forwarded by the terminal"},
 			{"Ctrl+T / click tool", "Select tools; Enter opens the inspector"},

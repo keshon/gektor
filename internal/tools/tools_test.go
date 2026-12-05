@@ -48,10 +48,23 @@ func TestNativePackageBaseline(t *testing.T) {
 				d.Description = strings.ReplaceAll(d.Description, "PowerShell source using "+commandrun.ShellName()+". For", "POSIX sh source for")
 			}
 		}
-		a, _ := json.Marshal(expected.Definitions)
-		b, _ := json.Marshal(reg.Defs())
-		if string(a) != string(b) {
-			t.Fatalf("%s tool definitions differ from the reviewed baseline", name)
+		actual := reg.Defs()
+		if len(actual) != len(expected.Definitions) {
+			t.Errorf("%s tool count: got %d, want %d", name, len(actual), len(expected.Definitions))
+			continue
+		}
+		for i, def := range actual {
+			got, err := json.Marshal(def)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := json.Marshal(expected.Definitions[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(want) {
+				t.Errorf("%s tool %d differs from baseline:\ngot  %s\nwant %s", name, i, got, want)
+			}
 		}
 		for tool, mode := range expected.Modes {
 			if reg.ModeOf(tool) != mode {

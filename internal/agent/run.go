@@ -388,15 +388,16 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 			resp, err := llm.MeasureCall(ctx, func() (llm.ChatResponse, error) {
 				return s.Stream(ctx, req, onReasoning, onContent)
 			})
+			hasOutput := shown || resp.Message.Content != "" || resp.Message.Reasoning != "" || len(resp.Message.ToolCalls) > 0
 			switch {
 			case err == nil:
 				return resp, nil
 			case errors.Is(err, llm.ErrStreamUnsupported):
 				// Fall through to the unary path.
-			case !shown && len(resp.Message.ToolCalls) == 0 && (errors.Is(err, llm.ErrIncompleteStream) || llm.IsRetryableTransport(err)):
+			case !hasOutput && (errors.Is(err, llm.ErrIncompleteStream) || llm.IsRetryableTransport(err)):
 				// Nothing reached the screen, so a unary retry is safe.
 				streamFailure = err
-			case !shown && isRetryableAPI(err):
+			case !hasOutput && isRetryableAPI(err):
 				return llm.RetryChat(ctx, a.cfg.Client, req, llm.DefaultRetryPolicy(), err)
 			default:
 				return resp, err

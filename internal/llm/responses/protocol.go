@@ -340,15 +340,7 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 
 	if resp.StatusCode != 200 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		failure := responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"), c.apiKeyRoute)
-		if api, ok := llm.AsAPIError(failure); ok {
-			wait := llm.ParseRetryAfterMs(resp.Header.Get("retry-after-ms"))
-			if wait == 0 {
-				wait = llm.ParseRetryAfter(resp.Header.Get("Retry-After"))
-			}
-			api.RetryAfter = max(api.RetryAfter, wait)
-		}
-		return llm.ChatResponse{}, failure
+		return llm.ChatResponse{}, c.httpFailure(resp, raw)
 	}
 
 	if contentType := resp.Header.Get("Content-Type"); contentType != "" && !strings.Contains(contentType, "text/event-stream") {
@@ -519,6 +511,14 @@ func (c *Client) readResponses(ctx context.Context, req llm.ChatRequest, request
 
 func mustJSON(v any) []byte { raw, _ := json.Marshal(v); return raw }
 
+func (c *Client) httpFailure(resp *http.Response, raw []byte) error {
+	failure := responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"), c.apiKeyRoute)
+	if api, ok := llm.AsAPIError(failure); ok {
+		api.RetryAfter = max(api.RetryAfter, llm.RetryAfterHeaders(resp.Header))
+	}
+	return failure
+}
+
 func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool) error {
 	var detail struct {
 		Code    string `json:"code"`
@@ -550,11 +550,7 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 		if detail.Code != "" {
 			message += " (" + detail.Code + ")"
 		}
-		permanent := false
-		switch detail.Code {
-		case "credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
-			permanent = true
-		}
+		permanent := llm.PermanentQuotaCode(detail.Code)
 		// WebSocket error events can carry an OpenAI code without a status.
 		if status == 0 {
 			switch {
@@ -616,7 +612,10 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 	}
 
 	// Plan limits must not trigger the generic 429 retry loop.
-	if status == 400 || status >= 500 || (status == 429 && detail.Code != "subscription_sharing_usage_limit_exceeded") {
+	if detail.Code == "subscription_sharing_usage_limit_exceeded" {
+		return &llm.APIError{Status: http.StatusTooManyRequests, Code: detail.Code, Body: message, Permanent: true}
+	}
+	if status == 400 || status >= 500 || status == http.StatusTooManyRequests {
 		return &llm.APIError{Status: status, Code: detail.Code, Body: message}
 	}
 

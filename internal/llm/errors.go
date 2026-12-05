@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -88,8 +89,11 @@ func IsAbort(err error) bool {
 
 // IsOverflow reports a context-window-exceeded failure, typed or textual.
 func IsOverflow(err error) bool {
-	if api, ok := AsAPIError(err); ok && api.Overflow {
-		return true
+	if api, ok := AsAPIError(err); ok {
+		// A provider's token-per-minute error is not a full context window.
+		if api.Overflow || api.Status == http.StatusTooManyRequests {
+			return api.Overflow
+		}
 	}
 	return isOverflowText(err)
 }
@@ -144,14 +148,7 @@ func ParseRetryAfterMs(v string) time.Duration {
 	if v == "" {
 		return 0
 	}
-	var ms int
-	if _, err := fmt.Sscanf(v, "%d", &ms); err == nil && ms > 0 {
-		if ms > 300000 {
-			ms = 300000
-		}
-		return time.Duration(ms) * time.Millisecond
-	}
-	return 0
+	return parseRetryCount(v, time.Millisecond)
 }
 
 // ParseRetryAfter reads seconds or HTTP-date from a Retry-After value.
@@ -160,12 +157,8 @@ func ParseRetryAfter(v string) time.Duration {
 	if v == "" {
 		return 0
 	}
-	var secs int
-	if _, err := fmt.Sscanf(v, "%d", &secs); err == nil && secs > 0 {
-		if secs > 300 {
-			secs = 300
-		}
-		return time.Duration(secs) * time.Second
+	if wait := parseRetryCount(v, time.Second); wait > 0 {
+		return wait
 	}
 	if t, err := http.ParseTime(v); err == nil {
 		if d := time.Until(t); d > 0 {
@@ -173,6 +166,32 @@ func ParseRetryAfter(v string) time.Duration {
 		}
 	}
 	return 0
+}
+
+func parseRetryCount(value string, unit time.Duration) time.Duration {
+	n, err := strconv.ParseUint(value, 10, 64)
+	const maxWait = time.Duration(1<<63 - 1)
+	if errors.Is(err, strconv.ErrRange) || err == nil && n > uint64(maxWait/unit) {
+		return maxWait
+	}
+	if err != nil {
+		return 0
+	}
+	return time.Duration(n) * unit
+}
+
+// RetryAfterHeaders uses the longest provider hint when both headers are set.
+func RetryAfterHeaders(headers http.Header) time.Duration {
+	return max(ParseRetryAfterMs(headers.Get("retry-after-ms")), ParseRetryAfter(headers.Get("Retry-After")))
+}
+
+// PermanentQuotaCode distinguishes billing and hard quota errors from throttling.
+func PermanentQuotaCode(code string) bool {
+	switch code {
+	case "credit_balance_exhausted", "insufficient_quota", "billing_hard_limit_reached", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded":
+		return true
+	}
+	return false
 }
 
 // ErrIncompleteStream reports a stream the backend ended early. A caller

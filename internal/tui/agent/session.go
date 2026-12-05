@@ -489,9 +489,7 @@ func (m *Model) startFreshPrompt(task, display string, images []string) error {
 		m.clearContext()
 	}
 	m.input.Restore(composer.Snapshot{History: []string{display}, Index: 1})
-	m.queuedVersion++
-	m.queued = ""
-	m.queuedImages = nil
+	m.nextRuns = nil
 	m.transcript.blocks = nil
 	m.transcript.expanded = nil
 	m.appendBlock(markerBlock("- new task -"))

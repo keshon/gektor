@@ -73,24 +73,23 @@ and OpenRouter connections, not for local inference or ChatGPT subscriptions.
 
 ### Set up and sync in the TUI
 
-1. Open **Settings → API spend…** (`/spend`) with the eligible HTTPS route
-   active. The account is tied to that route; there is no API key field.
-   Turn **Track API spend** on or off. Turning it off disables both logging
-   and the stop threshold without deleting the ledger or settings. Optionally
-   set a stop threshold in USD; leave it blank to monitor only. The spend
-   total does not reset on a calendar and does not track credit expiration.
-2. Save to restart the normal GEKTOR TUI while retaining your conversation and
-   draft. Temporary launches need a manual restart. Other already running
-   instances do not pick up the configuration until they restart.
-3. Stop active runs, wait for charges to appear, and refresh the provider
-   dashboard. Open **Settings → Sync API spend…** (`/spend-sync`) and enter
-   the USD amount already spent against **the same budget** and the timestamp
-   through which the panel includes charges. For example,
-   to spend at most $50 out of an original $100 in credits, sync the amount
-   already spent out of those credits, not the balance left.
-   Enter the cutoff in RFC3339 with a timezone, such as
-   `2026-12-04T18:00:00Z`. GEKTOR adds estimates for calls started after that
-   cutoff. Syncing does not restart the TUI.
+1. Stop active runs, wait for charges to appear, and refresh the provider
+   dashboard. Open **Settings → API spend…** (`/spend`) and enter **Already
+   spent (USD)** and **Limit (USD)** for the same budget. For example, enter
+   `16.91` and `94` if you have spent $16.91 and want to stop at $94 total.
+2. Save. GEKTOR uses the entered amount as the new starting point and adds
+   estimates for requests started after saving. The normal TUI restarts with
+   the conversation and draft retained; temporary launches need a manual
+   restart. Restart any other running instances to apply the new budget.
+3. Alternatively, choose **Balance** mode and enter only the **Current balance
+   (USD)**. The badge shows what is left, counting down to zero. A zero balance
+   blocks the next request; it does not turn the limit off.
+4. Whenever your budget or billing period changes, enter the new amounts yourself
+   (`0` if nothing has been spent). There is no automatic calendar reset. Leave
+   **Already spent** blank to keep counting from the existing total, or leave
+   **Limit** blank to monitor only. **Track API spend** can turn both logging
+   and the stop threshold off without deleting the ledger. `/spend-sync` is an
+   alias for the same form.
 
 Use `/usage` to see the dashboard baseline and local estimate. The modern
 composer shows the estimate when there is space. Spending outside this meter
@@ -110,15 +109,15 @@ baselines and all logged calls are retained.
    next request once the estimate reaches $20. Omit it for monitoring only.
    Set `"disabled": true` to turn off tracking and the stop threshold.
 3. Reconcile the total for **the same account and budget** in the
-   dashboard. For example, if the total was $4.32 through this UTC timestamp:
+   dashboard. Enter a current total to start counting from now:
 
    ```text
-   gektor spend sync openai-personal 4.32 2026-12-04T18:00:00Z
+   gektor spend sync openai-personal 4.32
    gektor spend status openai-personal
    ```
 
-   Replace the example timestamp with the time **through which the amount is
-   accounted for**, not the time you type the command.
+   For an older provider total, optionally pass its inclusive RFC3339 timestamp
+   after the amount, e.g. `2026-12-04T18:00:00Z`.
 4. Start GEKTOR (restart existing Agent windows after editing `accounts.json`).
 
 An account matches one exact API root. All matching Agent sessions and
@@ -161,7 +160,15 @@ usage or an unsupported tariff is shown as unpriced rather than free.
 
 With a limit, a panel sync is required before the first request. Only one request at a time is
 admitted per capped account. Unpriced requests and estimated token counts pause
-further calls until reconciliation. Missing cache details can still be priced
+further calls until reconciliation by default. To keep working after a rate
+limit interrupts generation without final usage, set `"soft_429": true` in
+`accounts.json` and restart GEKTOR. After
+the provider's wait, `/retry` can continue below the known spend threshold.
+The badge still shows `+?`, and actual spend can exceed the threshold. Other
+uncertain charges and missing panel sync still block; old unpriced entries
+still require reconciliation because their cause was not recorded.
+
+Missing cache details can still be priced
 at a conservative rate when token totals are measured. If a WebSocket request
 may have reached the provider but its outcome is unknown, capped accounts pause
 before replay. Monitoring-only accounts record the earlier attempt as unpriced

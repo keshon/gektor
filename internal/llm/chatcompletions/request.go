@@ -117,15 +117,9 @@ func responseError(resp *http.Response) error {
 	}
 	if json.Unmarshal(raw, &failure) == nil {
 		api.Code = failure.Error.Code
+		api.Permanent = llm.PermanentQuotaCode(api.Code)
 	}
-	if v := resp.Header.Get("Retry-After"); v != "" {
-		api.RetryAfter = llm.ParseRetryAfter(v)
-	}
-	if v := resp.Header.Get("retry-after-ms"); v != "" {
-		if d := llm.ParseRetryAfterMs(v); d > 0 {
-			api.RetryAfter = d
-		}
-	}
+	api.RetryAfter = llm.RetryAfterHeaders(resp.Header)
 	if resp.StatusCode == http.StatusBadRequest && llm.IsOverflow(fmt.Errorf("%s", snippet)) {
 		api.Overflow = true
 	}

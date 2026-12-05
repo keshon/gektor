@@ -187,6 +187,7 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		wasInterrupted := m.interrupted
 		m.answer = msg.answer
 		m.runErr = msg.err
+		m.runFailedAt = time.Now()
 		m.state = stDone
 		if err := m.savePreferences(); err != nil {
 			m.appendBlock(errorBlock("Cannot save session settings: " + err.Error()))
@@ -204,7 +205,7 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 				m.appendBlock(markerBlock("— run finished —"))
 			}
 			if msg.err != nil {
-				m.appendBlock(errorBlock(msg.err.Error() + "\n" + recoveryHint(msg.err)))
+				m.appendBlock(errorBlock(msg.err.Error() + "\n" + recoveryHint(msg.err, m.runFailedAt, m.runFailedAt)))
 			}
 		}
 		if m.gateDraft != "" {
@@ -213,16 +214,8 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		m.fitInput()
 		m.fitBottom()
-		if m.hasQueued() {
-			queued := m.queued
-			if m.runErr == nil && !wasInterrupted && strings.TrimSpace(m.input.Value()) == "" && len(m.draftImages) == 0 {
-				m.queuedVersion++
-				m.queued = ""
-				m.input.SetValue(queued)
-				m.draftImages, m.queuedImages = m.queuedImages, nil
-				_, cmd := m.followUp()
-				return m, tea.Batch(cmd, waitEvents(m))
-			}
+		if m.runErr == nil && !wasInterrupted {
+			return m, tea.Batch(m.advanceNextRuns(), waitEvents(m))
 		}
 		if notice := usageNotice(m.runErr); notice != "" {
 			return m, tea.Batch(m.chrome.Notify(notice), waitEvents(m))
@@ -313,7 +306,7 @@ func (m *Model) fitInput() {
 			m.input.Placeholder = "Ask anything…"
 		}
 		if m.state == stRunning {
-			m.input.Placeholder = "Send another message…"
+			m.input.Placeholder = "Enter to steer · Tab for later"
 		}
 	}
 }
@@ -389,6 +382,9 @@ func (m *Model) handleEvent(ev harness.Event) {
 		m.progress.CacheKnown, _ = ev.Fields["cache_known"].(bool)
 		m.progress.Subphase, _ = ev.Fields["subphase"].(string)
 		m.progress.Detail, _ = ev.Fields["detail"].(string)
+		m.progress.RetryReason, _ = ev.Fields["retry_reason"].(string)
+		m.progress.RetryStatus = number("retry_status")
+		m.progress.RetryDelayMS, _ = ev.Fields["retry_delay_ms"].(int64)
 		transport, _ := ev.Fields["transport"].(string)
 		if transport == llm.TransportHTTP || transport == llm.TransportWebSocket {
 			m.usage.transport = transport
@@ -419,6 +415,7 @@ func (m *Model) handleEvent(ev harness.Event) {
 	case "user_input":
 		text, _ := ev.Fields["text"].(string)
 		images, _ := ev.Fields["images"].([]string)
+		m.appendBlock(markerBlock("Clarification added to current run"))
 		m.appendBlock(userBlock(displayInputContent(text) + imageSuffix(images)))
 		m.fitBottom()
 	case "tool_output":

@@ -43,13 +43,13 @@ func TestSpendBadgeAndUsageDialog(t *testing.T) {
 	poll := m.pollSpend(0)
 	m.Update(poll())
 	wide := ansi.Strip(m.testView().Content)
-	if !strings.Contains(wide, "~$4.32/$20.00") {
+	if !strings.Contains(wide, "~$4.32 · $15.68 left") {
 		t.Fatalf("missing estimate in composer:\n%s", wide)
 	}
 
 	m.command("/usage")
 	dialog := ansi.Strip(m.testView().Content)
-	for _, text := range []string{"Spend account: personal", "Panel: $4.32", "Stop at: $20.00"} {
+	for _, text := range []string{"Spend account: personal", "Entered total: $4.32", "Stop at: $20.00"} {
 		if !strings.Contains(dialog, text) {
 			t.Errorf("missing %q in dialog:\n%s", text, dialog)
 		}

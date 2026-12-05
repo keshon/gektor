@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -67,7 +68,7 @@ func commands() []command {
 		{name: "/context", immediate: true, summary: "Show context usage"},
 		{name: "/usage", immediate: true, summary: "Show session usage and budget"},
 		{name: "/spend", immediate: true, summary: "Configure an API spend account and USD limit"},
-		{name: "/spend-sync", immediate: true, summary: "Reconcile spend with the provider panel"},
+		{name: "/spend-sync", immediate: true, summary: "Open API spend (alias for /spend)"},
 		{name: "/budget", arg: "tokens|off", immediate: true, summary: "Set the session token budget"},
 		{name: "/run", immediate: true, summary: "Show run stats"},
 		{name: "/activity", immediate: true, summary: "Show run activity"},
@@ -321,7 +322,7 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		if m.runErr != nil {
 			rows = append(rows, "Error: "+m.runErr.Error())
 			if m.retryRun != nil {
-				rows = append(rows, recoveryHint(m.runErr))
+				rows = append(rows, recoveryHint(m.runErr, m.runFailedAt, time.Now()))
 			}
 		}
 		if m.busy() {

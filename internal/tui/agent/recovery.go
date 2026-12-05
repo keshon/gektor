@@ -3,13 +3,16 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
+	"time"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/llm"
 )
 
-func recoveryHint(err error) string {
+func recoveryHint(err error, failedAt, now time.Time) string {
 	if errors.Is(err, agent.ErrMaxSteps) {
 		return "Narrow the remaining task or change /max-steps N, then /retry to continue from the saved checkpoint."
 	}
@@ -21,6 +24,22 @@ func recoveryHint(err error) string {
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "Check the model server or tool, then /retry to continue from the saved checkpoint."
+	}
+	if api, ok := llm.AsAPIError(err); ok && api.Status == http.StatusTooManyRequests && !api.Overflow {
+		if api.Code == "subscription_sharing_usage_limit_exceeded" {
+			return "Check ChatGPT Settings > Usage before retrying."
+		}
+		if !api.Retryable() {
+			return "Check the provider's quota, billing or spend limit before retrying."
+		}
+		if api.RetryAfter > 0 {
+			wait := failedAt.Add(api.RetryAfter).Sub(now)
+			if wait <= 0 {
+				return "The provider's suggested wait has elapsed. Use /retry to continue from the saved checkpoint."
+			}
+			return fmt.Sprintf("Provider rate limit. Wait %s, then use /retry to continue from the saved checkpoint.", wait.Round(time.Millisecond))
+		}
+		return "Provider rate limit. Wait a little, then use /retry to continue from the saved checkpoint."
 	}
 	if llm.IsOverflow(err) || strings.Contains(strings.ToLower(err.Error()), "insufficient") && strings.Contains(strings.ToLower(err.Error()), "context") {
 		return "Try /compact; if it cannot free enough room, use a larger model-server context and restart with the saved session."

@@ -21,7 +21,7 @@ func TestModifiedEnterAddsNewlineWithoutSubmitting(t *testing.T) {
 			}
 			m.testUpdate(key)
 			m.testUpdate(tea.KeyPressMsg{Code: 's', Text: "second"})
-			if m.input.Value() != "first\nsecond" || m.input.Height() != 2 || m.state != state || m.queued != "" {
+			if m.input.Value() != "first\nsecond" || m.input.Height() != 2 || m.state != state || m.hasQueued() {
 				t.Fatalf("%s in state %d submitted or lost multiline input: %q", key.String(), state, m.input.Value())
 			}
 			if cursor := m.testView().Cursor; cursor == nil || cursor.Y != m.termH-m.footerRows()-1 {
@@ -29,7 +29,7 @@ func TestModifiedEnterAddsNewlineWithoutSubmitting(t *testing.T) {
 			}
 			if state == stRunning {
 				m.testUpdate(tea.KeyPressMsg{Code: tea.KeyEnter})
-				if m.queued != "first\nsecond" || m.input.Value() != "" {
+				if firstNext(m).Content != "first\nsecond" || m.input.Value() != "" {
 					t.Fatal("plain Enter did not queue the multiline follow-up")
 				}
 			}

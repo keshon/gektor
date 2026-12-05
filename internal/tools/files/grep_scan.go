@@ -16,7 +16,7 @@ import (
 // Context windows are local to scanFile, so unrelated files never merge.
 type grepSearch struct {
 	pattern                             *regexp.Regexp
-	before, after                       int
+	before, after, maxMatches           int
 	matches, searched, skippedSensitive int
 	outputCapped                        bool
 	out                                 strings.Builder
@@ -89,8 +89,9 @@ func (s *grepSearch) scanFile(ctx context.Context, f *os.File, rel string) error
 			return err
 		}
 		lineNum++
+		atLimit := s.matches >= s.maxMatches
 		line := scanner.Text()
-		match := s.pattern.MatchString(line)
+		match := !atLimit && s.pattern.MatchString(line)
 		if len(line) > grepMaxLineLen {
 			line = strings.ToValidUTF8(line[:grepMaxLineLen], "") + "...(truncated)"
 		}
@@ -105,13 +106,13 @@ func (s *grepSearch) scanFile(ctx context.Context, f *os.File, rel string) error
 			}
 			s.matches++
 			afterUntil = lineNum + s.after
-			if s.matches >= grepMaxMatches {
-				break
-			}
 		} else if lineNum <= afterUntil {
 			if !emit(lineNum, line, false) {
 				return filepath.SkipAll
 			}
+		}
+		if s.matches >= s.maxMatches && lineNum >= afterUntil {
+			break
 		}
 		if s.before > 0 {
 			if len(before) == s.before {
@@ -135,8 +136,8 @@ func (s *grepSearch) result() string {
 		}
 		return "no matches"
 	}
-	if s.matches >= grepMaxMatches {
-		s.out.WriteString("... (capped at 200 matches, narrow your pattern or path)\n")
+	if s.matches >= s.maxMatches {
+		fmt.Fprintf(&s.out, "... (capped at %d matches, narrow your pattern or path)\n", s.maxMatches)
 	}
 	if s.outputCapped {
 		s.out.WriteString("... (output capped at 48 KiB; narrow your pattern or path)\n")

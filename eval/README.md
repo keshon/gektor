@@ -398,6 +398,24 @@ Run media checks with `go run ./cmd/eval -suite media -runs 3 -jobs 1 -backend-k
 
 A probe may supply `continuation`, an array of recorded assistant/tool messages after its opening task and initial Act notice. The harness resumes that conversation without adding a user message. This supports role-boundary regressions; fixture turns are included in the input fingerprint and are not counted as executed tools.
 
+## Steering through retry and compaction
+
+```text
+go test ./cmd/eval -run '^TestJourneySteeringRetryAndCompaction$' -count=1
+```
+
+This offline test runs the real session, file tools and verifier with a scripted
+model. It submits a clarification after two independent reads finish, but before
+an older queued write can start. The script injects a rate limit followed by a
+context overflow and returns a deliberately stale checkpoint. The test checks
+that the retry reports its cause and delay, the recovered request still has both
+read results and the verbatim clarification, the stale write is withheld, and
+the independent verifier accepts the final file. Steering is explicitly enabled.
+
+This checks the harness contract at a tool-batch boundary. It does not measure
+how a real model interprets the checkpoint, whether it chooses to read again,
+or when a UI lets the user submit input.
+
 ## Repair-to-workflow journey
 
 `TestLiveJourney` runs the shipping harness against local llama in an isolated,

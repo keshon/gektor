@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -20,6 +21,7 @@ import (
 )
 
 func TestFailureRecoveryHints(t *testing.T) {
+	now := time.Now()
 	for _, tc := range []struct {
 		err  error
 		want string
@@ -27,11 +29,47 @@ func TestFailureRecoveryHints(t *testing.T) {
 		{agent.ErrMaxSteps, "/max-steps"}, {agent.ErrRunBudget, "follow-up"},
 		{&llm.APIError{Status: 401}, "credentials"}, {&llm.APIError{Status: 400}, "request settings"},
 		{&llm.APIError{Status: 503}, "saved checkpoint"},
+		{&llm.APIError{Status: 429, Body: "token limit per minute", RetryAfter: 5622 * time.Millisecond}, "Wait 5.622s, then use /retry"},
+		{&llm.APIError{Status: 429}, "Provider rate limit"},
+		{&llm.APIError{Status: 429, Permanent: true}, "quota, billing or spend"},
 		{errors.New("checkpoint failed"), "try the summary again"},
 	} {
-		if got := recoveryHint(tc.err); !strings.Contains(got, tc.want) {
+		if got := recoveryHint(tc.err, now, now); !strings.Contains(got, tc.want) {
 			t.Fatalf("%v: %s", tc.err, got)
 		}
+	}
+}
+
+func TestRateLimitRecoveryWaitDoesNotRestart(t *testing.T) {
+	failedAt := time.Now()
+	err := &llm.APIError{Status: 429, RetryAfter: 30 * time.Second}
+	remaining := recoveryHint(err, failedAt, failedAt.Add(20*time.Second))
+	if !strings.Contains(remaining, "Wait 10s") {
+		t.Fatal(remaining)
+	}
+	elapsed := recoveryHint(err, failedAt, failedAt.Add(time.Minute))
+	if !strings.Contains(elapsed, "wait has elapsed") {
+		t.Fatal(elapsed)
+	}
+}
+
+func TestRateLimitProgressShowsCountdownAndClearsOnNextAttempt(t *testing.T) {
+	m := sizeModelTo(t, runningModel(t), 120, 34)
+	badge := func() string { return ansi.Strip(m.badgeLine(m.headerBadges())) }
+	m.handleEvent(events.Event{Name: "progress", Fields: map[string]any{
+		"phase": "retry", "retry_reason": "rate_limit", "retry_status": 429, "retry_delay_ms": int64(5622),
+	}})
+	m.progressStarted = time.Now().Add(-2 * time.Second)
+	if got := badge(); !strings.Contains(got, "429 RETRY 4s") {
+		t.Fatal(got)
+	}
+	m.handleEvent(events.Event{Name: "progress", Fields: map[string]any{"phase": "retry"}})
+	if got := badge(); !strings.Contains(got, "RETRY") || strings.Contains(got, "429") || strings.Contains(got, "4s") {
+		t.Fatal(got)
+	}
+	m.handleEvent(events.Event{Name: "progress", Fields: map[string]any{"phase": "waiting"}})
+	if got := badge(); strings.Contains(got, "RETRY") {
+		t.Fatal(got)
 	}
 }
 

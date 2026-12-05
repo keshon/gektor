@@ -90,10 +90,12 @@ matches path or description; offset/limit paginate all matches. Discovery is
 live, while the initial prompt catalog stays stable for context caching.
 Search large libraries on demand and read the matching guide before using it.
 
-`grep_files` accepts `before_context` and `after_context`, each from 0 to 10.
+`grep_files` accepts `max_matches` (1–200, default 200) across all files,
+plus `before_context` and `after_context` (0–10 each). Use a small
+`max_matches` for an initial sample; context lines do not count against it.
 Matches use `path:line:text`, context uses `path-line-text`; overlapping windows
-are merged. Disjoint groups are separated by `--`. Results stop at 200 matches
-or 48 KiB of rows and report truncation. Long lines remain individually capped.
+are merged. Disjoint groups are separated by `--`. Results report when the
+match limit or the 48 KiB row budget is reached. Long lines are capped individually.
 
 `run_shell` and `start_background` take a required shell `command`. Use them for
 builtins, pipelines, redirection and Windows `.cmd`/`.bat` wrappers.

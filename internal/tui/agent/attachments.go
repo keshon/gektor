@@ -155,15 +155,6 @@ func (m *Model) attachmentLine() string {
 	return "Images " + strings.Join(labels, " ") + "  ALT+N remove"
 }
 
-func (m *Model) hasQueued() bool { return m.queued != "" || len(m.queuedImages) > 0 }
-
-func (m *Model) queuedLabel() string {
-	if len(m.queuedImages) > 0 {
-		return fmt.Sprintf("%s [%d images]", m.queued, len(m.queuedImages))
-	}
-	return m.queued
-}
-
 // Only an explicit paste of a single absolute image path grants import access.
 // Ordinary typed paths and agent tools retain the workspace boundary.
 func pastedImagePath(text string) string {

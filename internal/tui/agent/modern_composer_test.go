@@ -26,7 +26,7 @@ func TestModernQueueRowTracksComposerPadding(t *testing.T) {
 		queueY, draftY, badgeY := -1, -1, -1
 		for y, row := range rows {
 			switch {
-			case strings.Contains(row, "Queued 3"):
+			case strings.Contains(row, "Steer pending 3"):
 				queueY = y
 			case strings.Contains(row, "unfinished draft"):
 				draftY = y
@@ -34,7 +34,7 @@ func TestModernQueueRowTracksComposerPadding(t *testing.T) {
 				badgeY = y
 			}
 		}
-		if queueY < 0 || strings.Contains(rows[queueY], "Latest:") || !strings.Contains(rows[queueY], "Queued 3  Alt+Q") {
+		if queueY < 0 || strings.Contains(rows[queueY], "Latest:") || !strings.Contains(rows[queueY], "Steer pending 3  Alt+Q") {
 			t.Fatal("queue summary is absent or uses the old layout", width)
 		}
 		caret := view.Cursor
@@ -46,7 +46,7 @@ func TestModernQueueRowTracksComposerPadding(t *testing.T) {
 		}
 		queue := m.composerLayout().queue
 		if strings.TrimSpace(rows[draftY+1]) != "" || queue.X != m.promptOffset()+1 ||
-			strings.Index(rows[queueY], "Queued 3") != queue.X {
+			strings.Index(rows[queueY], "Steer pending 3") != queue.X {
 			t.Fatal("queue spacing does not match its hit target", width)
 		}
 		m.testUpdate(tea.MouseClickMsg{X: queue.X - 1, Y: queueY, Button: tea.MouseLeft})

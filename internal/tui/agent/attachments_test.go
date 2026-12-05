@@ -117,11 +117,11 @@ func TestAttachmentLimitAndQueueEditing(t *testing.T) {
 	m.state = stRunning
 	m.draftImages = []string{attachmentFixture(t)}
 	m.testUpdate(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !m.hasQueued() || len(m.queuedImages) != 1 || len(m.draftImages) != 0 {
+	if !m.hasQueued() || len(firstNext(m).Images) != 1 || len(m.draftImages) != 0 {
 		t.Fatal("image-only draft not queued")
 	}
 	m.testUpdate(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
-	if m.queued != "" || len(m.draftImages) != 1 || len(m.queuedImages) != 0 {
+	if m.hasQueued() || len(m.draftImages) != 1 {
 		t.Fatal("queue edit lost images")
 	}
 	paths := make([]string, maxDraftImages+1)

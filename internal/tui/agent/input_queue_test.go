@@ -15,8 +15,16 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/harness"
+	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
+
+func firstNext(m *Model) llm.Message {
+	if m.hasQueued() {
+		return m.nextRuns[0].Message
+	}
+	return llm.Message{}
+}
 
 func queuedModel(t *testing.T) *Model {
 	t.Helper()
@@ -129,19 +137,43 @@ func TestQueueRemoveOnlySelectedAndLegacyIdentity(t *testing.T) {
 	}
 	m.chrome.Close()
 	m.syncControls()
-	m.queued = "next run"
-	m.queuedVersion++
+	m.enqueueNext("next run", nil)
 	m.openInputQueue()
 	m.testKey(tea.KeyPressMsg{Code: tea.KeyEnd})
 	m.testKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	testFormValue(m, "stale")
-	m.queued = "replacement"
-	m.queuedVersion++
+	m.removeNext(0)
+	m.enqueueNext("replacement", nil)
 	m.applyTestForm()
-	if m.queued != "replacement" || testFormSnapshot(m).Error == "" {
+	if firstNext(m).Content != "replacement" || testFormSnapshot(m).Error == "" {
 		t.Fatal("stale fallback save succeeded")
 	}
 }
+func TestNextRunQueueEditsAndRemovesSelectedDraft(t *testing.T) {
+	m := runningModel(t)
+	m.enqueueNext("first", nil)
+	m.enqueueNext("second", []string{"shot.png"})
+	m.enqueueNext("third", nil)
+	secondID := m.nextRuns[1].ID
+	m.openInputQueue()
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.testKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
+	if !testFormOpen(m) || testFormSnapshot(m).EditorValue != "second" {
+		t.Fatal("editor opened the wrong queued draft")
+	}
+	testFormValue(m, "edited second")
+	m.applyTestForm()
+	if len(m.nextRuns) != 3 || m.nextRuns[1].ID != secondID || m.nextRuns[1].Message.Content != "edited second" || len(m.nextRuns[1].Message.Images) != 1 || m.nextRuns[1].Message.Images[0] != "shot.png" {
+		t.Fatalf("edit changed position or lost attachment: %+v", m.nextRuns)
+	}
+	m.openInputQueue()
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyEnd})
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyDelete})
+	if len(m.nextRuns) != 2 || firstNext(m).Content != "first" || m.nextRuns[1].ID != secondID {
+		t.Fatalf("delete removed the wrong draft: %+v", m.nextRuns)
+	}
+}
+
 func TestComposerQueueLayoutAndMouse(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {
 		m := queuedModel(t)
@@ -156,7 +188,7 @@ func TestComposerQueueLayoutAndMouse(t *testing.T) {
 			}
 		}
 		view := strings.Join(rows, "\n")
-		if strings.Count(view, "Queued 3") != 1 || strings.Contains(view, "edit latest") || strings.Contains(view, "Pending ") {
+		if strings.Count(view, "Steer pending 3") != 1 || strings.Contains(view, "edit latest") || strings.Contains(view, "Pending ") {
 			t.Fatal("crowded composer", view)
 		}
 		if !strings.Contains(rows[len(rows)-1], "ALT+Q Queue") {
@@ -271,7 +303,7 @@ func TestQueueShortcutLeavesTextareaDeleteBindingAlone(t *testing.T) {
 func TestRunningPlaceholderClearsWhenTurnFinishes(t *testing.T) {
 	m := runningModel(t)
 	m.fitBottom()
-	if m.input.Placeholder != "Send another message…" {
+	if m.input.Placeholder != "Enter to steer · Tab for later" {
 		t.Fatal("running placeholder missing")
 	}
 	m.testUpdate(doneMsg{answer: "done"})

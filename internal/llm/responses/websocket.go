@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -71,8 +72,16 @@ func (r *webSocketRun) connect(ctx context.Context, token string) error {
 		headers.Set("Authorization", "Bearer "+token)
 	}
 	options := &websocket.DialOptions{HTTPClient: r.client.http, HTTPHeader: headers}
-	conn, _, err := websocket.Dial(dialCtx, endpoint, options)
+	conn, resp, err := websocket.Dial(dialCtx, endpoint, options)
 	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+			var raw []byte
+			if resp.Body != nil {
+				raw, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
+				_ = resp.Body.Close()
+			}
+			return r.client.httpFailure(resp, raw)
+		}
 		return err
 	}
 	conn.SetReadLimit(8 << 20)
@@ -141,6 +150,9 @@ func (r *webSocketRun) send(ctx context.Context, req llm.ChatRequest, body []byt
 			if err != nil {
 				if ctx.Err() != nil {
 					return llm.ChatResponse{}, true, ctx.Err()
+				}
+				if _, ok := llm.AsAPIError(err); ok {
+					return llm.ChatResponse{}, true, err
 				}
 				fallback = "websocket_upgrade_failed"
 				break

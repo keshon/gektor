@@ -14,6 +14,7 @@ import (
 // normally: the shape of a backend that chokes on one generation.
 type failStreamClient struct {
 	streamErr   error
+	streamOut   llm.ChatResponse
 	streamCalls int
 	chatCalls   int
 }
@@ -37,7 +38,7 @@ func (c *failStreamClient) Chat(_ context.Context, _ llm.ChatRequest) (llm.ChatR
 
 func (c *failStreamClient) Stream(_ context.Context, _ llm.ChatRequest, _, onContent func(string)) (llm.ChatResponse, error) {
 	c.streamCalls++
-	return llm.ChatResponse{}, c.streamErr
+	return c.streamOut, c.streamErr
 }
 
 // A retryable HTTP error on the stream path must fall back to unary
@@ -138,6 +139,23 @@ func TestStreamRateLimitPreservesShownOutput(t *testing.T) {
 	api, ok := llm.AsAPIError(err)
 	if !ok || api.Status != 429 || client.chatCalls != 0 || !strings.Contains(notice, "Partial output was preserved") {
 		t.Fatalf("err=%v chat calls=%d notice=%q", err, client.chatCalls, notice)
+	}
+}
+
+func TestStreamRateLimitDoesNotRetryPartialToolCall(t *testing.T) {
+	client := &failStreamClient{
+		streamErr: &llm.APIError{Status: 429},
+		streamOut: llm.ChatResponse{Message: llm.Message{
+			Role:      llm.RoleAssistant,
+			ToolCalls: []llm.ToolCall{{ID: "partial", Name: "write_file"}},
+		}},
+	}
+	a := New(Config{Client: client, Tools: NewRegistry(), System: "sys", Stream: true})
+
+	_, err := a.Run(t.Context(), "task")
+	api, ok := llm.AsAPIError(err)
+	if !ok || api.Status != 429 || client.chatCalls != 0 {
+		t.Fatalf("partial stream was retried: err=%v chat calls=%d", err, client.chatCalls)
 	}
 }
 

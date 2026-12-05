@@ -41,7 +41,7 @@ func TestCommandsWithArgumentsStillRunDuringARun(t *testing.T) {
 		// First Enter puts the name in the composer, the second runs it.
 		m.handleEnter()
 		m.handleEnter()
-		if m.queued != "" {
+		if m.hasQueued() {
 			t.Fatalf("%s queued behind the run instead of running", text)
 		}
 	}
@@ -55,7 +55,7 @@ func TestRunAffectingCommandsQueueDuringARun(t *testing.T) {
 		m.input.SetValue(text)
 		m.handleEnter()
 		m.handleEnter()
-		if m.queued == "" {
+		if !m.hasQueued() {
 			t.Fatalf("%s ran during a run; it should have queued", text)
 		}
 	}
@@ -69,7 +69,7 @@ func TestStopAndQuitAreNeverQueued(t *testing.T) {
 		m.input.SetValue(text)
 		m.handleEnter()
 		m.handleEnter()
-		if m.queued != "" {
+		if m.hasQueued() {
 			t.Fatalf("%s was queued while running", text)
 		}
 	}
@@ -83,7 +83,7 @@ func TestViewTogglesApplyImmediatelyDuringARun(t *testing.T) {
 	m.input.SetValue("/details")
 	m.handleEnter()
 	m.handleEnter()
-	if m.queued != "" {
+	if m.hasQueued() {
 		t.Fatal("/details was queued")
 	}
 	if m.transcript.compact == before {
@@ -109,15 +109,41 @@ func TestRunningInputSubmitsSeveralMessagesWithoutWaitingForCompletion(t *testin
 	for _, text := range []string{"first update", "second update"} {
 		m.input.SetValue(text)
 		m.testKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if m.input.Value() != "" || m.queued != "" {
+		if m.input.Value() != "" || m.hasQueued() {
 			t.Fatal("message remained in the completion queue")
 		}
 	}
 	if m.pendingInputCount() != 2 {
 		t.Fatalf("pending=%d", m.pendingInputCount())
 	}
-	if !strings.Contains(m.testView().Content, "Queued 2") || !strings.Contains(m.testView().Content, "second update") || !strings.Contains(m.testView().Content, "ALT+Q") {
+	if !strings.Contains(m.testView().Content, "Steer pending 2") || !strings.Contains(m.testView().Content, "second update") || !strings.Contains(m.testView().Content, "ALT+Q") {
 		t.Fatal("pending messages have no visible feedback")
+	}
+}
+
+func TestTabQueuesForNextRunWithoutBlockingEnterSteer(t *testing.T) {
+	m := runningModel(t)
+	m.sess = &harness.Session{}
+	m.input.SetValue("Update the docs later")
+	m.draftImages = []string{"shot.png"}
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	if m.pendingInputCount() != 0 || firstNext(m).Content != "Update the docs later" || len(firstNext(m).Images) != 1 || m.input.Value() != "" || len(m.draftImages) != 0 {
+		t.Fatal("Tab did not move the draft and attachment into the next-run queue")
+	}
+	m.input.SetValue("Do not commit")
+	m.handleEnter()
+	pending := m.sess.PendingInputs()
+	if len(pending) != 1 || pending[0].Message.Content != "Do not commit" || len(pending[0].Message.Images) != 0 || firstNext(m).Content != "Update the docs later" {
+		t.Fatalf("Enter mixed next-run and current-run input: %+v, next=%+v", pending, m.nextRuns)
+	}
+	m.input.SetValue("Run checks after that")
+	m.testKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	if len(m.nextRuns) != 2 || m.nextRuns[0].Message.Content != "Update the docs later" || m.nextRuns[1].Message.Content != "Run checks after that" || m.input.Value() != "" {
+		t.Fatal("second Tab did not append to the queue")
+	}
+	m.handleEvent(harness.Event{Name: "user_input", Fields: map[string]any{"text": "Do not commit"}})
+	if !strings.Contains(m.testView().Content, "Clarification added to current run") {
+		t.Fatal("accepted clarification has no visible acknowledgement")
 	}
 }
 

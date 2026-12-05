@@ -106,16 +106,27 @@ it after you answer.
 
 The latest-message shortcuts still work in the composer: `Ctrl+E` brings the
 latest queued message back to an empty draft; `Ctrl+X` removes it.
-A follow-up marked **Next run** will start after the current turn ends.
+While a run is active, **Enter** sends a clarification to the current run.
+**Tab** queues the draft for the next run instead; when the suggestion picker is
+open, Tab still completes the suggestion. You can queue multiple drafts. After
+each successful run, the oldest queued draft starts automatically if the
+composer is empty. Otherwise, the drafts stay in the queue. A new clarification
+does not pull them into the current run.
 
-**Queue steering** in Run, or `/steering on|off`, controls delivery. The header
-shows `STEER` while it is enabled.
-With steering enabled, new input can withhold tools that have not started.
-With it disabled, the current tool batch finishes first.
-A new message never grants permission.
+**Steer pending** means the clarification is waiting at a model/tool boundary.
+Once it is added to the current run's history, it appears in the transcript.
+**Skip pending tools** in Run (`/steering on|off`) is on by
+default and shown as `STEER`. It lets a clarification skip tool calls that
+have not started; turning it off lets the current batch finish first. Neither
+setting cancels an active generation or an already admitted tool, and sending a
+message never grants permission.
 
-After a failed turn, `/retry` continues from the saved checkpoint.
-It does not roll back files. Read the error and check completed work first.
+`429 RETRY` means the provider is temporarily rate-limiting the request. When
+an automatic retry is scheduled, the badge shows the remaining wait if known.
+A provider quota or billing denial is not retried automatically. If a stream
+already produced partial output, GEKTOR does not automatically replay it.
+After a failed turn, `/retry` continues from the saved checkpoint; it does not
+roll back files. Read the error and check completed work first.
 
 ## Background processes
 

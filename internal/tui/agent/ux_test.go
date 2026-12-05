@@ -52,23 +52,24 @@ func TestPermissionDecisionAlwaysHasVisibleContext(t *testing.T) {
 }
 func TestQueueCanBeEditedCancelledAndSurvivesFailure(t *testing.T) {
 	m := sizeModel(t, testModel())
-	m.queued = "Queued task"
+	m.enqueueNext("Queued task", nil)
 	m.fitBottom()
 	if !strings.Contains(ansi.Strip(m.testView().Content), "ALT+Q Queue") {
 		t.Fatal("queue controls missing")
 	}
 	m.testKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
-	if m.input.Value() != "Queued task" || m.queued != "" {
+	if m.input.Value() != "Queued task" || m.hasQueued() {
 		t.Fatal("queue not editable")
 	}
-	m.queued = "Another task"
+	m.enqueueNext("Another task", nil)
 	m.testKey(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
-	if m.queued != "" || m.input.Value() != "Queued task" {
+	if m.hasQueued() || m.input.Value() != "Queued task" {
 		t.Fatal("queue cancel changed draft")
 	}
-	m.queued = "Keep me"
+	m.enqueueNext("Keep me", nil)
+	m.enqueueNext("Keep me too", nil)
 	m.testUpdate(doneMsg{err: errors.New("backend down")})
-	if m.queued != "Keep me" || m.input.Value() != "Queued task" {
+	if len(m.nextRuns) != 2 || firstNext(m).Content != "Keep me" || m.input.Value() != "Queued task" {
 		t.Fatal("failure overwrote queued work or draft")
 	}
 }
@@ -160,14 +161,14 @@ func TestQuestionHasScrollablePreviewAndPreservesDraftOnStop(t *testing.T) {
 
 func TestQueueHeldWhenSuccessfulRunHasAnotherDraft(t *testing.T) {
 	m := sizeModel(t, testModel())
-	m.queued = "Next task"
+	m.enqueueNext("Next task", nil)
 	m.input.SetValue("Still composing")
 	m.testUpdate(doneMsg{})
-	if m.state != stDone || m.queued != "Next task" || m.input.Value() != "Still composing" {
+	if m.state != stDone || firstNext(m).Content != "Next task" || m.input.Value() != "Still composing" {
 		t.Fatal("queue ran over draft")
 	}
 	m.testKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
-	if m.input.Value() != "Still composing" || m.queued != "Next task" {
+	if m.input.Value() != "Still composing" || firstNext(m).Content != "Next task" {
 		t.Fatal("queue editing overwrote draft")
 	}
 }

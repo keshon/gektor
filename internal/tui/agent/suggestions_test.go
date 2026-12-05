@@ -117,20 +117,20 @@ func TestEnterCompletesFileWithoutSubmittingAndRespectsTheRunDuringARun(t *testi
 	m.input.SetValue("/ne")
 	m.testUpdate(tea.KeyPressMsg{Code: tea.KeyTab})
 	m.testUpdate(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.queued != "/new" || m.chrome.DialogInfo().Kind != 0 {
-		t.Fatalf("a run-affecting command must queue during a run: %q", m.queued)
+	if firstNext(m).Content != "/new" || m.chrome.DialogInfo().Kind != 0 {
+		t.Fatalf("a run-affecting command must queue during a run: %q", firstNext(m).Content)
 	}
 
 	// /help does not, so the same two keys open it instead. Both paths
 	// start from a completed command in the picker; only the declaration
 	// differs.
-	m.queued = ""
+	m.nextRuns = nil
 	m.input.SetValue("/he")
 	m.testUpdate(tea.KeyPressMsg{Code: tea.KeyTab})
 	m.testUpdate(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.queued != "" || m.chrome.DialogInfo().Kind == 0 {
+	if m.hasQueued() || m.chrome.DialogInfo().Kind == 0 {
 		t.Fatalf("a view command must run during a run: queued %q, dialog %v",
-			m.queued, m.chrome.DialogInfo().Kind != 0)
+			firstNext(m).Content, m.chrome.DialogInfo().Kind != 0)
 	}
 }
 
@@ -236,7 +236,7 @@ func TestSuggestionsYieldToOverlaysAndPreserveFrame(t *testing.T) {
 	m.state = stRunning
 	m.input.SetValue("read @notes.txt")
 	m.testUpdate(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.queued != "read @notes.txt" {
+	if firstNext(m).Content != "read @notes.txt" {
 		t.Fatal("queue must retain original references for resolution when sent")
 	}
 }

@@ -80,7 +80,6 @@ func (m *Model) applicationMenus(idle bool) []screen.Menu {
 	if m.supportsSpend() {
 		menu.Items = append(menu.Items, screen.MenuItem{},
 			screen.MenuItem{Text: "API spend…", Command: "/spend", Enabled: idle},
-			screen.MenuItem{Text: "Sync API spend…", Command: "/spend-sync", Enabled: idle},
 		)
 	}
 	help := screen.Menu{ID: "help", Label: "Help", Items: []screen.MenuItem{{Text: "Actions…", Command: "actions", Shortcut: "F12", Enabled: true}, {Text: "Keyboard shortcuts", Command: "help-keys", Enabled: true}}}

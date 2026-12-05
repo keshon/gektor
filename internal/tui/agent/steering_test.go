@@ -25,7 +25,7 @@ func TestSteeringCommandPersistsAndHeaderOnlyShowsEnabled(t *testing.T) {
 		if m.steering != enabled || strings.Contains(ansi.Strip(m.badgeLine(m.headerBadges())), "STEER") != enabled {
 			t.Fatal("header does not reflect steering", m.badgeLine(m.headerBadges()))
 		}
-		if m.chrome.DialogInfo().Kind != 0 || m.queued != "" {
+		if m.chrome.DialogInfo().Kind != 0 || m.hasQueued() {
 			t.Fatal("steering requested a restart or queued")
 		}
 		p, err := config.LoadPreferences(path)

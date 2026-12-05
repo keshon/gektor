@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -92,6 +93,31 @@ func TestGrepContextSeparatesFilesAndSharesMatchLimit(t *testing.T) {
 	out, err = (Grep{WS: ws}).Run(t.Context(), json.RawMessage(`{"pattern":"MATCH"}`))
 	if err != nil || strings.Count(out, "MATCH") != 200 || !strings.Contains(out, "b.txt:50:MATCH") || strings.Contains(out, "b.txt:51:") || !strings.Contains(out, "capped at 200 matches") {
 		t.Fatalf("match limit was not shared across files: %q %v", out, err)
+	}
+}
+
+func TestGrepMaxMatchesThroughRegistry(t *testing.T) {
+	ws, dir := testWS(t)
+	writeTmp(t, dir, "a.txt", "MATCH first\n")
+	writeTmp(t, dir, "b.txt", "MATCH second\ncontext\nMATCH third\n")
+	registry := agent.NewRegistry(Grep{WS: ws})
+
+	args := json.RawMessage(`{"pattern":"MATCH","max_matches":2,"after_context":1}`)
+	out, err := registry.Run(t.Context(), "grep_files", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "a.txt:1:MATCH first\n--\nb.txt:1:MATCH second\nb.txt-2-context\n... (capped at 2 matches, narrow your pattern or path)\n"
+	if out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+
+	for _, limit := range []string{"0", "201", `"2"`} {
+		args = json.RawMessage(`{"pattern":"MATCH","max_matches":` + limit + `}`)
+		_, err = registry.Run(t.Context(), "grep_files", args)
+		if err == nil || !strings.Contains(err.Error(), "max_matches") {
+			t.Fatalf("limit %s: %v", limit, err)
+		}
 	}
 }
 

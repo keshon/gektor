@@ -37,7 +37,14 @@ func (m *Model) footerActions() []screen.Action {
 	}
 
 	if m.state == stRunning && m.activeInputOwner() == focusInput {
-		actions := []screen.Action{{Key: tea.KeyEscape, Mod: 0, Name: "Esc", Label: "Stop", Short: "Stop", Enabled: true}, {Key: tea.KeyEnter, Mod: 0, Name: "Enter", Label: "Send", Short: "Send", Enabled: true}, {Key: 'q', Mod: tea.ModAlt, Name: "Alt+Q", Label: "Queue", Short: "Queue", Enabled: true}}
+		actions := []screen.Action{
+			{Key: tea.KeyEscape, Mod: 0, Name: "Esc", Label: "Stop", Short: "Stop", Enabled: true},
+			{Key: tea.KeyEnter, Mod: 0, Name: "Enter", Label: "Steer", Short: "Steer", Enabled: true},
+		}
+		if m.termW >= 52 {
+			actions = append(actions, screen.Action{Key: tea.KeyTab, Mod: 0, Name: "Tab", Label: "Later", Short: "Later", Enabled: true})
+		}
+		actions = append(actions, screen.Action{Key: 'q', Mod: tea.ModAlt, Name: "Alt+Q", Label: "Queue", Short: "Queue", Enabled: true})
 		if m.termW >= 64 && !m.transcript.Follow {
 			actions = append(actions, screen.Action{Key: tea.KeyEnd, Mod: tea.ModCtrl, Name: "Ctrl+End", Label: "Latest", Short: "End", Enabled: true})
 		} else if m.termW >= 64 || len(actions) < 3 {

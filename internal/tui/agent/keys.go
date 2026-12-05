@@ -105,10 +105,8 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 			}
-			if m.hasQueued() {
-				m.queuedVersion++
-				m.queued = ""
-				m.queuedImages = nil
+			if m.hasQueued() && m.state != stAsk {
+				m.removeNext(len(m.nextRuns) - 1)
 				m.fitBottom()
 				return m, nil
 			}
@@ -130,14 +128,14 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.hasQueued() && m.state != stAsk {
-				if m.input.Value() != "" || len(m.draftImages) > 0 {
+				if m.input.Value() != "" || len(m.draftImages) > 0 || m.clipboardBusy {
 					m.appendBlock(markerBlock("Keep or clear the current draft before editing the queue."))
 					return m, nil
 				}
-				m.input.SetValue(m.queued)
-				m.draftImages, m.queuedImages = m.queuedImages, nil
-				m.queuedVersion++
-				m.queued = ""
+				m.attachmentEpoch++
+				next := m.removeNext(len(m.nextRuns) - 1)
+				m.input.SetValue(next.Content)
+				m.draftImages = next.Images
 				m.fitInput()
 				m.fitBottom()
 				return m, m.input.Focus()
@@ -257,8 +255,8 @@ func (m *Model) conversationKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.fitBottom()
 			}
 			return m, nil
-		case "enter":
-			if m.state == stStopping {
+		case "enter", "tab":
+			if m.state == stStopping || (msg.String() == "tab" && (m.state != stRunning || m.activeInputOwner() != focusInput)) {
 				return m, nil
 			}
 			text := strings.TrimSpace(m.input.Value())
@@ -272,13 +270,18 @@ func (m *Model) conversationKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			// re-checked here: the picker already ran the commands that
 			// were ready when it held Enter, so what reaches this branch
 			// is text the user finished typing.
+			nextRun := msg.String() == "tab"
 			if runsImmediate(text) {
+				if nextRun {
+					m.appendBlock(markerBlock("Use Enter to run this command now."))
+					return m, nil
+				}
 				m.input.SetValue("")
 				m.fitInput()
 				m.fitBottom()
 				return m.command(text)
 			}
-			if !strings.HasPrefix(text, "/") && m.sess != nil {
+			if !nextRun && !strings.HasPrefix(text, "/") && m.sess != nil {
 				resolved, images, err := m.draftAttachments(text)
 				if err == nil {
 					err = m.sess.Submit(resolved, images...)
@@ -299,19 +302,19 @@ func (m *Model) conversationKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				}
 				// Completion raced this key: preserve the existing follow-up path.
 			}
-			if m.hasQueued() {
-				m.appendBlock(markerBlock("a follow-up is already queued"))
+			if len(m.nextRuns) >= maxNextRuns {
+				m.appendBlock(markerBlock("Next-run queue is full"))
 				return m, nil
 			}
 			if m.clipboardBusy {
 				m.appendBlock(errorBlock("wait for clipboard capture to finish"))
 				return m, nil
 			}
-			m.queuedVersion++
-			m.queued = text
-			m.queuedImages, m.draftImages = m.draftImages, nil
+			label := strings.TrimSpace(text + imageSuffix(m.draftImages))
+			m.enqueueNext(text, m.draftImages)
+			m.draftImages = nil
 			m.input.SetValue("")
-			m.appendBlock(markerBlock("queued follow-up: " + truncate(m.queuedLabel(), 120)))
+			m.appendBlock(markerBlock("Queued for next run: " + truncate(label, 120)))
 			m.fitInput()
 			m.fitBottom()
 			m.transcript.Follow = true

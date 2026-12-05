@@ -45,6 +45,19 @@ func TestChatWithRetryDoesNotShortenProviderDelay(t *testing.T) {
 	}
 }
 
+func TestRetry429WithTokenLimitTextKeepsBackoff(t *testing.T) {
+	c := &flakyClient{failures: 2, err: &APIError{Status: 429, RetryAfter: time.Millisecond, Body: "token limit per minute reached"}}
+	var waits []int64
+	_, err := ChatWithRetry(t.Context(), c, ChatRequest{OnProgress: func(p Progress) {
+		if p.RetryStatus == 429 && p.RetryReason == "rate_limit" {
+			waits = append(waits, p.RetryDelayMS)
+		}
+	}}, RetryPolicy{MaxRetries: 2, Initial: 4 * time.Millisecond, MaxDelay: 20 * time.Millisecond})
+	if err != nil || c.calls != 3 || len(waits) != 2 || waits[0] < 4 || waits[1] < 8 {
+		t.Fatalf("calls=%d waits=%v err=%v", c.calls, waits, err)
+	}
+}
+
 func TestChatWithRetry_NoRetryOn400(t *testing.T) {
 	c := &flakyClient{failures: 5, err: &APIError{Status: 400, StatusText: "bad"}}
 	policy := RetryPolicy{MaxRetries: 3, Initial: time.Millisecond, MaxDelay: 5 * time.Millisecond}

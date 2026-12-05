@@ -70,7 +70,7 @@ func TestWorkspaceSwitchKeepsSourceAndTargetDrafts(t *testing.T) {
 	source := m.stateFile
 	m.input.SetValue("source draft")
 	m.draftImages = []string{"source.png"}
-	m.queued, m.queuedImages = "queued", []string{"queued.png"}
+	m.enqueueNext("queued", []string{"queued.png"})
 	target := writeSessionState(t, t.TempDir(), "target", userHistory("target"))
 	assignSavedWorkspace(t, filepath.Join(target, "state.json"), t.TempDir())
 	m.drafts = Drafts{filepath.Join(target, "state.json"): {text: "target draft", images: []string{"target.png"}}}
@@ -87,7 +87,7 @@ func TestWorkspaceSwitchKeepsSourceAndTargetDrafts(t *testing.T) {
 	}
 	next.stateFile = source
 	next.restoreDraft()
-	if next.input.Value() != "source draft" || next.draftImages[0] != "source.png" || next.queued != "queued" || next.queuedImages[0] != "queued.png" {
+	if next.input.Value() != "source draft" || next.draftImages[0] != "source.png" || firstNext(next).Content != "queued" || firstNext(next).Images[0] != "queued.png" {
 		t.Fatal("source draft lost")
 	}
 }

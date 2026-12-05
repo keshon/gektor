@@ -100,22 +100,22 @@ type Model struct {
 	modeChange  *ModeChange
 	seedHistory []llm.Message
 
-	transcript                transcriptState
-	input                     composer.Model
-	suggestions               completion.State
-	gatePopup                 gate.State
-	queued                    string
-	queuedVersion             uint64
-	suspendedInputEdit        *inputQueueEdit
-	draftImages, queuedImages []string
-	clipboardBusy             bool
-	attachmentEpoch           uint64
-	progressStarted           time.Time
-	evaluation                *evaluationJob
-	gateDraft                 string
-	events                    chan harness.Event
-	hub                       *harness.GateHub
-	cancel                    context.CancelFunc
+	transcript         transcriptState
+	input              composer.Model
+	suggestions        completion.State
+	gatePopup          gate.State
+	nextRuns           []agent.QueuedInput
+	nextRunID          uint64
+	suspendedInputEdit *inputQueueEdit
+	draftImages        []string
+	clipboardBusy      bool
+	attachmentEpoch    uint64
+	progressStarted    time.Time
+	evaluation         *evaluationJob
+	gateDraft          string
+	events             chan harness.Event
+	hub                *harness.GateHub
+	cancel             context.CancelFunc
 	// base spawns one context per run: an interrupted run's cancelled
 	// context must never leak into the next turn.
 	base  context.Context
@@ -143,6 +143,7 @@ type Model struct {
 	ready        bool
 	answer       string
 	runErr       error
+	runFailedAt  time.Time
 	styles       styles
 	quit         bool
 	// interrupted marks a run stopped by esc rather than completion;
@@ -532,6 +533,7 @@ func newModel(uiCtx context.Context, cfg Config) *Model {
 		m.steering = cfg.Application.Preferences.Harness.Steering
 	} else {
 		m.ApplyHistoryAppearance(config.Appearance{})
+		m.steering = true
 	}
 
 	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {

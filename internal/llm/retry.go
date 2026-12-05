@@ -90,9 +90,7 @@ func chatWithRetry(ctx context.Context, c Client, req ChatRequest, policy RetryP
 		if wait > policy.MaxDelay {
 			return resp, err
 		}
-		if wait <= 0 {
-			wait = min(delay, policy.MaxDelay)
-		}
+		wait = max(wait, min(delay, policy.MaxDelay))
 		// 25% jitter so parallel workers don't march in lockstep.
 		jitter := time.Duration(rand.Int63n(max(1, int64(wait)/4)))
 		wait = min(wait+jitter, policy.MaxDelay)
