@@ -218,6 +218,27 @@ string constant for schemas. Never build a deeply nested literal on one line.
   `process`, `do`, `manager` - unless that is truly what the thing is.
 - No stutter: `sync.Client`, not `sync.SyncClient`. No type in the name
   (`userStruct`, `nameString`).
+- Name by the decision or responsibility, not by the value's type or the file's
+  mechanism: `tool_args.go`, not `args.go`; `permissionResource`, not
+  `toolResource`; `restoreSelections`, not `restoreRun` when that is what it does.
+  A file name that needs an umbrella word (`args`, `state`, `capabilities`) to
+  cover unrelated helpers is a signal to name the real responsibility or
+  reconsider the split.
+- Do not use a participle or boolean-sounding name for a count or a state:
+  `mutationCount`, not `mutatingSucceeded`.
+- Do not let a type/interface and a field in a related layer share a name for
+  different concepts. Name each by its role: `PathResolver` interface,
+  `ChangedPaths` field.
+- Split a function that both validates and performs an effect, and name each part
+  by what it does (`validateWiring`, `restoreSelections`) rather than giving the
+  combined function a vague name.
+- When a struct grows past a screen, group fields by purpose with blank lines and
+  a short heading comment. Keep the struct flat unless a nested config earns its
+  name; grouping is usually enough.
+- Keep concrete product or tool names out of generic loops. A shared pipeline
+  should ask for a capability, not switch on `name == "write_file"` or
+  `name == "delegate_task"`. Use a small optional interface or a structured
+  result owned by the tool.
 
 ## 9. Comments
 

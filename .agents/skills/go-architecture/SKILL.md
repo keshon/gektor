@@ -63,6 +63,10 @@ convention, not evidence that a package or split deserves to exist.
 
 ## 3. Files or packages?
 
+- Name a file after the responsibility it owns, not the value it accepts:
+  `tool_args.go`, `tool_execution.go`, `persistence.go`. If the only honest name
+  is an umbrella (`args.go`, `state.go`), the file probably holds two
+  responsibilities or is not yet cohesive enough to keep separate.
 - Split a **file** when the package still owns the behavior but a reader must hold
   too many responsibilities at once. Keep the opening, validation, application,
   and failure path of one interaction together. Several hundred lines can be fine
