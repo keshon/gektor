@@ -22,3 +22,7 @@ description: Inspect Git changes and history, stage requested paths and make aut
 6. Diagnose actual failures; avoid cosmetic retries. Claim commit/push success
    only after successful results. Plan/read-only workers have inspection tools,
    not git_add/git_commit.
+7. Harness changes land on branches prefixed `gektor/`, pushed, and merged
+   through a pull request. Commit as the configured harness identity and leave
+   the operator's own commits on their identity; do not rewrite published
+   history.
