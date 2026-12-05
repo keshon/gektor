@@ -109,11 +109,8 @@ func (a *Agent) captureHistory(history []llm.Message) {
 		if msg.Request == 0 {
 			continue
 		}
-		index := i
-		if a.snapshot.ContextStart > 0 && i >= 3 {
-			index = a.snapshot.ContextStart + i - 3
-		}
-		if a.snapshot.ContextStart > 0 && i == 2 {
+		index, archived := a.snapshot.ContextArchiveIndex(i)
+		if !archived {
 			a.snapshot.SummaryRequest = msg.Request
 			continue
 		}

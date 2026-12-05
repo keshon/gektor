@@ -64,16 +64,12 @@ func (a *Agent) recordInspection(req llm.ChatRequest) {
 			}
 			system += m.Content
 		}
-		id := i + 1
-		if r.Compacted {
-			if i == 2 {
-				r.HasSummary, v.Summary = true, m.Content
-				continue
-			}
-			if i >= 3 {
-				id = a.snapshot.ContextStart + i - 2
-			}
+		archiveIndex, archived := a.snapshot.ContextArchiveIndex(i)
+		if !archived {
+			r.HasSummary, v.Summary = true, m.Content
+			continue
 		}
+		id := archiveIndex + 1
 		if n := len(r.Included); n > 0 && r.Included[n-1].End+1 == id {
 			r.Included[n-1].End = id
 		} else {

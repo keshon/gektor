@@ -69,13 +69,10 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 		if msg.Role == llm.RoleSystem {
 			continue
 		}
-		label := fmt.Sprintf("Archive message %d", index+1)
-		if a.snapshot.ContextStart > 0 {
-			if index == 2 {
-				label = "Previous summary (unverified)"
-			} else if index >= 3 {
-				label = fmt.Sprintf("Archive message %d", a.snapshot.ContextStart+index-2)
-			}
+		archiveIndex, archived := a.snapshot.ContextArchiveIndex(index)
+		label := fmt.Sprintf("Archive message %d", archiveIndex+1)
+		if !archived {
+			label = "Previous summary (unverified)"
 		}
 		fmt.Fprintf(&transcript, "%s (%s, call_id=%s, status=%s): %s\n", label, msg.Role, msg.ToolCallID, observedStatus(msg), TruncateMiddle(msg.Content, 2400))
 		for _, call := range msg.ToolCalls {

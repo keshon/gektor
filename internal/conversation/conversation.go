@@ -78,3 +78,20 @@ func (s *Snapshot) Compact(context []llm.Message) {
 	s.Summary = context[2].Content
 	s.SummaryRequest = context[2].Request
 }
+
+// ContextArchiveIndex maps a zero-based position in Context to the zero-based
+// archive index it projects. ContextStart zero means the views align; after
+// compaction, position 2 is the synthesized summary, which has no archive
+// message, so ok is false there.
+func (s Snapshot) ContextArchiveIndex(contextIndex int) (int, bool) {
+	if s.ContextStart > 0 {
+		if contextIndex == 2 {
+			return 0, false
+		}
+		if contextIndex >= 3 {
+			return s.ContextStart + contextIndex - 3, true
+		}
+	}
+
+	return contextIndex, true
+}
