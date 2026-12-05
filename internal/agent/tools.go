@@ -198,7 +198,7 @@ func (a *Agent) runToolBatch(ctx context.Context, st *runState, batch *toolBatch
 	runOne := func(i int) {
 		entry := &batch.entries[i]
 		call := entry.call
-		if !a.cfg.Inbox.admit(&batch.yielded) {
+		if !a.cfg.Inbox.Admit(&batch.yielded) {
 			entry.withheld = true
 			return
 		}
@@ -215,7 +215,7 @@ func (a *Agent) runToolBatch(ctx context.Context, st *runState, batch *toolBatch
 		}
 
 		for _, resource := range resources {
-			if !a.cfg.Inbox.admit(&batch.yielded) {
+			if !a.cfg.Inbox.Admit(&batch.yielded) {
 				entry.withheld = true
 				return
 			}
@@ -226,7 +226,7 @@ func (a *Agent) runToolBatch(ctx context.Context, st *runState, batch *toolBatch
 			}
 		}
 
-		if !a.cfg.Inbox.admit(&batch.yielded) {
+		if !a.cfg.Inbox.Admit(&batch.yielded) {
 			entry.withheld = true
 			return
 		}

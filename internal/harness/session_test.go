@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -598,7 +599,7 @@ func TestSessionAcceptsMessagesDuringActiveModelRequest(t *testing.T) {
 	if client.calls != 2 || strings.Join(received, "|") != "steer now" || s.PendingInputCount() != 0 {
 		t.Fatalf("calls=%d received=%v pending=%d", client.calls, received, s.PendingInputCount())
 	}
-	if err := s.Submit("too late"); err != agent.ErrInputClosed {
+	if err := s.Submit("too late"); err != inbox.ErrInputClosed {
 		t.Fatalf("late submit=%v", err)
 	}
 }

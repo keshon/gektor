@@ -2,6 +2,7 @@ package roles
 
 import (
 	"context"
+	"github.com/keshon/gektor/internal/inbox"
 	"regexp"
 	"sort"
 	"strings"
@@ -185,7 +186,7 @@ func TestParentRolesKeepInputAndObservationRouting(t *testing.T) {
 				missingRead("read"),
 				{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}},
 			}}
-			e.Inbox = &agent.Inbox{}
+			e.Inbox = &inbox.Inbox{}
 			err := e.Inbox.Send("operator steering")
 			if err != nil {
 				t.Fatal(err)

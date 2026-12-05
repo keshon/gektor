@@ -1,12 +1,12 @@
 package agent
 
 import (
+	"github.com/keshon/gektor/internal/inbox"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
-	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/pkg/tui/components/composer"
 	"github.com/keshon/gektor/pkg/tui/components/popup"
@@ -17,7 +17,7 @@ type draft struct {
 	tools    conversation.Snapshot
 	text     string
 	images   []string
-	nextRuns []agent.QueuedInput
+	nextRuns []inbox.QueuedInput
 	recall   composer.Snapshot
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/checks"
 	"github.com/keshon/gektor/internal/events"
+	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
 	"github.com/keshon/gektor/internal/prompts"
@@ -58,7 +59,7 @@ type Env struct {
 	DelegateSteps    int
 	DelegateMaxSteps int
 	RunTimeout       time.Duration
-	Inbox            *agent.Inbox
+	Inbox            *inbox.Inbox
 	OnInput          func(llm.Message)
 
 	// MCPTools are discovered MCP tools appended to the full tool set

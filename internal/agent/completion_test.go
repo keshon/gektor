@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,9 +21,9 @@ func TestCompletionRetainsArrivingNotificationsAndInput(t *testing.T) {
 			for _, limit := range []bool{false, true} {
 				for _, event := range []string{"notification", "notification_with_inbox", "input", "both"} {
 					t.Run(fmt.Sprintf("persisted=%v/forced=%v/limit=%v/%s", persisted, forced, limit, event), func(t *testing.T) {
-						var inbox *Inbox
+						var queue *inbox.Inbox
 						if event != "notification" {
-							inbox = &Inbox{}
+							queue = &inbox.Inbox{}
 						}
 						wantInput := event == "input" || event == "both"
 						wantNote := event != "input"
@@ -44,7 +45,7 @@ func TestCompletionRetainsArrivingNotificationsAndInput(t *testing.T) {
 							if calls == finishCall {
 								notifications.pending = wantNote
 								if wantInput {
-									if err := inbox.Send("new direction"); err != nil {
+									if err := queue.Send("new direction"); err != nil {
 										t.Fatal(err)
 									}
 								}
@@ -73,7 +74,7 @@ func TestCompletionRetainsArrivingNotificationsAndInput(t *testing.T) {
 						if persisted {
 							path = filepath.Join(t.TempDir(), "state.json")
 						}
-						a := New(Config{Client: client, Tools: NewRegistry(echoToolStub{}), Inbox: inbox, MaxSteps: maxSteps, StateFile: path,
+						a := New(Config{Client: client, Tools: NewRegistry(echoToolStub{}), Inbox: queue, MaxSteps: maxSteps, StateFile: path,
 							Notifications: notifications,
 						})
 						answer, err := a.Run(t.Context(), "task")
@@ -101,7 +102,7 @@ func TestCompletionRetainsArrivingNotificationsAndInput(t *testing.T) {
 						if wantInput && !historyContains(history, "new direction") {
 							t.Fatal("input not saved")
 						}
-						if inbox != nil && !errors.Is(inbox.Send("late"), ErrInputClosed) {
+						if queue != nil && !errors.Is(queue.Send("late"), inbox.ErrInputClosed) {
 							t.Fatal("completed run still accepts input")
 						}
 					})

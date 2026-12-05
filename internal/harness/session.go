@@ -8,6 +8,7 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/checks"
 	"github.com/keshon/gektor/internal/events"
+	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 )
@@ -228,6 +229,6 @@ func (s *Session) SetSteering(enabled bool)              { s.inbox.SetSteering(e
 func (s *Session) InputPreview() (llm.Message, int, int) { return s.inbox.Preview() }
 
 // PendingInputs snapshots the queue without transferring attachment ownership.
-func (s *Session) PendingInputs() []agent.QueuedInput     { return s.inbox.Inputs() }
+func (s *Session) PendingInputs() []inbox.QueuedInput     { return s.inbox.Inputs() }
 func (s *Session) EditInput(id uint64, text string) error { return s.inbox.EditInput(id, text) }
 func (s *Session) RemoveInput(id uint64) error            { return s.inbox.RemoveInput(id) }

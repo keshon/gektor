@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/keshon/gektor/internal/inbox"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -80,7 +81,7 @@ func TestSubagentKeepsOwnBudgetAndDoesNotConsumeParentSteering(t *testing.T) {
 	client := &subagentBudgetClient{}
 	env.Client = client
 	env.MaxSteps = 999999
-	env.Inbox = &agent.Inbox{}
+	env.Inbox = &inbox.Inbox{}
 	if err := env.Inbox.Send("parent-only steering"); err != nil {
 		t.Fatal(err)
 	}

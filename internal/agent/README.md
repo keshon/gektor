@@ -24,6 +24,8 @@ in `internal/retrospective`. Frontends coordinate sessions through these owners.
    owns the ask_user budget), `inbox.go`, and `suspend.go`.
    `conversation.Snapshot` owns archive/context representation;
    this package coordinates it with runtime state and pending tool calls.
+   The steering queue itself lives in `internal/inbox`: the frontend owns one
+   per session and the loop only drains it at model/tool boundaries.
 6. For completion and recovery, follow `finish.go`, `repeat.go`, and the error
    paths in `run.go`. Verification and measured effects determine the outcome;
    a model's final text is not itself evidence of successful work.

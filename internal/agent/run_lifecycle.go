@@ -22,7 +22,7 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 	}
 
 	// Even when cancelled or failed, retain accepted steering for retry.
-	pending := a.cfg.Inbox.stop()
+	pending := a.cfg.Inbox.Stop()
 	if len(pending) > 0 {
 		history = a.acceptInputs(a.snapshot.Context(), pending, st)
 	}
@@ -156,7 +156,7 @@ func (a *Agent) startRun(history []llm.Message) ([]llm.Message, int) {
 		a.report.VerificationReceipt.Disposition = conversation.VerificationNotRun
 		a.report.VerificationReceipt.Command = a.cfg.VerifyCommand
 	}
-	a.cfg.Inbox.start()
+	a.cfg.Inbox.Start()
 	history = a.withDirective(history)
 	a.saveState(history)
 
