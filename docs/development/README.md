@@ -21,6 +21,7 @@ steps run without one.
 ## Find the right part of the project
 
 - [Architecture](../../ARCHITECTURE.md) explains runtime ownership and common change paths.
+- [Package map](package-map.md) describes every package: owner, responsibility and consumers.
 - [Conventions](conventions.md) contains enforced project rules.
 - [Built-in capabilities](capabilities.md) defines service, adapter and support-package boundaries.
 - [Testing](testing.md) covers automated checks and terminal recovery verification.
