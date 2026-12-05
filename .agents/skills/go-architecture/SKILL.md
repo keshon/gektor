@@ -1,6 +1,6 @@
 ---
 name: go-architecture
-description: Package boundaries, directory layout, file organization, and test placement for Go. Use when creating or splitting packages, reorganizing files, changing feature ownership, or when a package has grown into a flat pile of files. Not needed for ordinary code edits; statement-level style is in go-style.
+description: Package boundaries, directory layout, file organization, test placement, and package readability passes for Go. Use when creating or splitting packages, reorganizing files, changing feature ownership, reviewing a package as a whole, or when a package has grown into a flat pile of files. Not needed for ordinary code edits; statement-level style is in go-style.
 ---
 
 # Go architecture
@@ -108,7 +108,29 @@ startup, completion, cancellation, and cleanup together; keep cleanup on
 construction failure, and wait for owned work to stop. No compatibility wrappers
 for internal renames unless real callers require them.
 
-## 6. Tests
+## 6. Package readability passes
+
+A package pass is more than moving files. Apply this checklist together with
+[go-style](../go-style/SKILL.md), and keep behavior, lifecycle, ordering,
+persistence, and cancellation unchanged.
+
+- Remove duplication: one owner for repeated setup, defaults, fallback
+  construction, conversion, and validation. Do not leave two paths that must stay
+  in sync.
+- Centralize invariants: when callers repeat a type assertion, default, ordering
+  rule, or representation choice, make the constructor/helper guarantee it and
+  return the value callers need.
+- Name by intent: rename files, types, and functions that describe mechanism or
+  history (`state.go`, `capabilities.go`, `inspectedSubagent`) to the decision or
+  responsibility they own.
+- Prune stale comments, reading-guide entries, and links after a move. A comment
+  that no longer describes the code is worse than no comment.
+- In this repository, prefix test files with `zz_` during a package pass so
+  production files sort first. Update docs and links that name the old paths.
+- Re-run `gofmt`, `go vet`, the affected tests, and `-race` when concurrency
+  changed. Stop if the pass only moved complexity around.
+
+## 7. Tests
 
 - Feature tests live with the feature; parent tests cover coordination and shared
   lifecycle. A child's name in a test filename does not decide ownership.
@@ -117,7 +139,7 @@ for internal renames unless real callers require them.
 - Keep assertions when moving tests. Wait for async work before releasing test
   resources.
 
-## 7. Done check
+## 8. Done check
 
 - Can a reader open `<package>.go` and find the public operations? Is there a type only where something is actually owned?
 - Do directory and file names show where a feature is changed? Can an ordinary
