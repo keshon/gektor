@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/keshon/gektor/internal/filelock"
 )
 
 func TestPersistenceScopesAndRevisions(t *testing.T) {
@@ -358,7 +360,7 @@ func TestStoreFileIsReadableAndDeletionRemovesText(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if file.Name() != storeFile && file.Name() != lockName {
+		if file.Name() != storeFile && file.Name() != filelock.Name {
 			t.Fatalf("unexpected memory storage entry: %s", file.Name())
 		}
 	}

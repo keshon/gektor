@@ -1,0 +1,64 @@
+// Package filelock serializes work in a directory with a hidden lock file.
+package filelock
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+const (
+	// Name is the hidden lock file created in each directory.
+	Name = ".lock"
+	wait = 5 * time.Second
+)
+
+var errLocked = errors.New("file lock is in use")
+
+// With runs fn while holding the directory's exclusive lock. It waits for up
+// to five seconds or until ctx is done.
+func With(ctx context.Context, directory string, fn func() error) error {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+
+	path := filepath.Join(directory, Name)
+	for {
+		err := ctx.Err()
+		if err != nil {
+			return err
+		}
+
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			return err
+		}
+
+		err = lockFile(file)
+		if err == nil {
+			err = ctx.Err()
+			if err != nil {
+				return errors.Join(err, file.Close())
+			}
+
+			return errors.Join(fn(), file.Close())
+		}
+
+		closeErr := file.Close()
+		if !errors.Is(err, errLocked) {
+			return errors.Join(err, closeErr)
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+
+		timer := time.NewTimer(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}

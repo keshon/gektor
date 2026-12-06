@@ -18,7 +18,7 @@ func runSpend(args []string) error {
 		return nil
 	}
 
-	config, db, err := spend.Paths()
+	config, ledger, err := spend.Paths()
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func runSpend(args []string) error {
 		}
 	}
 
-	meter, err := spend.Open(db, id, account)
+	meter, err := spend.Open(ledger, id, account)
 	if err != nil {
 		return err
 	}

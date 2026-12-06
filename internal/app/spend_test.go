@@ -40,7 +40,7 @@ func TestMeterStopsBackendBeforeTransport(t *testing.T) {
 	account := spend.Account{Endpoint: endpoint, LimitUSD: "5", Rates: map[string]spend.Rate{
 		"model": {Input: &input, Output: &output, Write30m: &write},
 	}}
-	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	path := filepath.Join(t.TempDir(), "ledger.json")
 	meter, err := spend.Open(path, "fixture", account)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestMeterHandlesUnconfirmedWebSocketAttempt(t *testing.T) {
 			account := spend.Account{Endpoint: endpoint, LimitUSD: tt.limit, Rates: map[string]spend.Rate{
 				"model": {Input: &input, Output: &output},
 			}}
-			meter, err := spend.Open(filepath.Join(t.TempDir(), "ledger.sqlite"), "fixture", account)
+			meter, err := spend.Open(filepath.Join(t.TempDir(), "ledger.json"), "fixture", account)
 			if err != nil {
 				t.Fatal(err)
 			}

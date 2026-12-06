@@ -2,11 +2,16 @@ package spend
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/keshon/gektor/internal/filelock"
 	"github.com/keshon/gektor/internal/llm"
 )
 
@@ -29,10 +34,51 @@ func snapshot(t *testing.T, m *Meter) Snapshot {
 	return s
 }
 
+// The tests write durable fields directly rather than going through a model
+// call, so they can exercise accounting boundaries without network fixtures.
+func mutateTestLedger(t *testing.T, m *Meter, fn func(*ledgerFile) error) {
+	t.Helper()
+	err := m.mutate(t.Context(), fn)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setCall(t *testing.T, m *Meter, id, amount int64, callState string) {
+	t.Helper()
+	mutateTestLedger(t, m, func(state *ledgerFile) error {
+		account := state.Accounts[m.id]
+		if account == nil {
+			return errors.New("missing spend account")
+		}
+		for i := range account.Calls {
+			if account.Calls[i].ID == id {
+				account.Calls[i].Amount = amount
+				account.Calls[i].State = callState
+				return nil
+			}
+		}
+		return fmt.Errorf("missing call %d", id)
+	})
+}
+
+func addSync(t *testing.T, m *Meter, key, through, amount int64) {
+	t.Helper()
+	mutateTestLedger(t, m, func(state *ledgerFile) error {
+		account := state.account(m.id)
+		account.Syncs = append(account.Syncs, syncRecord{
+			BudgetKey: key,
+			Through:   time.UnixMicro(through).UTC(),
+			Amount:    amount,
+		})
+		return nil
+	})
+}
+
 func TestSaveBudgetReplacesTotalAndKeepsCounting(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.sqlite")
+	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.json")
 	input := BudgetUpdate{AccountID: "personal", Endpoint: openAI, LimitUSD: "20"}
 	err := SaveBudget(ctx, config, ledger, input)
 	if err == nil {
@@ -50,9 +96,7 @@ func TestSaveBudgetReplacesTotalAndKeepsCounting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := meter.db.ExecContext(ctx, `UPDATE spend_calls SET amount=?,state='priced' WHERE id=?`, amount, id); err != nil {
-			t.Fatal(err)
-		}
+		setCall(t, meter, id, amount, "priced")
 	}
 	// Use the real present for the first charge, so the next Save covers it.
 	addCharge(snapshot(t, meter).Through.Add(time.Microsecond), micro)
@@ -91,7 +135,7 @@ func openSavedBudget(t *testing.T, config, ledger string) *Meter {
 func TestUnpublishedBudgetDoesNotChangeActiveTotal(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.sqlite")
+	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.json")
 	input := BudgetUpdate{AccountID: "personal", Endpoint: openAI, StartingAmount: "19", LimitUSD: "20"}
 	err := SaveBudget(ctx, config, ledger, input)
 	if err != nil {
@@ -125,7 +169,7 @@ func TestUnpublishedBudgetDoesNotChangeActiveTotal(t *testing.T) {
 func TestBalanceCountsDownAndStopsAtZero(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.sqlite")
+	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.json")
 	input := BudgetUpdate{AccountID: "personal", Endpoint: openAI, BalanceMode: true, StartingAmount: "2"}
 	err := SaveBudget(ctx, config, ledger, input)
 	if err != nil {
@@ -139,9 +183,7 @@ func TestBalanceCountsDownAndStopsAtZero(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := meter.db.ExecContext(ctx, `UPDATE spend_calls SET amount=?,state='priced' WHERE id=?`, micro, id); err != nil {
-			t.Fatal(err)
-		}
+		setCall(t, meter, id, micro, "priced")
 		if got := snapshot(t, meter).Badge(); got != want {
 			t.Fatalf("balance badge %q, want %q", got, want)
 		}
@@ -158,25 +200,19 @@ func TestBalanceCountsDownAndStopsAtZero(t *testing.T) {
 
 func TestNoResetKeepsBaselineAndLocalChargesAcrossMonths(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	path := filepath.Join(t.TempDir(), "ledger.json")
 	account := Account{Endpoint: openAI, LimitUSD: "20"}
 	meter := openTest(t, path, "personal", account)
 	dec := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
 	jan := dec.AddDate(0, 1, 0)
 	// The previous release stored open-ended reconciliations under the zero-time key.
 	legacyKey := time.Time{}.UnixMicro()
-	_, err := meter.db.ExecContext(ctx, `INSERT INTO spend_sync VALUES ('personal',?,?,19990000)`, legacyKey, dec.UnixMicro())
-	if err != nil {
-		t.Fatal(err)
-	}
+	addSync(t, meter, legacyKey, dec.UnixMicro(), 19990000)
 	id, err := meter.begin(ctx, dec.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = meter.db.ExecContext(ctx, `UPDATE spend_calls SET amount=20000,state='priced' WHERE id=?`, id)
-	if err != nil {
-		t.Fatal(err)
-	}
+	setCall(t, meter, id, 20000, "priced")
 
 	reopened := openTest(t, path, "personal", account)
 	s := snapshot(t, reopened)
@@ -191,18 +227,15 @@ func TestNoResetKeepsBaselineAndLocalChargesAcrossMonths(t *testing.T) {
 
 func TestLegacyMonthlyBaselineRequiresFreshSync(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	path := filepath.Join(t.TempDir(), "ledger.json")
 	meter := openTest(t, path, "personal", Account{LimitUSD: "20"})
 	now := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
 	month := now.AddDate(0, 0, -1).UnixMicro()
-	_, err := meter.db.ExecContext(ctx, `INSERT INTO spend_sync VALUES ('personal',?,?,1000000)`, month, now.UnixMicro())
-	if err != nil {
-		t.Fatal(err)
-	}
+	addSync(t, meter, month, now.UnixMicro(), 1000000)
 	if s := snapshot(t, meter); s.Synced {
 		t.Fatalf("monthly baseline was reused: %+v", s)
 	}
-	_, err = meter.begin(ctx, now.Add(time.Second))
+	_, err := meter.begin(ctx, now.Add(time.Second))
 	if err == nil {
 		t.Fatal("capped request admitted using the monthly baseline")
 	}
@@ -217,7 +250,7 @@ func TestLegacyMonthlyBaselineRequiresFreshSync(t *testing.T) {
 
 func TestLimitAcrossConnections(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "ledger #1.sqlite")
+	path := filepath.Join(t.TempDir(), "ledger #1.json")
 	a := Account{Endpoint: openAI, LimitUSD: "5.00"}
 	one, two := openTest(t, path, "same", a), openTest(t, path, "same", a)
 	notSent := func(context.Context) (llm.ChatResponse, error) {
@@ -253,7 +286,7 @@ func TestLimitAcrossConnections(t *testing.T) {
 
 func TestSyncCutoffReplacesBaselineAndKeepsLaterCalls(t *testing.T) {
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	path := filepath.Join(t.TempDir(), "ledger.json")
 	a := Account{}
 	m := openTest(t, path, "one", a)
 	start := time.Date(2026, time.December, 15, 0, 0, 0, 0, time.UTC)
@@ -263,9 +296,7 @@ func TestSyncCutoffReplacesBaselineAndKeepsLaterCalls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := m.db.Exec(`UPDATE spend_calls SET state='priced',amount=20000 WHERE id=?`, id); err != nil {
-			t.Fatal(err)
-		}
+		setCall(t, m, id, 20000, "priced")
 	}
 	if err := m.Sync(ctx, "4.32", early, now, false); err != nil {
 		t.Fatal(err)
@@ -292,7 +323,7 @@ func TestSyncCutoffReplacesBaselineAndKeepsLaterCalls(t *testing.T) {
 
 func TestPendingAndUnpricedRequireReconciliation(t *testing.T) {
 	ctx := t.Context()
-	m := openTest(t, filepath.Join(t.TempDir(), "ledger.sqlite"), "a", Account{Endpoint: openAI, LimitUSD: "20"})
+	m := openTest(t, filepath.Join(t.TempDir(), "ledger.json"), "a", Account{Endpoint: openAI, LimitUSD: "20"})
 	now := time.Now()
 	if err := m.Sync(ctx, "0", now.Add(-time.Second), now, false); err != nil {
 		t.Fatal(err)
@@ -330,7 +361,7 @@ func TestPartial429SpendPolicy(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			m := openTest(t, filepath.Join(t.TempDir(), "ledger.sqlite"), "a", Account{Endpoint: openAI, LimitUSD: "20", Soft429: soft})
+			m := openTest(t, filepath.Join(t.TempDir(), "ledger.json"), "a", Account{Endpoint: openAI, LimitUSD: "20", Soft429: soft})
 			sync := func(amount string) {
 				t.Helper()
 				now := time.Now()
@@ -383,9 +414,85 @@ func TestPartial429SpendPolicy(t *testing.T) {
 	}
 }
 
+func TestLedgerIsOneReadableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	m := openTest(t, path, "personal", Account{Endpoint: openAI, LimitUSD: "20"})
+	now := time.Now()
+	err := m.Sync(t.Context(), "1", now.Add(-time.Second), now, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := m.begin(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setCall(t, m, id, 250000, "priced")
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state ledgerFile
+	err = json.Unmarshal(data, &state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Version != storeVersion || state.Accounts["personal"] == nil || len(state.Accounts["personal"].Calls) != 1 {
+		t.Fatalf("unreadable ledger contents: %+v", state)
+	}
+	if strings.Contains(string(data), "sqlite") {
+		t.Fatal("ledger mentions SQLite")
+	}
+	if !strings.Contains(string(data), `"started": "`) {
+		t.Fatal("timestamps are not readable dates")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("ledger mode is %o", info.Mode().Perm())
+	}
+	_, err = os.Stat(filepath.Join(filepath.Dir(path), "ledger.sqlite"))
+	if !os.IsNotExist(err) {
+		t.Fatal("SQLite ledger side file exists")
+	}
+
+	files, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if file.Name() != filepath.Base(path) && file.Name() != filelock.Name {
+			t.Fatalf("unexpected ledger storage entry: %s", file.Name())
+		}
+	}
+}
+
+func TestCorruptLedgerIsRejected(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	err := os.WriteFile(path, []byte(`{"version":1,"accounts":{}} trailing`), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Open(path, "personal", Account{Endpoint: openAI})
+	if err == nil {
+		t.Fatal("corrupt ledger was accepted")
+	}
+}
+
+func TestOpenRequiresAbsolutePathAndAccountID(t *testing.T) {
+	if _, err := Open("ledger.json", "personal", Account{Endpoint: openAI}); err == nil {
+		t.Fatal("relative ledger path was accepted")
+	}
+	if _, err := Open(filepath.Join(t.TempDir(), "ledger.json"), "", Account{Endpoint: openAI}); err == nil {
+		t.Fatal("empty account id was accepted")
+	}
+}
+
 func TestCappedAccountPausesOnEstimatedCountsButAcceptsBoundedPrices(t *testing.T) {
 	ctx := t.Context()
-	m := openTest(t, filepath.Join(t.TempDir(), "ledger.sqlite"), "a", Account{Endpoint: openAI, LimitUSD: "20"})
+	m := openTest(t, filepath.Join(t.TempDir(), "ledger.json"), "a", Account{Endpoint: openAI, LimitUSD: "20"})
 	now := time.Now()
 	err := m.Sync(ctx, "0", now.Add(-time.Second), now, false)
 	if err != nil {

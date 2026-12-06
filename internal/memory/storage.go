@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,16 +11,14 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/keshon/gektor/internal/filelock"
 )
 
 const (
 	storeFile    = "memory.json"
-	lockName     = ".lock"
 	storeVersion = 1
-	lockWait     = 5 * time.Second
 )
-
-var errLocked = errors.New("memory storage is in use")
 
 // Store owns one memory file and keeps no open handle. Methods are safe for concurrent use.
 type Store struct {
@@ -65,10 +62,7 @@ func Open(directory string) (*Store, error) {
 	}
 
 	store := &Store{directory: directory, path: filepath.Join(directory, storeFile)}
-	ctx, cancel := context.WithTimeout(context.Background(), lockWait)
-	defer cancel()
-
-	err = store.withLock(ctx, func() error {
+	err = store.withLock(context.Background(), func() error {
 		_, err := os.Stat(store.path)
 		if err == nil {
 			_, err = store.read()
@@ -111,47 +105,7 @@ func OpenExisting(directory string) (*Store, error) {
 }
 
 func (s *Store) withLock(ctx context.Context, fn func() error) error {
-	ctx, cancel := context.WithTimeout(ctx, lockWait)
-	defer cancel()
-
-	for {
-		err := ctx.Err()
-		if err != nil {
-			return err
-		}
-
-		file, err := os.OpenFile(filepath.Join(s.directory, lockName), os.O_CREATE|os.O_RDWR, 0600)
-		if err != nil {
-			return err
-		}
-
-		err = lockFile(file)
-		if err == nil {
-			err = ctx.Err()
-			if err != nil {
-				return errors.Join(err, file.Close())
-			}
-
-			err = fn()
-			return errors.Join(err, file.Close())
-		}
-
-		closeErr := file.Close()
-		if !errors.Is(err, errLocked) {
-			return errors.Join(err, closeErr)
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-
-		timer := time.NewTimer(10 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
-	}
+	return filelock.With(ctx, s.directory, fn)
 }
 
 func (s *Store) read() (storeState, error) {
@@ -176,6 +130,10 @@ func (s *Store) read() (storeState, error) {
 
 func (s *Store) write(state storeState) error {
 	state.Version = storeVersion
+	err := state.validate()
+	if err != nil {
+		return err
+	}
 	state.sort()
 
 	data, err := json.MarshalIndent(state, "", "  ")

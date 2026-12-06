@@ -1,0 +1,20 @@
+# Working on API spend
+
+`Meter` counts locally metered API calls. It keeps no open handle between
+operations. `storage.go` owns one versioned `ledger.json` and a hidden `.lock`;
+writes replace the file through a synced temporary file, so snapshots never see
+partial JSON. Amounts stay in integer micro-USD and times are stored as UTC
+timestamps. The old `ledger.sqlite` is not read; this store starts from
+`ledger.json`.
+
+`accounts.json` holds account settings and names the active budget key. The
+ledger holds that key's baseline and the calls started after its inclusive
+cutoff. `spend.go` stages a replacement baseline under a negative revision;
+`budget.go` publishes it by replacing the account settings, so a failed
+publication leaves the old total active.
+
+A capped account admits one pending call at a time and pauses on unpriced or
+estimated usage. `Sync` moves the baseline and cutoff only when the new cutoff
+does not cover a pending request; `--recover-pending` is the explicit override.
+Interrupted inference still finishes its ledger entry because cancellation is
+removed from the completion context.

@@ -21,7 +21,7 @@ func Paths() (config, ledger string, err error) {
 	if !filepath.IsAbs(dir) {
 		return "", "", errors.New("spend tracking needs an absolute home directory")
 	}
-	return filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.sqlite"), nil
+	return filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.json"), nil
 }
 
 const micro = 1_000_000 // money in the ledger is in millionths of a USD

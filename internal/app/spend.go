@@ -22,7 +22,7 @@ func OpenSpend(kind, endpoint string) (*spend.Meter, error) {
 		return nil, err
 	}
 
-	config, db, err := spend.Paths()
+	config, ledger, err := spend.Paths()
 	if err != nil {
 		return nil, err
 	}
@@ -35,5 +35,5 @@ func OpenSpend(kind, endpoint string) (*spend.Meter, error) {
 		return nil, nil
 	}
 
-	return spend.Open(db, id, account)
+	return spend.Open(ledger, id, account)
 }

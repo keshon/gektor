@@ -23,7 +23,7 @@ func TestSpendBadgeAndUsageDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	account := spend.Account{Endpoint: endpoint, LimitUSD: "20"}
-	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	path := filepath.Join(t.TempDir(), "ledger.json")
 	meter, err := spend.Open(path, "personal", account)
 	if err != nil {
 		t.Fatal(err)

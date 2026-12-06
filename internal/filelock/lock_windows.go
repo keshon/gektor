@@ -1,4 +1,4 @@
-package memory
+package filelock
 
 import (
 	"errors"
@@ -13,6 +13,5 @@ func lockFile(file *os.File) error {
 	if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
 		return errLocked
 	}
-
 	return err
 }

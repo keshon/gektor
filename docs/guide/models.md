@@ -115,11 +115,12 @@ baselines and all logged calls are retained.
 4. Start GEKTOR (restart existing Agent windows after editing `accounts.json`).
 
 An account matches one exact API root. All matching Agent sessions and
-`model_generate` workflow calls on this installation share its local SQLite
-ledger, regardless of workspace. Do not combine keys from different billing
-organizations on the same root: the meter cannot tell which bill a key belongs
-to. Other applications, HTTP workflow nodes and independent installations are
-not covered.
+`model_generate` workflow calls on this installation share its local JSON ledger
+at `~/.gektor/spend/ledger.json`, regardless of workspace. Do not combine keys
+from different billing organizations on the same root: the meter cannot tell
+which bill a key belongs to. Other applications, HTTP workflow nodes and
+independent installations are not covered. Existing `ledger.sqlite` files are
+not imported; enter a fresh total after upgrading.
 
 GEKTOR ships a [versioned tariff catalog](../../internal/spend/catalog.json)
 for the direct OpenAI API. Each entry has an exact model ID and an official

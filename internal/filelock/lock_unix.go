@@ -1,6 +1,6 @@
 //go:build !windows
 
-package memory
+package filelock
 
 import (
 	"errors"
@@ -14,6 +14,5 @@ func lockFile(file *os.File) error {
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		return errLocked
 	}
-
 	return err
 }

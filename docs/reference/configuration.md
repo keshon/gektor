@@ -86,6 +86,7 @@ On Windows, `~` means your user folder, usually `C:\Users\<name>`.
 | Agent sessions | `~/.gektor/sessions/` | TUI conversation history and saved context |
 | CLI tasks | `~/.gektor/tasks/` | Standalone CLI session history |
 | Explicit memory | `~/.gektor/memory/memory.json` | Local user/project facts, revisions and project identities; not stored in Git |
+| Spend tracking | `~/.gektor/spend/accounts.json` and `~/.gektor/spend/ledger.json` | Account settings, entered baselines and locally metered calls |
 | Workflow recipes | Files you choose inside the workspace | Editable instructions; can be tracked in Git |
 | Workflow run records | `~/.gektor/workflows/<workspace-hash>/workflow.sqlite` | Captured recipe, inputs, results and status |
 | Workflow records | `~/.gektor/workflows/<workspace-hash>/records/` | Structured data used by record operations |

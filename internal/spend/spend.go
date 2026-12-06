@@ -3,82 +3,65 @@ package spend
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/keshon/gektor/internal/llm"
-	_ "modernc.org/sqlite"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS spend_sync (
- account TEXT NOT NULL, period INTEGER NOT NULL, through INTEGER NOT NULL,
- amount INTEGER NOT NULL, PRIMARY KEY(account, period)
-);
-CREATE TABLE IF NOT EXISTS spend_calls (
- id INTEGER PRIMARY KEY, account TEXT NOT NULL, started INTEGER NOT NULL,
- amount INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS spend_calls_account_time ON spend_calls(account, started);
-`
-
+// Meter owns no open file between calls; the ledger is read and replaced under
+// a process lock. Safe for concurrent use by multiple stores and processes.
 type Meter struct {
-	db      *sql.DB
+	path    string
 	id      string
 	account Account
 	limit   int64
 }
 
+// Open binds a meter to one account's ledger file.
 func Open(path, id string, account Account) (*Meter, error) {
 	if !filepath.IsAbs(path) {
-		return nil, errors.New("spend ledger needs an absolute home directory")
+		return nil, errors.New("spend ledger needs an absolute path")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return nil, err
+	if id == "" {
+		return nil, errors.New("spend account id is required")
 	}
-	uriPath := filepath.ToSlash(path)
-	if filepath.VolumeName(path) != "" {
-		uriPath = "/" + uriPath
-	}
-	uri := url.URL{Scheme: "file", Path: uriPath, RawQuery: "_pragma=busy_timeout%285000%29"}
-	db, err := sql.Open("sqlite", uri.String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, err
-	}
+
 	var limit int64
 	if account.LimitUSD != "" {
+		var err error
 		limit, err = usd(account.LimitUSD)
 		if err != nil {
-			db.Close()
 			return nil, err
 		}
 	}
-	return &Meter{db: db, id: id, account: account, limit: limit}, nil
+	err := openLedger(path)
+	if err != nil {
+		return nil, err
+	}
+	return &Meter{path: path, id: id, account: account, limit: limit}, nil
 }
 
-func (m *Meter) Close() error      { return m.db.Close() }
+// Close stays for callers that defer cleanup; the meter keeps no open file.
+func (m *Meter) Close() error      { return nil }
 func (m *Meter) AccountID() string { return m.id }
 func (m *Meter) capped() bool      { return m.limit > 0 || m.account.BalanceMode }
 
-// Keep the old no-reset key so existing reconciliations survive the upgrade.
-const budgetKey int64 = -62135596800000000 // time.Time{}.UnixMicro()
+// The zero-time key preserves reconciliations written by earlier releases.
+const legacyBudgetKey int64 = -62135596800000000 // time.Time{}.UnixMicro()
+
+func microTime(t time.Time) time.Time {
+	return time.UnixMicro(t.UnixMicro()).UTC()
+}
 
 func (m *Meter) budgetKey() int64 {
 	if m.account.BudgetRevision != 0 {
 		return m.account.BudgetRevision
 	}
-	return budgetKey
+	return legacyBudgetKey
 }
 
 func (m *Meter) stageBaseline(ctx context.Context, amount string, now time.Time) (int64, error) {
@@ -87,16 +70,22 @@ func (m *Meter) stageBaseline(ctx context.Context, amount string, now time.Time)
 		return 0, err
 	}
 
-	// Legacy monthly keys are positive. Never overwrite a staged revision.
-	cutoff := now.UnixMicro()
-	revision := -cutoff
+	cutoff := microTime(now)
+	revision := -cutoff.UnixMicro()
 	var staged int64
-	err = m.db.QueryRowContext(ctx, totals+`INSERT INTO spend_sync(account,period,through,amount)
- SELECT ?1,?3,?4,?5 FROM ledger WHERE ?4>=cutoff AND pending=0
- RETURNING period`, m.id, m.budgetKey(), revision, cutoff, n).Scan(&staged)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, errors.New("starting amount not saved: check for pending requests or a newer reconciliation")
-	}
+	err = m.mutate(ctx, func(state *ledgerFile) error {
+		account := state.account(m.id)
+		bounds, totals := account.totals(m.budgetKey())
+		if cutoff.Before(bounds.Cutoff) || totals.Pending != 0 {
+			return errors.New("starting amount not saved: check for pending requests or a newer reconciliation")
+		}
+		if account.sync(revision) != nil {
+			return errors.New("starting amount not saved: check for pending requests or a newer reconciliation")
+		}
+		account.Syncs = append(account.Syncs, syncRecord{BudgetKey: revision, Through: cutoff, Amount: n})
+		staged = revision
+		return nil
+	})
 	return staged, err
 }
 
@@ -110,39 +99,36 @@ func (m *Meter) Sync(ctx context.Context, amount string, through, now time.Time,
 	if through.After(now) {
 		return fmt.Errorf("panel cutoff is in the future (current time %s)", now.UTC().Format(time.RFC3339))
 	}
-	res, err := m.db.ExecContext(ctx, `INSERT INTO spend_sync(account,period,through,amount)
- SELECT ?1,?2,?3,?4 WHERE ?5 OR NOT EXISTS (
-   SELECT 1 FROM spend_calls WHERE account=?1 AND state='pending' AND started<=?3
-   AND started>COALESCE((SELECT through FROM spend_sync WHERE account=?1 AND period=?2),?2-1)
- ) ON CONFLICT(account,period) DO UPDATE SET through=excluded.through,amount=excluded.amount
- WHERE excluded.through>=spend_sync.through`, m.id, m.budgetKey(), through.UnixMicro(), n, recoverPending)
-	if err != nil {
-		return err
-	}
-	if rows, err := res.RowsAffected(); err != nil {
-		return err
-	} else if rows == 0 {
-		return errors.New("sync not applied: cutoff predates the last sync or covers a pending request; check spend status")
-	}
-	return nil
-}
 
-// A sync covers calls started through its cutoff, inclusive.
-const totals = `WITH bounds AS (
- SELECT COALESCE((SELECT through FROM spend_sync WHERE account=?1 AND period=?2),?2-1) AS cutoff,
-        (SELECT amount FROM spend_sync WHERE account=?1 AND period=?2) AS baseline
-), totals AS (
- SELECT COALESCE(SUM(amount),0) AS delta,
-        COUNT(CASE WHEN state='pending' THEN 1 END) AS pending,
-        COUNT(CASE WHEN state='unpriced' THEN 1 END) AS unpriced,
-        COUNT(CASE WHEN state='bounded' THEN 1 END) AS bounded,
-        COUNT(CASE WHEN state='uncertain_429' THEN 1 END) AS uncertain429,
-        COUNT(CASE WHEN state IN ('estimated','partial') THEN 1 END) AS estimated
- FROM spend_calls LEFT JOIN bounds ON TRUE
- WHERE account=?1 AND started>cutoff
-), ledger AS (
- SELECT delta,pending,unpriced,bounded,estimated,uncertain429,bounds.baseline,bounds.cutoff FROM totals CROSS JOIN bounds
-) `
+	cutoff := microTime(through)
+	return m.mutate(ctx, func(state *ledgerFile) error {
+		account := state.account(m.id)
+		key := m.budgetKey()
+		existing := account.sync(key)
+		previous := time.UnixMicro(key - 1).UTC()
+		if existing != nil {
+			previous = existing.Through
+		}
+
+		if !recoverPending {
+			for _, call := range account.Calls {
+				if call.State == "pending" && call.Started.After(previous) && !call.Started.After(cutoff) {
+					return errors.New("sync not applied: cutoff predates the last sync or covers a pending request; check spend status")
+				}
+			}
+		}
+		if existing != nil {
+			if cutoff.Before(existing.Through) {
+				return errors.New("sync not applied: cutoff predates the last sync or covers a pending request; check spend status")
+			}
+			existing.Through, existing.Amount = cutoff, n
+			return nil
+		}
+
+		account.Syncs = append(account.Syncs, syncRecord{BudgetKey: key, Through: cutoff, Amount: n})
+		return nil
+	})
+}
 
 type Snapshot struct {
 	Account                               string
@@ -160,35 +146,68 @@ func (s Snapshot) capped() bool     { return s.Limit > 0 || s.BalanceMode }
 func Dollars(amount int64) string   { return fmt.Sprintf("$%.2f", float64(amount)/micro) }
 
 func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
-	s := Snapshot{Account: m.id, Limit: m.limit, Soft429: m.account.Soft429, BalanceMode: m.account.BalanceMode}
-	var baseline sql.NullInt64
-	var cutoff int64
-	err := m.db.QueryRowContext(ctx, totals+`SELECT baseline,cutoff,delta,pending,unpriced,bounded,estimated,uncertain429 FROM ledger`, m.id, m.budgetKey()).
-		Scan(&baseline, &cutoff, &s.Delta, &s.Pending, &s.Unpriced, &s.Bounded, &s.Estimated, &s.Uncertain429)
+	err := ctx.Err()
 	if err != nil {
 		return Snapshot{}, err
 	}
-	s.Synced, s.Baseline = baseline.Valid, baseline.Int64
-	s.NeedsResync = s.Synced && cutoff < m.account.SyncAfter
-	if s.Synced {
-		s.Through = time.UnixMicro(cutoff).UTC()
+
+	state, err := readLedger(m.path)
+	if err != nil {
+		return Snapshot{}, err
 	}
+	err = ctx.Err()
+	if err != nil {
+		return Snapshot{}, err
+	}
+
+	s := Snapshot{Account: m.id, Limit: m.limit, Soft429: m.account.Soft429, BalanceMode: m.account.BalanceMode}
+	bounds, totals := state.Accounts[m.id].totals(m.budgetKey())
+	s.Delta = totals.Delta
+	s.Pending = totals.Pending
+	s.Unpriced = totals.Unpriced
+	s.Bounded = totals.Bounded
+	s.Estimated = totals.Estimated
+	s.Uncertain429 = totals.Uncertain429
+	if bounds.Baseline != nil {
+		s.Synced, s.Baseline = true, *bounds.Baseline
+		s.Through = bounds.Cutoff
+	}
+	s.NeedsResync = s.Synced && bounds.Cutoff.UnixMicro() < m.account.SyncAfter
 	return s, nil
 }
 
 func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
-	// One write statement serializes the check + reservation across processes.
-	// While capped, another in-flight request must finish before admission.
 	var id int64
-	err := m.db.QueryRowContext(ctx, totals+`INSERT INTO spend_calls(account,started,state)
- SELECT ?1,?3,'pending' FROM ledger WHERE ?3>cutoff AND (NOT ?7 OR
- (baseline IS NOT NULL AND cutoff>=?5 AND baseline+delta<?4 AND pending=0 AND unpriced=0 AND estimated=0
-  AND (?6 OR uncertain429=0)))
- RETURNING id`, m.id, m.budgetKey(), now.UnixMicro(), m.limit, m.account.SyncAfter, m.account.Soft429, m.capped()).Scan(&id)
-	if !errors.Is(err, sql.ErrNoRows) {
-		return id, err
-	}
-	return 0, fmt.Errorf("spend limit for %s: request not sent; check the entered total, limit, and uncertain usage in /usage or `gektor spend status %s`", m.id, m.id)
+	limitErr := fmt.Errorf("spend limit for %s: request not sent; check the entered total, limit, and uncertain usage in /usage or `gektor spend status %s`", m.id, m.id)
+	err := m.mutate(ctx, func(state *ledgerFile) error {
+		bounds, totals := state.Accounts[m.id].totals(m.budgetKey())
+		started := microTime(now)
+		if !started.After(bounds.Cutoff) {
+			return limitErr
+		}
+		if m.capped() {
+			admitted := bounds.Baseline != nil &&
+				bounds.Cutoff.UnixMicro() >= m.account.SyncAfter &&
+				*bounds.Baseline+totals.Delta < m.limit &&
+				totals.Pending == 0 &&
+				totals.Unpriced == 0 &&
+				totals.Estimated == 0 &&
+				(m.account.Soft429 || totals.Uncertain429 == 0)
+			if !admitted {
+				return limitErr
+			}
+		}
+
+		account := state.account(m.id)
+		if account.NextCallID == 0 {
+			account.NextCallID = 1
+		}
+		id = account.NextCallID
+		account.NextCallID++
+		account.Calls = append(account.Calls, callRecord{ID: id, Started: started, State: "pending"})
+		return nil
+	})
+	return id, err
 }
 
 func (m *Meter) Call(ctx context.Context, model string, call func(context.Context) (llm.ChatResponse, error)) (llm.ChatResponse, error) {
@@ -236,25 +255,33 @@ func (m *Meter) Call(ctx context.Context, model string, call func(context.Contex
 
 func (m *Meter) finish(ctx context.Context, id, amount int64, state string, attempts *llm.RequestAttempts) error {
 	replaced, finalStart := attempts.Replaced()
-	if len(replaced) == 0 {
-		_, err := m.db.ExecContext(ctx, `UPDATE spend_calls SET amount=?,state=? WHERE id=?`, amount, state, id)
-		return err
-	}
-
-	tx, err := m.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() // A failed update leaves the original reservation pending.
-	for _, started := range replaced {
-		_, err = tx.ExecContext(ctx, `INSERT INTO spend_calls(account,started,state) VALUES (?,?,'unpriced')`, m.id, started.UnixMicro())
-		if err != nil {
-			return err
+	return m.mutate(ctx, func(ledger *ledgerFile) error {
+		account := ledger.Accounts[m.id]
+		if account == nil && len(replaced) == 0 {
+			return nil
 		}
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE spend_calls SET started=?,amount=?,state=? WHERE id=?`, finalStart.UnixMicro(), amount, state, id)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+		if account == nil {
+			account = ledger.account(m.id)
+		}
+
+		for _, started := range replaced {
+			if account.NextCallID == 0 {
+				account.NextCallID = 1
+			}
+			account.Calls = append(account.Calls, callRecord{ID: account.NextCallID, Started: microTime(started), State: "unpriced"})
+			account.NextCallID++
+		}
+		for i := range account.Calls {
+			if account.Calls[i].ID != id {
+				continue
+			}
+			if len(replaced) != 0 {
+				account.Calls[i].Started = microTime(finalStart)
+			}
+			account.Calls[i].Amount = amount
+			account.Calls[i].State = state
+			break
+		}
+		return nil
+	})
 }
