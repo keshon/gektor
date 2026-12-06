@@ -10,7 +10,7 @@ import (
 func TestSub_IsUnderTheUserDirectory(t *testing.T) {
 	directory := home(t)
 	got := Sub("tasks", "abc123")
-	want := filepath.Join(directory, DirName, "tasks", "abc123")
+	want := filepath.Join(directory, dirName, "tasks", "abc123")
 	if got != want {
 		t.Fatalf("Sub = %q, want %q", got, want)
 	}

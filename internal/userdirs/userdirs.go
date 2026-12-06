@@ -7,17 +7,17 @@ import (
 	"path/filepath"
 )
 
-// DirName is GEKTOR's dot-directory under the user's home.
-const DirName = ".gektor"
+// dirName is GEKTOR's dot-directory under the user's home.
+const dirName = ".gektor"
 
 // Sub joins parts beneath the user's GEKTOR directory without creating it.
 // If home lookup fails, the result is relative to the current directory.
 // Callers that require home storage must reject a non-absolute result.
 func Sub(parts ...string) string {
 	home, err := os.UserHomeDir()
-	root := DirName
+	root := dirName
 	if err == nil {
-		root = filepath.Join(home, DirName)
+		root = filepath.Join(home, dirName)
 	}
 
 	elements := append([]string{root}, parts...)
