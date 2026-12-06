@@ -65,22 +65,14 @@ func Run(ctx context.Context, in Request) (Result, error) {
 	group := NewGroup()
 	defer group.Release()
 
-	group.BeforeStart(cmd)
-	hideWindow(cmd)
-	cmd.Cancel = func() error { return group.Kill(cmd) }
 	stdout, stderr := &limitedOutput{cancel: cancel}, &limitedOutput{cancel: cancel}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := cmd.Start(); err != nil {
+	err := group.Start(cmd)
+	if err != nil {
 		return result, err
 	}
 
-	if err := group.AfterStart(cmd); err != nil {
-		_ = group.Kill(cmd)
-		_ = cmd.Wait()
-		return result, err
-	}
-
-	err := cmd.Wait()
+	err = cmd.Wait()
 	_ = group.Kill(cmd)
 	result.ExitCode = cmd.ProcessState.ExitCode()
 	result.Stdout, result.Stderr = stdout.Bytes(), stderr.Bytes()

@@ -37,8 +37,6 @@ func Execute(ctx context.Context, cmd *exec.Cmd, dir string, onOutput func(strin
 	cmd.WaitDelay = 3 * time.Second
 	group := process.NewGroup()
 	defer group.Release()
-	group.BeforeStart(cmd)
-	cmd.Cancel = func() error { return group.Kill(cmd) }
 	out := &commandOutput{onOutput: onOutput}
 	if store := tooloutput.FromContext(ctx); store != nil {
 		file, err := store.Create()
@@ -58,15 +56,15 @@ func Execute(ctx context.Context, cmd *exec.Cmd, dir string, onOutput func(strin
 	}
 	cmd.Stdout = out
 	cmd.Stderr = out
-	err := cmd.Start()
+	err := group.Start(cmd)
 	if err != nil {
-		return "", diagnoseStartError(cmd, err)
-	}
-	if err := group.AfterStart(cmd); err != nil {
-		_ = group.Kill(cmd)
-		_ = cmd.Wait()
+		if cmd.Process == nil {
+			return "", diagnoseStartError(cmd, err)
+		}
+
 		return out.String(), err
 	}
+
 	err = cmd.Wait()
 	out.flush()
 	_ = group.Kill(cmd)

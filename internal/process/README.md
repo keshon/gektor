@@ -10,6 +10,7 @@ working directory. GEKTOR's same-executable JSON worker protocol belongs to
 - `process.go`: `Request`, bounded `Result`, and `Run` from startup through exit,
   cancellation, output capture, and descendant cleanup.
 - `environment.go`: `ScrubEnv` removes credential-like environment variables.
+- `group.go`: the common `Group.BeforeStart` and `Group.Start` lifecycle.
 - `group_windows.go` and `group_unix.go`: process-tree ownership and termination.
 - `window_windows.go` and `window_unix.go`: platform window configuration.
 
@@ -25,6 +26,11 @@ working directory. GEKTOR's same-executable JSON worker protocol belongs to
   Descendants may outlive the direct child and keep output pipes open.
 - Windows uses job ownership plus a best-effort PID tree sweep; Unix uses process
   groups. Preserve the platform-specific failure and fallback behavior.
+- `Group.BeforeStart` applies platform ownership and hides the child console
+  window. For commands created with `exec.CommandContext`, `Group.Start` also
+  makes context cancellation kill the whole tree, adopts the child and reaps it
+  if adoption fails. Use `BeforeStart` and `AfterStart` directly only when
+  adoption failure is deliberately non-fatal or the command has no context.
 - Background callers using `Group` own startup ordering and handle release.
   Native execution does not provide filesystem or network isolation.
 

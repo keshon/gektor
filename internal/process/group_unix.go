@@ -13,11 +13,12 @@ import (
 // orphan holding the output pipe is what makes cmd.Wait block.
 type Group struct{}
 
-// NewGroup creates a process-tree owner. Call BeforeStart before starting cmd.
+// NewGroup creates a process-tree owner. Call Start, or BeforeStart when
+// adoption failure is non-fatal, before starting cmd.
 func NewGroup() *Group { return &Group{} }
 
-// BeforeStart configures cmd to start in a new process group.
-func (g *Group) BeforeStart(cmd *exec.Cmd) {
+// configure makes cmd lead a new process group.
+func (g *Group) configure(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 

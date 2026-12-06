@@ -50,8 +50,8 @@ func NewGroup() *Group {
 	return &Group{job: job}
 }
 
-// BeforeStart runs while cmd is still being configured.
-func (g *Group) BeforeStart(cmd *exec.Cmd) {}
+// configure is empty: Windows ownership begins after the process exists.
+func (g *Group) configure(cmd *exec.Cmd) {}
 
 // AfterStart adopts the freshly started process into the job. There is a
 // short window between Start and this call in which the child could

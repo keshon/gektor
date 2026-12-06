@@ -59,16 +59,15 @@ func (t *ExecutableTool) Run(ctx context.Context, args json.RawMessage) (result 
 	cmd.WaitDelay = 3 * time.Second
 	group := process.NewGroup()
 	defer group.Release()
-	group.BeforeStart(cmd)
-	cmd.Cancel = func() error { return group.Kill(cmd) }
-	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("start executable %s: %w", t.Pack.ID, err)
-	}
-	if err := group.AfterStart(cmd); err != nil {
-		_ = group.Kill(cmd)
-		_ = cmd.Wait()
+	err = group.Start(cmd)
+	if err != nil {
+		if cmd.Process == nil {
+			return "", fmt.Errorf("start executable %s: %w", t.Pack.ID, err)
+		}
+
 		return "", err
 	}
+
 	err = cmd.Wait()
 	_ = group.Kill(cmd)
 	if stdout.overflow {

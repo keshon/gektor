@@ -39,12 +39,8 @@ func (s *processSource) Launch(ctx context.Context) (io.WriteCloser, io.ReadClos
 	cmd.Env = slices.Clone(s.config.Env)
 	cmd.Stderr = s.config.Stderr
 	cmd.WaitDelay = 3 * time.Second
-	hideWindow(cmd)
 
 	group := process.NewGroup()
-	group.BeforeStart(cmd)
-	// exec.Cmd requires this callback to stop the entire tree on cancellation.
-	cmd.Cancel = func() error { return group.Kill(cmd) }
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		group.Release()
@@ -59,22 +55,16 @@ func (s *processSource) Launch(ctx context.Context) (io.WriteCloser, io.ReadClos
 		return nil, nil, fmt.Errorf("mcp %s: stdout: %w", s.config.Server, err)
 	}
 
-	err = cmd.Start()
+	err = group.Start(cmd)
 	if err != nil {
 		// Failed startup owns both pipe ends; they must not survive this return.
 		_ = input.Close()
 		_ = output.Close()
 		group.Release()
 
-		return nil, nil, fmt.Errorf("mcp %s: start %s: %w", s.config.Server, s.config.Command, err)
-	}
-
-	err = group.AfterStart(cmd)
-	if err != nil {
-		// Preserve job-adoption failure while reaping the partially started server.
-		_ = group.Kill(cmd)
-		_ = cmd.Wait()
-		group.Release()
+		if cmd.Process == nil {
+			return nil, nil, fmt.Errorf("mcp %s: start %s: %w", s.config.Server, s.config.Command, err)
+		}
 
 		return nil, nil, err
 	}
