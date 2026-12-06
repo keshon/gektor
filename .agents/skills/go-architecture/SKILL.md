@@ -46,6 +46,26 @@ internal/
     diff.go
 ```
 
+### Nest real layers under the feature
+
+When a feature has a core package and narrower layers built on it, the core keeps
+the feature name and the layers become subpackages. Do not leave prefixed siblings
+such as `agent`, `agentrun`, `agentrpc`, and do not rename a cohesive core to a
+mechanism (`agentloop`) just to make the three names look parallel.
+
+```
+internal/agent/            core contracts and runtime
+internal/agent/runner/     session/run layer
+internal/agent/rpc/        transport layer
+```
+
+The parent is the stable core. A child may import its parent; the parent must not
+import its children. Name the child by its role (`runner`, `rpc`), not by repeating
+the parent (`agentrun`). Nest only real layers owned by the feature; shared leaves
+such as `llm`, `events` and `permission` stay peers. If the core really contains
+several independent responsibilities, split it along those boundaries first; do
+not invent a hierarchy for naming symmetry.
+
 ## 2. Start at `<package>.go`
 
 Prefer a substantive starting file named after the package: `agent.go` for
@@ -146,6 +166,8 @@ persistence, and cancellation unchanged.
   operation be followed in one or two cohesive implementation files?
 - Did a split reduce the concepts and files a maintainer must consult? Update
   affected reading guides when files move; do not require cosmetic symmetry.
+- Do sibling package names repeat a feature prefix? If they are real layers of
+  that feature, nest them under its core package instead of renaming the core.
 - Is every mutable value and resource owned explicitly?
 - Is the ordinary path easier to follow, with fewer concepts held at once (not just
   fewer lines or files)?
