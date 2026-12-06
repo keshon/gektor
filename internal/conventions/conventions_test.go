@@ -111,8 +111,8 @@ func checkPackageLayers(t *testing.T, r *repo) {
 		"capabilities/ssh":         {"workspace", "credentials"},
 	}
 	allowed["capabilities/images"] = []string{"workspace"}
-	allowed["capabilities/media"] = []string{"workspace", "executables", "process", "httptransport"}
-	allowed["executables"] = []string{"process"}
+	allowed["capabilities/media"] = []string{"workspace", "capabilities/media/apps", "process", "httptransport"}
+	allowed["capabilities/media/apps"] = []string{"process"}
 	allowed["process"] = nil
 	allowed["tools/command"] = []string{"process", "tools/output"}
 	allowed["tools/output"] = []string{"userdirs"}

@@ -12,13 +12,13 @@ import (
 	filecontract "github.com/keshon/gektor/internal/capabilities/files/contract"
 	imagecontract "github.com/keshon/gektor/internal/capabilities/images/contract"
 	"github.com/keshon/gektor/internal/capabilities/media"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	mediacontract "github.com/keshon/gektor/internal/capabilities/media/contract"
 	"github.com/keshon/gektor/internal/capabilities/social"
 	socialcontract "github.com/keshon/gektor/internal/capabilities/social/contract"
 	"github.com/keshon/gektor/internal/capabilities/ssh"
 	sshcontract "github.com/keshon/gektor/internal/capabilities/ssh/contract"
 	"github.com/keshon/gektor/internal/credentials"
-	"github.com/keshon/gektor/internal/executables"
 	"github.com/keshon/gektor/internal/permission"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	toolbrowser "github.com/keshon/gektor/internal/tools/browser"
@@ -186,8 +186,8 @@ func prepareBuiltin(d Dependencies) Dependencies {
 		d.Policy = permission.Default()
 	}
 	if d.Media == nil {
-		apps := executables.New(userdirs.Sub("applications.json"))
-		d.Media = media.New(d.WS, apps)
+		applications := mediaapps.New(userdirs.Sub("applications.json"))
+		d.Media = media.New(d.WS, applications)
 	}
 
 	return d

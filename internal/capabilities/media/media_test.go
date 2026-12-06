@@ -13,7 +13,7 @@ import (
 
 	"github.com/kkdai/youtube/v2"
 
-	"github.com/keshon/gektor/internal/executables"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/process"
 	"github.com/keshon/gektor/internal/workspace"
 )
@@ -28,8 +28,8 @@ func testService(t *testing.T) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ws.Close() })
-	s := New(ws, executables.New(filepath.Join(t.TempDir(), "applications.json")))
-	s.Apps.(*executables.Resolver).ConfigPath = filepath.Join(t.TempDir(), "applications.json")
+	s := New(ws, mediaapps.New(filepath.Join(t.TempDir(), "applications.json")))
+	s.Apps.(*mediaapps.Resolver).ConfigPath = filepath.Join(t.TempDir(), "applications.json")
 	return s
 }
 func response(code int, raw string) *http.Response {
@@ -143,14 +143,14 @@ func TestExplicitNativeFailureDoesNotFallbackAndPathsAreBounded(t *testing.T) {
 
 type availableApps struct{}
 
-func (availableApps) Probe(_ context.Context, name string, _ bool) (executables.Status, error) {
+func (availableApps) Probe(_ context.Context, name string, _ bool) (mediaapps.Status, error) {
 	state := "ready"
 	if name == "node" || name == "deno" {
 		state = "disabled"
 	}
-	return executables.Status{Name: name, State: state, Path: os.Args[0], Version: "fixture"}, nil
+	return mediaapps.Status{Name: name, State: state, Path: os.Args[0], Version: "fixture"}, nil
 }
-func (a availableApps) Require(ctx context.Context, name string) (executables.Status, error) {
+func (a availableApps) Require(ctx context.Context, name string) (mediaapps.Status, error) {
 	return a.Probe(ctx, name, true)
 }
 func TestExternalTypedArgumentsAndFailedOutputCleanup(t *testing.T) {

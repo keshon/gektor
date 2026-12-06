@@ -13,9 +13,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/app"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/credentials"
-	"github.com/keshon/gektor/internal/executables"
 	toolcatalog "github.com/keshon/gektor/internal/tools"
 	"github.com/keshon/gektor/internal/tools/extension"
 	toolsui "github.com/keshon/gektor/internal/tui/tools"
@@ -27,7 +27,7 @@ func toolSettingsModel(t *testing.T) *Model {
 	t.Helper()
 	m := settingsModel(t)
 	m.tools.Close()
-	m.tools = toolsui.New(executables.New(filepath.Join(t.TempDir(), "applications.json")))
+	m.tools = toolsui.New(mediaapps.New(filepath.Join(t.TempDir(), "applications.json")))
 	return m
 }
 
@@ -74,7 +74,7 @@ func TestToolsNavigationAndCancelAreSharedByAgentAndWorkflow(t *testing.T) {
 
 func TestMediaApplyUsesRelaunchAndPreservesOtherSettings(t *testing.T) {
 	m := toolSettingsModel(t)
-	err := m.tools.Resolver.Save(executables.Config{Applications: map[string]executables.Setting{"node": {Disabled: true}}})
+	err := m.tools.Resolver.Save(mediaapps.Config{Applications: map[string]mediaapps.Setting{"node": {Disabled: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,12 +155,12 @@ func TestMediaPreferencesReachFreshAgentAndWorkflowComposition(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	m := toolSettingsModel(t)
-	m.tools = toolsui.New(executables.New(userdirs.Sub("applications.json")))
-	values := map[string]executables.Setting{}
+	m.tools = toolsui.New(mediaapps.New(userdirs.Sub("applications.json")))
+	values := map[string]mediaapps.Setting{}
 	for _, name := range []string{"ffmpeg", "ffprobe", "yt-dlp", "deno", "node"} {
-		values[name] = executables.Setting{Disabled: true}
+		values[name] = mediaapps.Setting{Disabled: true}
 	}
-	err := m.tools.Resolver.Save(executables.Config{Applications: values})
+	err := m.tools.Resolver.Save(mediaapps.Config{Applications: values})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestMediaPreferencesReachFreshAgentAndWorkflowComposition(t *testing.T) {
 	}
 	for _, status := range []string{agentStatus, workflowStatus} {
 		var report struct {
-			Applications []executables.Status `json:"applications"`
+			Applications []mediaapps.Status `json:"applications"`
 		}
 		err = json.Unmarshal([]byte(status), &report)
 		if err != nil {

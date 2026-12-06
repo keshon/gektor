@@ -1,4 +1,4 @@
-package executables
+package apps
 
 import (
 	"encoding/json"

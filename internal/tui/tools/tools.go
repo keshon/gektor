@@ -13,10 +13,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/app"
-	"github.com/keshon/gektor/internal/capabilities/media"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/capabilities/ssh"
 	"github.com/keshon/gektor/internal/credentials"
-	"github.com/keshon/gektor/internal/executables"
 	"github.com/keshon/gektor/internal/userdirs"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/components/form"
@@ -25,14 +24,14 @@ import (
 )
 
 type observation struct {
-	status executables.Status
+	status mediaapps.Status
 	err    error
 	at     time.Time
 }
 
 // Model owns tool preference views and explicit checks. Close cancels and joins pending work.
 type Model struct {
-	Resolver    *executables.Resolver
+	Resolver    *mediaapps.Resolver
 	SSHProfiles ssh.Profiles
 	checks      map[string]observation
 	cancel      context.CancelFunc
@@ -47,7 +46,7 @@ type CheckResult struct {
 	observation observation
 }
 
-func New(resolver *executables.Resolver) *Model {
+func New(resolver *mediaapps.Resolver) *Model {
 	profiles := ssh.Profiles{
 		Path:        userdirs.Sub("ssh.json"),
 		Credentials: credentials.Store{Directory: userdirs.Sub("credentials", "ssh")},
@@ -141,7 +140,7 @@ func (m *Model) Media(editable bool) screen.Dialog {
 	if err != nil {
 		description = "Settings error: " + clean(err.Error()) + "\n" + description
 	}
-	for _, name := range media.Applications() {
+	for _, name := range mediaapps.Applications() {
 		setting := config.Applications[name]
 		path := setting.Path
 		if path == "" {
@@ -193,9 +192,9 @@ func (m *Model) Save(name string, values map[string]string) error {
 		return err
 	}
 	if config.Applications == nil {
-		config.Applications = map[string]executables.Setting{}
+		config.Applications = map[string]mediaapps.Setting{}
 	}
-	config.Applications[name] = executables.Setting{Path: strings.TrimSpace(values["path"]), Disabled: disabled}
+	config.Applications[name] = mediaapps.Setting{Path: strings.TrimSpace(values["path"]), Disabled: disabled}
 	return m.Resolver.Save(config)
 }
 

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keshon/gektor/internal/executables"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/process"
 	"github.com/keshon/gektor/internal/userdirs"
 )
@@ -242,7 +242,7 @@ func TestLiveAutoFallback(t *testing.T) {
 	} {
 		t.Run(call.name, func(t *testing.T) {
 			s := testService(t)
-			s.Apps = executables.New(userdirs.Sub("applications.json"))
+			s.Apps = mediaapps.New(userdirs.Sub("applications.json"))
 			s.transport = roundTrip(func(*http.Request) (*http.Response, error) {
 				return response(403, "simulated native source failure"), nil
 			})

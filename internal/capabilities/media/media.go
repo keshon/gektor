@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/keshon/gektor/internal/executables"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/process"
 	"github.com/keshon/gektor/internal/workspace"
 )
@@ -48,8 +48,8 @@ type LocalRequest struct {
 }
 
 type ApplicationResolver interface {
-	Probe(context.Context, string, bool) (executables.Status, error)
-	Require(context.Context, string) (executables.Status, error)
+	Probe(context.Context, string, bool) (mediaapps.Status, error)
+	Require(context.Context, string) (mediaapps.Status, error)
 }
 
 // Service borrows its workspace and executable resolver for media operations.

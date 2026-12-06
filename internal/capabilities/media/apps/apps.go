@@ -1,5 +1,7 @@
-// Package executables resolves operator-configured executables without installing them.
-package executables
+// Package apps resolves the external applications media operations can run
+// without installing them. It owns the supported application catalog, saved
+// paths, version probes and probe cache.
+package apps
 
 import (
 	"bytes"
@@ -33,12 +35,33 @@ type spec struct {
 	VersionArgs []string
 }
 
-var specs = map[string]spec{
-	"ffmpeg":  {"ffmpeg", []string{"-version"}},
-	"ffprobe": {"ffprobe", []string{"-version"}},
-	"yt-dlp":  {"yt-dlp", []string{"--ignore-config", "--version"}},
-	"deno":    {"deno", []string{"--version"}},
-	"node":    {"node", []string{"--version"}},
+var catalog = []spec{
+	{Name: "yt-dlp", VersionArgs: []string{"--ignore-config", "--version"}},
+	{Name: "ffmpeg", VersionArgs: []string{"-version"}},
+	{Name: "ffprobe", VersionArgs: []string{"-version"}},
+	{Name: "deno", VersionArgs: []string{"--version"}},
+	{Name: "node", VersionArgs: []string{"--version"}},
+}
+
+var specs = specByName(catalog)
+
+func specByName(entries []spec) map[string]spec {
+	byName := make(map[string]spec, len(entries))
+	for _, entry := range entries {
+		byName[entry.Name] = entry
+	}
+
+	return byName
+}
+
+// Applications lists supported applications in display order.
+func Applications() []string {
+	names := make([]string, len(catalog))
+	for i, entry := range catalog {
+		names[i] = entry.Name
+	}
+
+	return names
 }
 
 func validateConfig(config Config) error {

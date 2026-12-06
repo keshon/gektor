@@ -23,7 +23,8 @@ Paths below are relative to the repository root.
 | internal/workspace and internal/permission | Resolve file access and authorize effects |
 | internal/tools | Compose Agent tools and session capability discovery |
 | internal/capabilities | Implement shared feature services and their tool/node contracts |
-| internal/httptransport, internal/process and internal/executables | Own network policy, process lifetime and executable discovery |
+| internal/httptransport and internal/process | Own network policy and process lifetime |
+| internal/capabilities/media/apps | Own media application settings and version probes |
 | internal/workflow | Validate, execute, store and schedule workflow runs |
 | internal/tui | Own screen state and connect controls to application actions |
 | pkg/tui/screen | Own shared controls, menu/overlay routing, identities and themes |
@@ -257,11 +258,13 @@ resolve credential references for a connection; the TUI owns connection editing
 and masked credential entry. See [SSH operations](docs/reference/ssh.md#ssh-commands-and-file-transfers).
 
 Media operations share `internal/capabilities/media` across Agent and Workflows.
-Auto routes YouTube through kkdai and retries eligible source failures with
-yt-dlp within the same deadline; other sites use yt-dlp directly. Explicit
+Automatic mode routes YouTube through kkdai and retries eligible source failures
+with yt-dlp within the same deadline; other sites use yt-dlp directly. Explicit
 backends do not switch. Local processing and publication failures, policy
-rejections, cancellation and exhausted limits stop the operation. Results name
-the backend used. See [media contracts](docs/reference/operations.md#video-and-audio).
+rejections, cancellation and exhausted limits stop the operation. Application
+settings and bounded version probes live in `internal/capabilities/media/apps`.
+Results name the backend used. See
+[media contracts](docs/reference/operations.md#video-and-audio).
 
 Native file operations live in `internal/capabilities/files`. Their agent and
 workflow adapters share operations, schemas and limits. ZIP and stream archives

@@ -8,8 +8,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/keshon/gektor/internal/app"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/config"
-	"github.com/keshon/gektor/internal/executables"
 	agentui "github.com/keshon/gektor/internal/tui/agent"
 	"github.com/keshon/gektor/internal/tui/settings"
 	toolsui "github.com/keshon/gektor/internal/tui/tools"
@@ -92,7 +92,7 @@ func newModel(ctx context.Context, cfg Config) (*Model, error) {
 	}
 
 	if cfg.Executables == nil {
-		cfg.Executables = executables.New(userdirs.Sub("applications.json"))
+		cfg.Executables = mediaapps.New(userdirs.Sub("applications.json"))
 	}
 	m.tools = toolsui.New(cfg.Executables)
 	m.commands = append(m.commands, m.settleControls()...)

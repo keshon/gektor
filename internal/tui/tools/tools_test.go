@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keshon/gektor/internal/executables"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 )
 
 func TestMain(m *testing.M) {
@@ -36,8 +36,8 @@ func toolsFixture(t *testing.T) (*Model, string) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "probe")
 	t.Setenv("GEKTOR_TOOLS_PROBE_MARKER", marker)
-	r := executables.New(filepath.Join(dir, "applications.json"))
-	err := r.Save(executables.Config{Applications: map[string]executables.Setting{"ffmpeg": {Path: os.Args[0]}, "node": {Disabled: true}}})
+	r := mediaapps.New(filepath.Join(dir, "applications.json"))
+	err := r.Save(mediaapps.Config{Applications: map[string]mediaapps.Setting{"ffmpeg": {Path: os.Args[0]}, "node": {Disabled: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,9 +4,10 @@ package tui
 import (
 	"context"
 	"fmt"
-	"github.com/keshon/gektor/internal/executables"
 
 	tea "charm.land/bubbletea/v2"
+
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/tui/agent"
 	"github.com/keshon/gektor/internal/tui/settings"
 )
@@ -18,7 +19,7 @@ type AgentConfig = agent.Config
 type Config struct {
 	AgentConfig
 	StartScreen string
-	Executables *executables.Resolver
+	Executables *mediaapps.Resolver
 }
 
 // Application holds persisted launch settings and terminal preferences.

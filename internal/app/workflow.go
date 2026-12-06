@@ -10,12 +10,12 @@ import (
 
 	imagecontract "github.com/keshon/gektor/internal/capabilities/images/contract"
 	"github.com/keshon/gektor/internal/capabilities/media"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	capnodes "github.com/keshon/gektor/internal/capabilities/nodes"
 	"github.com/keshon/gektor/internal/capabilities/social"
 	"github.com/keshon/gektor/internal/capabilities/ssh"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/credentials"
-	"github.com/keshon/gektor/internal/executables"
 	"github.com/keshon/gektor/internal/permission"
 	"github.com/keshon/gektor/internal/userdirs"
 	"github.com/keshon/gektor/internal/workflow"
@@ -35,7 +35,7 @@ import (
 func WorkflowRegistry(ws *workspace.Workspace, store string, output imagecontract.OutputAuthorizer, fileOutput func(context.Context, string, string, json.RawMessage) error) (*workflow.Registry, error) {
 	socialReader := social.New()
 	applicationPath := userdirs.Sub("applications.json")
-	applications := executables.New(applicationPath)
+	applications := mediaapps.New(applicationPath)
 	mediaService := media.New(ws, applications)
 	credentialStore := workflowcredentials.Store{Directory: userdirs.Sub("credentials")}
 	model := workflowModelNode(ws)

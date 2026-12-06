@@ -11,8 +11,8 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/capabilities/media"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 	"github.com/keshon/gektor/internal/capabilities/media/contract"
-	"github.com/keshon/gektor/internal/executables"
 	"github.com/keshon/gektor/internal/permission"
 	toolextension "github.com/keshon/gektor/internal/tools/extension"
 	"github.com/keshon/gektor/internal/workspace"
@@ -122,14 +122,14 @@ type unavailableApplications struct {
 	err   error
 }
 
-func (a *unavailableApplications) Probe(context.Context, string, bool) (executables.Status, error) {
+func (a *unavailableApplications) Probe(context.Context, string, bool) (mediaapps.Status, error) {
 	a.calls++
-	return executables.Status{}, a.err
+	return mediaapps.Status{}, a.err
 }
 
-func (a *unavailableApplications) Require(context.Context, string) (executables.Status, error) {
+func (a *unavailableApplications) Require(context.Context, string) (mediaapps.Status, error) {
 	a.calls++
-	return executables.Status{}, a.err
+	return mediaapps.Status{}, a.err
 }
 
 func TestCompositionKeepsSuppliedMediaServiceWithoutProbing(t *testing.T) {

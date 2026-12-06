@@ -52,8 +52,9 @@ owner. Workflow descriptors use the common node assembly above. Do not add a
 subpackage for each operation. Composition supplies store and authorization
 dependencies before any tool is registered, including derived output paths.
 
-Shared support lives in `internal/httptransport`, `internal/process` and
-`internal/executables`. Program configuration keeps its existing applications.json
+Shared support lives in `internal/httptransport` and `internal/process`. Media's
+application settings and bounded version probes live in
+`internal/capabilities/media/apps`, which keeps the existing applications.json
 filename. The capability package names are documents, files, images, media,
 social and ssh. Provider names stay inside their implementations.
 

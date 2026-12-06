@@ -1,4 +1,4 @@
-package executables
+package apps
 
 import (
 	"context"
@@ -10,6 +10,19 @@ import (
 
 	"github.com/keshon/gektor/internal/process"
 )
+
+func TestApplicationsMatchCatalog(t *testing.T) {
+	names := Applications()
+	if len(names) != len(specs) {
+		t.Fatalf("catalog has %d names and %d specs", len(names), len(specs))
+	}
+
+	for _, name := range names {
+		if _, ok := specs[name]; !ok {
+			t.Fatalf("application %q has no version spec", name)
+		}
+	}
+}
 
 func TestIndependentProgramProbesDoNotWaitForAnotherVersionCommand(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "applications.json")

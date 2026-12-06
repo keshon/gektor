@@ -71,8 +71,9 @@ File services import workspace access and HTTP transport. Social readers import
 HTTP transport. Media services import workspace access, HTTP transport, process
 execution and program discovery.
 
-Shared HTTP transport and process support import no internal packages. Program
-discovery imports process support. Worker support imports no internal packages.
+Shared HTTP transport and process support import no internal packages. Media
+application discovery (`capabilities/media/apps`) imports only process support.
+Worker support imports no internal packages.
 Release packaging imports no internal runtime packages; its command only adapts
 arguments to the standard-library packager and the installed Go and Git tools.
 Every capability service and contract has an explicit import rule. Workflow

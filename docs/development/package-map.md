@@ -96,12 +96,6 @@ Owns bounded native execution, environment scrubbing and process-tree lifetime.
 Leaf package. Consumers: capabilities, MCP stdio, tools and workflow process
 nodes.
 
-### internal/executables
-
-Owns operator-configured executable settings and bounded version probes. It
-depends on `internal/process`; it does not execute arbitrary commands. Consumers:
-`internal/app`, `internal/capabilities/media`, `internal/tools`, `internal/tui`.
-
 ## Tools and capabilities
 
 ### internal/tools
@@ -121,6 +115,13 @@ Shared feature services (documents, files, images, media, social, SSH, nodes)
 and their tool/node contracts. Services do not import Agent or workflow
 execution. See [capabilities.md](capabilities.md) for the layout rules.
 Consumers: `internal/tools` adapters, `internal/capabilities/nodes`.
+
+### internal/capabilities/media/apps
+
+Media's external application catalog, saved paths, disabled state and bounded
+version probes. It depends on `internal/process` and does not execute arbitrary
+commands. Consumers: `internal/capabilities/media`, `internal/app`,
+`internal/tools`, `internal/tui`.
 
 ### internal/workspace
 

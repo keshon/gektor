@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/keshon/gektor/internal/executables"
+	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
 )
 
 type OperationStatus struct {
@@ -18,17 +18,17 @@ func (s *Service) Status(ctx context.Context, refresh bool) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, defaultTimeoutSeconds*time.Second)
 	defer cancel()
 
-	apps := []executables.Status{}
+	statuses := []mediaapps.Status{}
 	states := map[string]string{}
 
-	for _, name := range Applications() {
-		v, err := s.Apps.Probe(ctx, name, refresh)
+	for _, name := range mediaapps.Applications() {
+		status, err := s.Apps.Probe(ctx, name, refresh)
 		if err != nil {
 			return nil, err
 		}
 
-		apps = append(apps, v)
-		states[name] = v.State
+		statuses = append(statuses, status)
+		states[name] = status.State
 	}
 
 	operations := []OperationStatus{}
@@ -66,13 +66,10 @@ func (s *Service) Status(ctx context.Context, refresh bool) (any, error) {
 	add("video_playlist", "yt-dlp", "yt-dlp")
 
 	return struct {
-		Native       bool                 `json:"native_youtube"`
-		Preferred    string               `json:"youtube_preferred_backend"`
-		Applications []executables.Status `json:"applications"`
-		Operations   []OperationStatus    `json:"operations"`
-		Note         string               `json:"note"`
-	}{true, "native", apps, operations, "Local requirements only, not execution permission or a remote/codec compatibility test. yt-dlp's EJS component is bundled or separately installed; its presence is not verified here. No installation. Auto retries YouTube source failures with yt-dlp within the same deadline; explicit backends never switch."}, nil
+		Native       bool               `json:"native_youtube"`
+		Preferred    string             `json:"youtube_preferred_backend"`
+		Applications []mediaapps.Status `json:"applications"`
+		Operations   []OperationStatus  `json:"operations"`
+		Note         string             `json:"note"`
+	}{true, "native", statuses, operations, "Local requirements only, not execution permission or a remote/codec compatibility test. yt-dlp's EJS component is bundled or separately installed; its presence is not verified here. No installation. Auto retries YouTube source failures with yt-dlp within the same deadline; explicit backends never switch."}, nil
 }
-
-// Applications lists local dependencies; native YouTube needs none for metadata or single streams.
-func Applications() []string { return []string{"yt-dlp", "ffmpeg", "ffprobe", "deno", "node"} }
