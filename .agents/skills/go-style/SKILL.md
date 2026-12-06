@@ -217,7 +217,8 @@ string constant for schemas. Never build a deeply nested literal on one line.
 - Use domain words. Avoid empty names: `data`, `info`, `result`, `item`, `handle`,
   `process`, `do`, `manager` - unless that is truly what the thing is.
 - No stutter: `sync.Client`, not `sync.SyncClient`. No type in the name
-  (`userStruct`, `nameString`).
+  (`userStruct`, `nameString`). After a package rename, recheck identifiers for
+  new stutter; a type that read well in the old package may now repeat its name.
 - Name by the decision or responsibility, not by the value's type or the file's
   mechanism: `tool_args.go`, not `args.go`; `permissionResource`, not
   `toolResource`; `restoreSelections`, not `restoreRun` when that is what it does.

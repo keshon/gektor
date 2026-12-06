@@ -29,8 +29,9 @@ A small edit does not justify reorganizing its package. Stay within the requeste
 - No Repository/Service/Controller layers and no DI containers or "provider"
   frameworks. Wire dependencies explicitly in `app/` (or `main`) with plain constructors.
 - Package names: short, lowercase, one word, no underscores, a noun for what the
-  package is. No `utils`, `common`, `helpers`, `base`. Do not repeat the package name
-  in its identifiers (`sync.Client`, not `sync.SyncClient`).
+  package is. Use the same name for the directory and package clause. No `utils`,
+  `common`, `helpers`, `base`. Do not repeat the package name in its identifiers
+  (`sync.Client`, not `sync.SyncClient`).
 
 ```
 cmd/app/main.go
@@ -62,9 +63,11 @@ internal/agent/rpc/        transport layer
 The parent is the stable core. A child may import its parent; the parent must not
 import its children. Name the child by its role (`runner`, `rpc`), not by repeating
 the parent (`agentrun`). Nest only real layers owned by the feature; shared leaves
-such as `llm`, `events` and `permission` stay peers. If the core really contains
-several independent responsibilities, split it along those boundaries first; do
-not invent a hierarchy for naming symmetry.
+such as `llm`, `events` and `permission` stay peers. A construction package that
+combines the feature with its peers stays above it, not inside it: `internal/roles`
+builds roles from `agent` and `tools` and remains top-level. If the core really
+contains several independent responsibilities, split it along those boundaries
+first; do not invent a hierarchy for naming symmetry.
 
 ## 2. Start at `<package>.go`
 
@@ -150,6 +153,36 @@ persistence, and cancellation unchanged.
 - Re-run `gofmt`, `go vet`, the affected tests, and `-race` when concurrency
   changed. Stop if the pass only moved complexity around.
 
+### Moving or renaming a package
+
+A package move is a repository-wide rename, not a copy. The import churn is
+expected and is not a reason to keep a misleading path. Work through it in this
+order:
+
+1. Decide ownership before touching files. Keep the core at the feature path,
+   nest real layers under it, and leave construction/composition packages above
+   it. Rename a layer to its role; do not rename the core to a mechanism for
+   symmetry.
+2. Move the directory and the package's root file with `git mv`. Name the root
+   file after the new package (`runner.go`, `rpc.go`).
+3. Change the package clause, import paths, and qualifiers together. Update the
+   package doc comment and recheck identifiers for stutter under the new name:
+   `rpc.request`, not `rpc.rpcRequest`.
+4. Search the repository for both the old import path and old package qualifier.
+   Update current code, comments, tests, links, and generated references. Leave
+   dated historical records such as `docs/internal/` as history.
+5. In this repository, update the package-layer map in
+   `internal/conventions/conventions_test.go`, the affected package READMEs
+   (including the parent's reading path, test commands and relative links),
+   `docs/development/package-map.md`, `docs/development/conventions.md`, and
+   `ARCHITECTURE.md`. Keep the allowed parent-to-child direction explicit.
+6. Prefix test files moved during a package pass with `zz_`. Do not leave a
+   forwarding package, type alias, or compatibility wrapper at the old path.
+7. Treat the whole repository as affected. Run `gofmt`, `go vet ./...`,
+   `go build ./...`, and the full test suite; add `-race` for packages with
+   concurrency. In this environment, `env -u no_proxy go test ./...` avoids the
+   shell's lowercase proxy override.
+
 ## 7. Tests
 
 - Feature tests live with the feature; parent tests cover coordination and shared
@@ -168,6 +201,8 @@ persistence, and cancellation unchanged.
   affected reading guides when files move; do not require cosmetic symmetry.
 - Do sibling package names repeat a feature prefix? If they are real layers of
   that feature, nest them under its core package instead of renaming the core.
+- After a package move, are old paths and qualifiers gone from current code and
+  docs, while dated historical records remain untouched?
 - Is every mutable value and resource owned explicitly?
 - Is the ordinary path easier to follow, with fewer concepts held at once (not just
   fewer lines or files)?
