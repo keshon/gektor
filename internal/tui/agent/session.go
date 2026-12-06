@@ -264,7 +264,6 @@ func (m *Model) startRun(run func(ctx context.Context) (string, error)) {
 	if !m.beginWork() {
 		return
 	}
-	m.cancelEvaluation()
 	m.cancel()
 	// A run takes over: an open dialog — or sessions screen — would
 	// shadow a transcript that is suddenly live again.

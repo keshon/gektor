@@ -54,7 +54,6 @@ func (m *Model) restoreDraft() {
 }
 
 func (m *Model) resetRunFacts() {
-	m.cancelEvaluation()
 	m.retryRun, m.runErr = nil, nil
 	m.answer, m.live, m.gateDraft = "", "", ""
 	m.resetLive()

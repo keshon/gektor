@@ -79,8 +79,8 @@ Directory and detail commands capture their inputs before leaving the update loo
 rules. The application retains that adapter beside its active dialog identity.
 
 Information dialogs accept owner-supplied `DialogAction` IDs, keys and labels.
-Shared controls emit the action and dialog identity; lesson review and Workflow
-proposal effects remain with their feature owners.
+Shared controls emit the action and dialog identity; Workflow proposal effects
+remain with their feature owner.
 
 Start at [screen.go](../../pkg/tui/screen/screen.go) for shared controls,
 [fields.go](../../pkg/tui/components/fields/fields.go) for form and picker interaction,

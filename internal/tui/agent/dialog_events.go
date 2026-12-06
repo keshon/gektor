@@ -41,20 +41,6 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 			m.memoryDetailAction(event.Action)
 			return nil
 		}
-		proposal, ok := m.lessonDialogs[dialog]
-		if !ok || m.chrome.DialogID() != dialog {
-			return nil
-		}
-		switch event.Action {
-		case "save-lesson":
-			memory := proposal.Memory[0]
-			err := m.saveLesson(proposal, memory.When, memory.Lesson)
-			m.chrome.CompleteSaveID(dialog, err)
-		case "edit-lesson":
-			m.editLesson(proposal)
-		case "review-lesson":
-			m.reviewLesson(proposal)
-		}
 
 	case screen.TableChanged:
 		if m.chrome.DialogID() == dialog {
@@ -91,9 +77,6 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 		if m.sessions != nil && m.sessions.confirmation == dialog {
 			m.sessions.confirmation = screen.DialogID{}
 		}
-		if m.evaluation != nil && m.evaluation.dialog == event.ID {
-			m.cancelEvaluation()
-		}
 
 		next := m.returnDialogs[dialog]
 		if event.Kind == screen.Suspended && (m.chrome.DialogID() == dialog || m.suspendedInputEdit != nil && m.suspendedInputEdit.dialog == dialog) {
@@ -104,7 +87,6 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 		}
 		delete(m.queueDialogs, dialog)
 		delete(m.returnDialogs, dialog)
-		delete(m.lessonDialogs, dialog)
 		if m.memories.list == dialog {
 			m.memories.list = screen.DialogID{}
 		}

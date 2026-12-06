@@ -88,7 +88,7 @@ func (m *Model) handleMCPAction(a mcpActionMsg) tea.Cmd {
 		m.chrome.Open("MCP servers", []string{"Wait for the connection attempt to finish."})
 		return nil
 	}
-	if a.action != "details" && a.action != "list" && (m.state != stDone || m.evaluation != nil) {
+	if a.action != "details" && a.action != "list" && m.state != stDone {
 		m.chrome.Open("MCP servers", []string{"Finish or stop the agent turn before changing connections."})
 		return nil
 	}
@@ -361,7 +361,7 @@ func (m *Model) handleMCPAction(a mcpActionMsg) tea.Cmd {
 func (m *Model) mcpActions(view screen.TableID, statuses map[string]mcpmanager.Status) []table.Action {
 	selected := m.chrome.TableSelection(view)
 	status, exists := statuses[selected]
-	idle := m.state == stDone && m.evaluation == nil && !m.mcpBusy
+	idle := m.state == stDone && !m.mcpBusy
 	connection, label := "connect", "Connect"
 	if status.Connected {
 		connection, label = "disconnect", "Disconnect"

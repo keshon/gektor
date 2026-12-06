@@ -12,8 +12,7 @@ frontend and evaluation still needs one assembled agent with the same tools,
 stance, policy, and limits. When callers assembled their own roles, they drifted:
 one role lacked `ask_user` and `delegate_task` while the shipping CLI had both,
 so it exercised a different agent than the one users run. `roles` is the single
-task-agent construction owner; `retrospective` remains the separate owner for its
-isolated archive reviewer.
+task-agent construction owner.
 
 ## Reading path
 
@@ -59,8 +58,7 @@ isolated archive reviewer.
 - Model facts are refreshed for a run; children inherit the snapshot without
   probing independently. Preserve caller-owned service and observer lifetimes.
 - Keep construction here, execution mechanics in `agent`, and feature behavior
-  in the tool or capability that owns it. The isolated archived-session reviewer
-  is constructed by `retrospective`, not through this task environment.
+  in the tool or capability that owns it.
 
 ## Tests
 

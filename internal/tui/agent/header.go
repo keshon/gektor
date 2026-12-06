@@ -57,9 +57,6 @@ func (m *Model) headerBadges() []screen.Badge {
 			activity = "ERROR"
 		}
 	}
-	if m.evaluation != nil {
-		activity = m.activityLabel("EVAL")
-	}
 	ctx := kTokens(m.tokens)
 	if m.tokensEst {
 		ctx = "~" + ctx
@@ -116,7 +113,7 @@ func (m *Model) headerBadges() []screen.Badge {
 // Composer metadata prioritizes the selected mode and model, then live state.
 func (m *Model) composerBadges(mode, activity, context string, width int) []screen.Badge {
 	mode = strings.ToUpper(mode)
-	if m.state == stDone && m.runErr == nil && m.evaluation == nil {
+	if m.state == stDone && m.runErr == nil {
 		activity = ""
 	}
 	badges := []screen.Badge{{ID: "mode", Label: mode}}
@@ -194,7 +191,7 @@ func (m *Model) badgeLine(badges []screen.Badge) string {
 			style = style.Foreground(lipgloss.Color(themeColor(colorMode)))
 		case "activity":
 			color := colorReady
-			if m.state != stDone || m.evaluation != nil {
+			if m.state != stDone {
 				color = colorBusy
 			}
 			if m.runErr != nil {

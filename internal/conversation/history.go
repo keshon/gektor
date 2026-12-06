@@ -49,7 +49,7 @@ func ArchivedText(m llm.Message) string {
 	return text
 }
 
-// PageHistory is shared by interactive recovery and retrospective evaluation.
+// PageHistory is shared by interactive recovery and archive browsing.
 // Stable IDs index the original archive, never the compacted projection.
 func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 	if count == 0 {

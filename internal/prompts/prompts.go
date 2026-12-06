@@ -59,7 +59,6 @@ var (
 	SessionTitle      = read("session_title.txt")
 	WorkflowEdit      = read("workflow_edit.txt")
 	System            = read("system.txt")
-	Evaluation        = read("evaluation.txt")
 	RoleAddendum      = read("role_addendum.txt")
 	SubagentScope     = read("subagent_scope.txt")
 	Resume            = read("resume.txt")

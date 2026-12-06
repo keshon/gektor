@@ -165,8 +165,6 @@ func toolSummary(text string) (name, action, target string) {
 		action, target = "Ask user", value("question")
 	case "delegate_task":
 		action, target = "Delegate", strings.TrimSpace(value("role")+": "+value("task"))
-	case "submit_evaluation":
-		action, target = "Submit evaluation", value("summary")
 	}
 	if target == "" && action == name {
 		target = args

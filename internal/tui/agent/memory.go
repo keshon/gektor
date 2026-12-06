@@ -58,8 +58,8 @@ func (m *Model) memoryContext() context.Context {
 }
 
 func (m *Model) memoryIdle() bool {
-	if m.state != stDone || m.evaluation != nil {
-		m.appendBlock(markerBlock("Finish the current run or evaluation before changing memory."))
+	if m.state != stDone {
+		m.appendBlock(markerBlock("Finish the current run before changing memory."))
 		return false
 	}
 	return true
@@ -253,7 +253,7 @@ func (m *Model) inspectMemory(entry memory.Entry) {
 	}
 	lines = append(lines, "", "Deleting memory excludes it from future recall; the original conversation remains.")
 	actions := []screen.DialogAction{{ID: "memory-back", Key: 'b', Label: "back"}}
-	if m.state == stDone && m.evaluation == nil {
+	if m.state == stDone {
 		actions = append(actions, screen.DialogAction{ID: "memory-edit", Key: 'e', Label: "edit / move"}, screen.DialogAction{ID: "memory-delete", Key: 'd', Label: "delete"})
 	}
 	m.chrome.PresentDialog(screen.Dialog{Title: "Memory details", Lines: lines, Actions: actions})

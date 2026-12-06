@@ -45,7 +45,7 @@ func TestCustomDialogShortcutsKeepWholeActions(t *testing.T) {
 	for _, width := range []int{40, 80} {
 		sizeModelTo(t, m, width, 24)
 		hint := ansi.Strip(m.testControls().LayoutDialog().Hint)
-		if !strings.Contains(hint, "ESC/ENTER discard") || strings.Contains(hint, "save lesson") || strings.ContainsAny(hint, "…·") {
+		if !strings.Contains(hint, "ESC/ENTER discard") || strings.ContainsAny(hint, "…·") {
 			t.Fatal("custom dialog hint bypassed shared renderer", width, hint)
 		}
 		if width == 80 && !strings.Contains(hint, "S apply to draft") {

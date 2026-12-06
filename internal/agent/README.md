@@ -2,9 +2,8 @@
 
 `agent` owns the model/tool execution loop, its public contracts, and runtime
 state. It does not assemble concrete tools or select providers. Task roles are
-constructed in `internal/roles`; the isolated archive reviewer is constructed
-in `internal/retrospective`. The session layer is `agent/runner`, and the stdio
-transport is `agent/rpc`; both build on this package. Frontends coordinate
+constructed in `internal/roles`. The session layer is `agent/runner`, and the
+stdio transport is `agent/rpc`; both build on this package. Frontends coordinate
 sessions through these owners.
 
 ## Reading path

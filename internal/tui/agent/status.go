@@ -77,7 +77,7 @@ func formatElapsed(d time.Duration) string {
 var activityFrames = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 
 func (m *Model) busy() bool {
-	return m.evaluation != nil || m.state == stRunning || m.state == stStopping
+	return m.state == stRunning || m.state == stStopping
 }
 
 // meter renders occupied context (input plus generated output). Live estimates
@@ -125,7 +125,7 @@ func (m *Model) activityLabel(phase string) string {
 
 func (m *Model) paintActivity(phase string) string {
 	// Each half of the spinner cycle holds for half a second.
-	if (m.state != stRunning && m.evaluation == nil) || m.spinnerFrame < len(activityFrames)/2 {
+	if m.state != stRunning || m.spinnerFrame < len(activityFrames)/2 {
 		return phase
 	}
 	switch m.statusAnimation() {

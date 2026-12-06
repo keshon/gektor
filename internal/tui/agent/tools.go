@@ -32,7 +32,7 @@ func (m *Model) ToolsetState() ([]conversation.Capability, bool, error) {
 }
 
 func (m *Model) ToolsetChange(id string, loaded bool) (ToolsetChange, error) {
-	if m.state != stDone || m.evaluation != nil {
+	if m.state != stDone {
 		return ToolsetChange{}, fmt.Errorf("wait for the conversation to become idle before changing its tools")
 	}
 	snapshot := conversation.New(nil)

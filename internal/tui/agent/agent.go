@@ -26,7 +26,6 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/mcpmanager"
 	"github.com/keshon/gektor/internal/permission"
-	"github.com/keshon/gektor/internal/retrospective"
 	"github.com/keshon/gektor/internal/roles"
 	"github.com/keshon/gektor/internal/spend"
 	"github.com/keshon/gektor/internal/tui/settings"
@@ -74,7 +73,6 @@ type Model struct {
 	queueDialogs                               map[screen.DialogID]*inputQueue
 	processDialog, permissionDialog, mcpDialog screen.DialogID
 	blockDialog                                screen.DialogID
-	lessonDialogs                              map[screen.DialogID]retrospective.Result
 	memories                                   memoryView
 
 	processTable, permissionTable screen.TableID
@@ -112,7 +110,6 @@ type Model struct {
 	clipboardBusy      bool
 	attachmentEpoch    uint64
 	progressStarted    time.Time
-	evaluation         *evaluationJob
 	gateDraft          string
 	events             chan runner.Event
 	hub                *runner.GateHub
@@ -222,8 +219,6 @@ type Model struct {
 	gatePreview  string
 	note         textinput.Model
 	approvals    permission.Approvals
-	lastLesson   retrospective.Lesson
-	lessonRoot   string
 	// scrollDrag tracks a scrollbar thumb grab: active while the pointer
 	// is held on the bar, grab is the pointer's row inside the thumb so
 	// the thumb follows without jumping, moved marks real motion so a
@@ -418,7 +413,6 @@ func (m *Model) Close() {
 		m.cancel()
 	}
 	m.cancelSessionTitle()
-	m.cancelEvaluation()
 	m.workers.Wait()
 }
 

@@ -83,7 +83,6 @@ func checkPackageLayers(t *testing.T, r *repo) {
 		"permission":               {},
 		"mcpmanager/credentials":   {"credentials"},
 		"tui/clipboard":            {},
-		"retrospective":            {"agent", "conversation", "llm", "prompts", "workspace"},
 		"contentcheck":             {"workspace"},
 		"events":                   {},
 		"conversation":             {"llm"},
@@ -192,12 +191,12 @@ func checkPackageLayers(t *testing.T, r *repo) {
 	}
 }
 
-// checkAgentConstruction keeps task-agent construction in roles and isolated
-// archive-review construction in retrospective, rather than in their callers.
+// checkAgentConstruction keeps task-agent construction in roles, rather than
+// in its callers.
 func checkAgentConstruction(t *testing.T, r *repo) {
 	for _, f := range r.goFiles {
 		owner := filepath.ToSlash(filepath.Dir(r.rel(f)))
-		if strings.HasSuffix(f, "_test.go") || owner == "internal/roles" || owner == "internal/retrospective" {
+		if strings.HasSuffix(f, "_test.go") || owner == "internal/roles" {
 			continue
 		}
 		if strings.Contains(r.read(t, f), "agent.New(") {

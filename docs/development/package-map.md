@@ -39,7 +39,7 @@ The core model/tool execution loop: request turns, order tool calls, compact
 context, persist checkpoints, recover from failures. Owns its run state and the
 conversation archive through `conversation.Snapshot`. Exposes `Run`, `Resume`,
 `ResumeWithAnswer` and a measured `RunReport`. Consumers: `internal/roles`,
-`internal/retrospective`, `internal/agent/runner`, `internal/agent/rpc`.
+`internal/agent/runner`, `internal/agent/rpc`.
 
 ### internal/inbox
 
@@ -134,8 +134,7 @@ run and verification records, prompt/request evidence, capability and browser
 state, child archive paths, session titles and workspace resolution. Saves
 atomically and validates on decode. Leaf package importing only `internal/llm`.
 Consumers: `cmd/eval`, `cmd/gektor`, `internal/agent`, `internal/agent/rpc`,
-`internal/app`, `internal/retrospective`, `internal/roles`, `internal/tools`,
-`internal/tui`.
+`internal/app`, `internal/roles`, `internal/tools`, `internal/tui`.
 
 ### internal/prompts
 
@@ -183,12 +182,6 @@ Consumers: `internal/app`, `internal/tools`.
 ### eval, cmd/eval
 
 Model scenarios and scoring against the same loop. Not shipped in releases.
-
-### internal/retrospective
-
-The isolated archived-session reviewer (`/learn`). Constructed directly on
-`agent.New` with a reduced config so task tools, identity and inbox cannot be
-inherited. Consumer: `internal/tui`.
 
 ### internal/release, cmd/release
 

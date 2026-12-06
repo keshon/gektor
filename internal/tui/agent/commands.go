@@ -73,8 +73,6 @@ func commands() []command {
 		{name: "/run", immediate: true, summary: "Show run stats"},
 		{name: "/activity", immediate: true, summary: "Show run activity"},
 		{name: "/about", immediate: true, summary: "About"},
-		{name: "/eval", arg: "[scope] [focus]", immediate: true, summary: "Review saved history; scope: last, session, N"},
-		{name: "/learn", arg: "[scope] [focus]", immediate: true, summary: "Propose a lesson; review reopens, undo disables"},
 		{name: "/memorize", arg: "[scope] text", immediate: true, summary: "Save a fact; scope: project (default), user"},
 		{name: "/memory", arg: "[query]", immediate: true, summary: "Manage local memories; undo removes last save"},
 		{name: "/theme", arg: "name", choices: config.ThemeNames(), immediate: true, summary: "Switch theme"},
@@ -162,9 +160,6 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 	name, arg, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
 	name = strings.ToLower(name)
 	m.input.Push(text)
-	if m.evaluation != nil && name != "stop" && name != "quit" && name != "q" {
-		return m, nil
-	}
 	switch strings.ToLower(name) {
 	case "workflows":
 		return m, m.request(screen.Navigate{Screen: "workflow", Action: strings.TrimSpace(arg)})
@@ -180,10 +175,6 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 	case "detach":
 		m.detachImage(arg)
 		return m, nil
-	case "eval":
-		return m.evaluate(arg)
-	case "learn":
-		return m.learn(arg)
 	case "memorize":
 		m.memorize(arg)
 		return m, nil
@@ -194,7 +185,6 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		m.referenceCommand(arg)
 		return m, nil
 	case "q", "quit":
-		m.cancelEvaluation()
 		return m.requestQuit()
 	case "help":
 		m.openHelp()
@@ -261,10 +251,6 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		m.transcript.Follow = true
 		return m, nil
 	case "stop":
-		if m.evaluation != nil {
-			m.chrome.Close()
-			return m, nil
-		}
 		if m.state != stRunning {
 			m.appendBlock(markerBlock("nothing running"))
 			return m, nil

@@ -149,7 +149,7 @@ is not provided. Without a saved archive, `read_history` reports that limitation
 
 ## Remembering facts and preferences
 
-`/memorize` saves your text directly, without a model request or a lesson review:
+`/memorize` saves your text directly, without a model request:
 
 ```text
 /memorize "Use pnpm for this project"
@@ -180,47 +180,5 @@ tool. Memories provide context; current instructions and permission rules take
 precedence. Deleting an entry excludes it from persistent recall but does not
 erase its text from previous conversations or their archives.
 
-Use `/memorize` for an explicit fact, preference or constraint. Use `/learn` below
-to derive a reusable procedure from session evidence. Memory is not automatically
-extracted from chats, and saving a memory does not create a skill.
-
-## Learning from a task
-
-These Agent commands are experimental:
-
-- `/eval` asks a model to review the last task's saved history.
-- `/learn` asks it to propose one reusable lesson.
-- Add `N` to select an execution, or `session` for the full conversation.
-  For example, `/learn session`.
-- `/learn review` reopens the latest proposal or saved review diagnostic.
-
-Add plain text to steer the review: `/learn focus on recovering from failed tests`
-or `/learn "how we verified the migration"`. Combine it with a scope, such as
-`/learn session focus on deployment` or `/learn 2 "the retry procedure"`.
-`/eval` accepts the same scope and focus syntax. Without a scope, only the last
-run is reviewed. An initial unquoted `last`, `session`, or integer selects the
-scope; quote the whole focus if it starts with one of those words or a number.
-One enclosing pair of single or double quotes is removed when there are no
-interior quotes of the same kind; backslashes and other quotes remain literal.
-Exact unquoted `/learn review` and `/learn undo` are
-controls; `/learn "review"` is a new review focused on that word.
-
-The focus directs what to examine, but cannot serve as evidence for a lesson.
-It is saved with the proposal and shown when reopened. Selecting `/learn` in
-command completion leaves the composer open for this text; submit again to run.
-
-The reviewer reads saved history. It cannot inspect current files or run tests.
-Its report is a model assessment, not a fresh verification.
-Keep the review dialog open to receive the result; Esc cancels it.
-
-For a lesson, `S` saves, `E` edits first, and Esc/Enter skips.
-Saved lessons become workspace `skills/learned-<id>/SKILL.md` files with
-`evidence.json` beside them. Review both before sharing through Git.
-They can guide later tasks but grant no extra permissions.
-
-`/learn undo` retires the latest lesson saved in this app instance and workspace
-if its guide has not been edited.
-To retire an older one, rename its `SKILL.md` to `SKILL.retired.md`.
-Start a new session to exclude guidance already loaded into the conversation.
-
-These commands are separate from the developer's [eval runner](../../eval/README.md).
+Use `/memorize` for an explicit fact, preference or constraint. Memory is not
+automatically extracted from chats, and saving a memory does not create a skill.

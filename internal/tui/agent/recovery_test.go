@@ -1,8 +1,6 @@
 package agent
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -16,7 +14,6 @@ import (
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
-	"github.com/keshon/gektor/internal/retrospective"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -173,27 +170,6 @@ func TestMissingImagePreservesDraft(t *testing.T) {
 	m.followUp()
 	if m.input.Value() != "inspect @missing.png" || m.state != stDone {
 		t.Fatal("draft lost or model started")
-	}
-}
-
-func TestLearnReviewReopensFailureWithoutInference(t *testing.T) {
-	m := settingsModel(t)
-	m.ws = m.baseEnv.WS
-	calls := 0
-	m.baseEnv.Client = scriptClient(func(context.Context, llm.ChatRequest) (llm.ChatResponse, error) {
-		calls++
-		return llm.ChatResponse{}, nil
-	})
-	dir := t.TempDir()
-	m.stateFile = filepath.Join(dir, "state.json")
-	f := retrospective.Failure{Cause: "budget exhausted", LastValidation: "read message 4 before citing it", Progress: retrospective.Progress{Scope: "run 3", Step: 12, Steps: 12}}
-	data, _ := json.Marshal(f)
-	if err := os.WriteFile(filepath.Join(dir, "evaluation-failure.json"), data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	_, cmd := m.learn("review")
-	if cmd != nil || calls != 0 || m.chrome.DialogInfo().Kind == 0 || !strings.Contains(strings.Join(m.chrome.DialogSnapshot(m.chrome.DialogID()).Lines, "\n"), f.LastValidation) {
-		t.Fatal("failure not reopened locally")
 	}
 }
 

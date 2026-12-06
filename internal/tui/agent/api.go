@@ -32,7 +32,6 @@ func (m *Model) Action(command string) tea.Cmd {
 func (m *Model) Hide() {
 	m.hidden = true
 	m.attachmentEpoch++
-	m.cancelEvaluation()
 	m.cancelSessionTitle()
 	m.inspector = toolInspector{}
 	if m.sessions != nil {

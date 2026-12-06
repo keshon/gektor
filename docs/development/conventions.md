@@ -145,9 +145,8 @@ Process cleanup in the tools package uses the Windows system dependency.
 
 ## Building agents
 
-**[enforced: agent-construction]** `internal/roles` constructs task agents;
-`internal/retrospective` constructs its isolated archived-session reviewer.
-Only these owning packages call `agent.New`; frontends call their entry points.
+**[enforced: agent-construction]** `internal/roles` constructs task agents.
+Only this owning package calls `agent.New`; frontends call its entry points.
 Agent roles were once configured at their call sites, and they
 drifted — one harness ended up without `ask_user` and `delegate_task` while the
 shipping CLI had both, so it was scoring a different agent than the one under

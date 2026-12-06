@@ -133,9 +133,6 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		m.width(msg)
 		m.refreshInspector()
 		return m, nil
-	case evaluationDoneMsg:
-		m.acceptEvaluation(msg)
-		return m, nil
 	case caretTickMsg:
 		// Terminal repaints can restart native blinking. Keep the phase on
 		// its own clock and use a steady native caret while it is visible.
@@ -145,7 +142,6 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		m.spendView = msg
 		return m, m.pollSpend(2 * time.Second)
 	case tickMsg:
-		m.refreshEvaluation()
 		// The clock runs only while a run is in flight (gates
 		// included: a run blocked on input hasn't finished). Once
 		// done, elapsed freezes instead of counting idle reading time.
