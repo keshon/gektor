@@ -21,7 +21,7 @@ type Form struct {
 	ShowWhen                   map[string][]form.Condition
 	FileFields                 map[string]fieldform.FilePicker
 	Destructive, StartOnCancel bool
-	SaveCopy                   bool
+	RequestCancel              bool
 }
 
 // Dialog describes an informational overlay with owner-supplied actions or a table.

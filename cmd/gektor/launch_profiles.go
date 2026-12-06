@@ -52,14 +52,20 @@ func prepareRelaunch(path string, previous resolvedLaunch, change *tui.ModeChang
 		}
 	}
 	if !change.SkipPreferencesSave {
+		if config.LaunchProfileReference(persisted.ProfilePath, path) {
+			persisted.Profile = nil
+		}
 		err := config.SavePreferences(path, persisted)
 		if err != nil {
 			return launchRequest{}, err
 		}
 	}
 	next := relaunchOptions(previous.launchOptions, prefs, change.KeepAct)
+	if change.UseDefaultProfile || prefs.ProfilePath != previous.profilePath {
+		next.apiKey = "" // Direct credentials belong to the previous launch, not the selected profile.
+	}
 	next.task = change.NewTask
-	if change.UseDefaultProfile && config.ManagedLaunchProfile(prefs.ProfilePath, path) {
+	if change.UseDefaultProfile && config.LaunchProfileReference(prefs.ProfilePath, path) {
 		prefs.Profile = nil // resolve the current preset, not the old preference snapshot
 	}
 	return launchRequest{
@@ -67,7 +73,7 @@ func prepareRelaunch(path string, previous resolvedLaunch, change *tui.ModeChang
 		history: change.History, matchMessage: change.MatchMessage, draft: change.Draft,
 		images: change.Images, taskImages: change.NewTaskImages, drafts: change.Drafts,
 		directory: change.Directory, reassignWorkspace: change.ReassignWorkspace, common: true,
-		sessionProfile: scoped, attachProfile: change.AttachProfile,
+		sessionProfile: scoped, attachProfile: change.AttachProfile, detachProfile: change.DetachProfile,
 	}, nil
 }
 
@@ -86,6 +92,10 @@ func attachLaunchProfile(directory, profile string) error {
 	if profile == "" {
 		return fmt.Errorf("cannot attach a launch profile outside the profile directories")
 	}
+	return saveLaunchProfileAttachment(directory, profile)
+}
+
+func saveLaunchProfileAttachment(directory, profile string) error {
 	path := filepath.Join(directory, conversation.SnapshotFile)
 	snapshot, err := conversation.Load(path)
 	if err != nil {

@@ -13,7 +13,6 @@ const (
 	None Action = iota
 	Apply
 	Cancel
-	SaveCopy
 )
 
 // Intent describes an application action; the component never applies services.

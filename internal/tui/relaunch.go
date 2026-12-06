@@ -103,34 +103,20 @@ func (m *Model) requestProfileChange(profile config.Profile) error {
 			SystemPrompt: config.DefaultSystemPrompt,
 		}
 	}
-	if config.NamedLaunchProfile(p.ProfilePath, m.application.PreferencePath) {
-		profile.EditedFrom = config.LaunchProfileLabel(p.ProfilePath)
-	}
 	p.Profile = &profile
-	// Read history before saving a profile so a failed relaunch leaves no new files.
 	snapshot, err := m.agent.Snapshot()
 	if err != nil {
 		return err
-	}
-	custom, err := m.saveCustomSettings(profile)
-	if err != nil {
-		return err
-	}
-	if custom != "" {
-		p.ProfilePath = custom
 	}
 	workspaceRoot := ""
 	if m.launch.Env.WS != nil {
 		workspaceRoot = m.launch.Env.WS.Root()
 	}
-	profileChanged := p.ProfilePath != m.application.Preferences.ProfilePath
-	attach := profileChanged && !m.workflowActive() && snapshot.Directory != "" && config.ManagedLaunchProfile(p.ProfilePath, m.application.PreferencePath)
 	m.modeChange = &ModeChange{
 		RetainedSession:   snapshot,
 		Preferences:       p,
 		ReassignWorkspace: !sameWorkspace(p.Workspace, workspaceRoot),
-		UseSessionProfile: attach || m.application.SessionProfile,
-		AttachProfile:     attach,
+		UseSessionProfile: m.application.SessionProfile || m.application.Temporary,
 	}
 	m.commands = append(m.commands, tea.Quit)
 	return nil

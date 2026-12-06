@@ -2,92 +2,71 @@ package tui
 
 import (
 	"fmt"
-	"path/filepath"
-	"strings"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/tui/settings"
 )
 
-func (m *Model) stagedSettings() (config.Profile, error) {
-	m.preparePreferences()
-	m.preferences.StorePage()
-	return m.preferences.EditSession.Draft.Resolve()
-}
-
-func (m *Model) saveSettingsCopy() {
-	p, err := m.stagedSettings()
-	if err != nil {
-		m.chrome.FormFeedback(m.preferencesDialog, err.Error())
-		return
-	}
-	name := ""
-	for _, field := range m.preferences.Fields {
-		if field.Key == "profile-name" {
-			name = strings.TrimSpace(field.Value)
+func (m *Model) commitProfileEdit(edit *settings.EditSession, profile config.Profile) error {
+	pref := m.application.PreferencePath
+	if edit.CreatingProfile || edit.Destination == settings.SaveNewProfile {
+		_, err := config.CreateNamedLaunchProfile(pref, edit.CopyName, profile)
+		if err != nil {
+			return err
 		}
+		m.commands = append(m.commands, m.chrome.Notify("Saved profile: "+edit.CopyName))
+		return nil
 	}
-	name, err = m.saveNamedProfile(name, p)
-	if err != nil {
-		m.chrome.FormFeedback(m.preferencesDialog, err.Error())
-		return
-	}
-	m.chrome.FormFeedback(m.preferencesDialog, "Saved profile: "+name)
-}
 
-func (m *Model) saveNamedProfile(name string, profile config.Profile) (string, error) {
-	name = strings.TrimSpace(name)
-	if strings.HasSuffix(strings.ToLower(name), ".json") {
-		name = name[:len(name)-len(".json")]
+	private := edit.Destination == settings.ApplyPrivateProfile
+	active := m.application.Preferences.ProfilePath
+	if edit.ManageProfile && edit.ProfilePath != active {
+		return config.UpdateNamedLaunchProfile(pref, edit.ProfilePath, profile)
 	}
-	file := name + ".json"
-	if name == "" || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") || !filepath.IsLocal(file) || strings.ContainsAny(name, `/\:<>"|?*`) || config.IsAutomaticLaunchProfile(file) {
-		return "", fmt.Errorf("enter a profile name without path or filename characters")
+	if !private && edit.ProfilePath == "" {
+		return fmt.Errorf("choose where to save these settings")
 	}
-	if m.application == nil || m.application.PreferencePath == "" {
-		return "", fmt.Errorf("launch profile storage is unavailable")
-	}
-	root := config.CustomLaunchProfileDirectory(m.application.PreferencePath)
-	path := filepath.Join(root, file)
-	profile.EditedFrom = ""
-	err := config.SaveCopy(profile, path)
+	err := m.canRelaunchSession()
 	if err != nil {
-		return "", err
+		return err
 	}
-	return name, nil
-}
-
-func (m *Model) saveCustomSettings(profile config.Profile) (string, error) {
-	dir, source, ok := m.customProfileTarget()
-	if !ok {
-		return "", nil
-	}
-	path, err := config.SaveCustom(profile, dir, source)
+	err = checkLaunchProfileAuthentication(profile)
 	if err != nil {
-		return "", fmt.Errorf("save custom profile: %w", err)
+		return err
 	}
-	return path, nil
-}
+	snapshot, err := m.agent.Snapshot()
+	if err != nil {
+		return err
+	}
 
-// customProfileTarget reports where a changed form should be saved: the
-// custom directory, and the currently loaded profile to reuse its name.
-func (m *Model) customProfileTarget() (dir, source string, ok bool) {
-	if m.application == nil || m.application.PreferencePath == "" || m.chrome.DialogID() != m.preferencesDialog || (m.preferences == nil || m.preferences.EditSession == nil) {
-		return "", "", false
-	}
-	ws := m.preferences.EditSession
-	changed := ws.PersistCurrent
-	for _, section := range ws.Draft.ChangedSections() {
-		if section != "workspace" && section != "network" {
-			changed = true
-			break
+	path := edit.ProfilePath
+	if private {
+		source := ""
+		profile.Name = ""
+		if config.NamedLaunchProfile(active, pref) {
+			profile.EditedFrom = m.profile.Profile.LaunchLabel(active)
+		} else if m.application.SessionProfile && config.IsAutomaticLaunchProfile(active) {
+			source = active
 		}
+		path, err = config.SaveCustom(profile, config.CustomLaunchProfileDirectory(pref), source)
+	} else {
+		err = config.UpdateNamedLaunchProfile(pref, path, profile)
+		profile.Name, profile.EditedFrom = edit.ProfileName, ""
 	}
-	if !changed {
-		return "", "", false
+	if err != nil {
+		return err
 	}
-	source = m.application.Preferences.ProfilePath
-	if !m.workflowActive() && (m.application.SessionProfile || m.launch.Env.LaunchProfile != "" && m.agent.HasSession()) {
-		source = "" // session edits must not overwrite the shared profile
+
+	preferences := m.application.Preferences
+	preferences.ProfilePath, preferences.Profile = path, &profile
+	m.modeChange = &ModeChange{
+		RetainedSession: snapshot, Preferences: preferences,
+		UseSessionProfile:   private || m.application.SessionProfile,
+		AttachProfile:       snapshot.Directory != "" && (private || !m.application.Temporary),
+		SkipPreferencesSave: true,
 	}
-	return config.CustomLaunchProfileDirectory(m.application.PreferencePath), source, true
+	m.commands = append(m.commands, tea.Quit)
+	return nil
 }

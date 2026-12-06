@@ -18,11 +18,11 @@ const (
 	Replaced
 	Suspended
 	Apply
-	SaveCopy
 	DialogActionRequested
 	TableAction
 	TableChanged
 	SecretApply
+	FormCancelRequested
 )
 
 func (m *Controls) TakeEvents() []Event {

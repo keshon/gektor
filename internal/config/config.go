@@ -10,6 +10,7 @@ package config
 // weights. Identity is optional; Clone before editing a shared profile.
 type Profile struct {
 	Version    int        `json:"version"`
+	Name       string     `json:"name,omitempty"`
 	Provider   Provider   `json:"provider"`
 	Generation Generation `json:"generation"`
 	Identity   *Identity  `json:"identity,omitempty"`

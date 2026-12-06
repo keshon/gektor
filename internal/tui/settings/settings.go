@@ -13,12 +13,23 @@ import (
 	"github.com/keshon/gektor/pkg/tui/components/popup"
 )
 
+const (
+	ApplyPrivateProfile = "Apply to this session only"
+	SaveNewProfile      = "Save as new profile"
+)
+
 type EditSession struct {
-	Draft          *Draft
-	Section        string
-	PersistCurrent bool
-	AccountLabel   string
-	SavedKey       bool
+	Draft           *Draft
+	Section         string
+	PersistCurrent  bool
+	AccountLabel    string
+	SavedKey        bool
+	ProfilePath     string
+	ProfileName     string
+	ManageProfile   bool
+	CreatingProfile bool
+	Destination     string
+	CopyName        string
 }
 
 // Model owns staged preference policy and copied page values. Controls own the
@@ -102,8 +113,17 @@ func (f *Model) Prepare(snapshot fieldform.Snapshot) fieldform.Presentation {
 	}
 	if f.EditSession != nil {
 		f.Hint = Hint(f.EditSession.Section)
+		destination := f.fieldValue("profile-destination")
+		if ProfileSection(f.EditSession.Section) {
+			f.Hint += " F7: profile pages."
+			if destination != "" {
+				f.Hint += " Destination: " + destination + "."
+			}
+		}
 		f.Note = f.note()
-		f.DisablePrimary = !f.Dirty()
+		newDestination := destination == SaveNewProfile || destination == ApplyPrivateProfile && f.EditSession.ProfilePath != ""
+		edit := f.EditSession
+		f.DisablePrimary = !f.Dirty() && !newDestination && !edit.CreatingProfile && !edit.PersistCurrent && !edit.SavedKey
 		f.Shortcuts = []popup.Shortcut{{Key: "Esc", Action: "cancel"}, {Key: "Ctrl+S", Action: "apply"}, {Key: "Tab", Action: "controls"}}
 		if _, _, ok := f.SavedKeyProvider(); ok {
 			f.Shortcuts = append([]popup.Shortcut{{Key: "F6", Action: "API key"}}, f.Shortcuts...)
@@ -122,23 +142,11 @@ func (f *Model) Prepare(snapshot fieldform.Snapshot) fieldform.Presentation {
 	return f.Presentation
 }
 
-// Shortcut handles preference-specific actions; generic editing stays in controls.
-func (f *Model) Shortcut(key string) (fieldform.Intent, bool) {
-	if f.EditSession == nil {
-		return fieldform.Intent{}, false
-	}
-	switch key {
-	case "ctrl+d":
-		if f.EditSession.Section == "model" {
-			return fieldform.Intent{Action: fieldform.SaveCopy}, true
-		}
-	}
-	return fieldform.Intent{}, false
-}
-
 func (f *Model) FieldVisible(index int) bool {
 	if index >= 0 && index < len(f.Fields) && f.EditSession != nil {
 		switch f.Fields[index].Key {
+		case "profile-name":
+			return f.EditSession.CreatingProfile || f.fieldValue("profile-destination") == SaveNewProfile
 		case "network-host", "network-port":
 			return f.Fields[0].Value != ""
 		}
@@ -215,6 +223,10 @@ func (f *Model) providerKind() string {
 
 func (f *Model) StorePage() {
 	f.EditSession.Draft.Store(f.EditSession.Section, f.settingsFields())
+	if ProfileSection(f.EditSession.Section) {
+		f.EditSession.Destination = f.fieldValue("profile-destination")
+		f.EditSession.CopyName = f.fieldValue("profile-name")
+	}
 }
 
 func (f *Model) Dirty() bool {
@@ -222,17 +234,17 @@ func (f *Model) Dirty() bool {
 		return true
 	}
 
-	return f.EditSession.PersistCurrent || f.EditSession.SavedKey || f.EditSession.Draft.Dirty(f.EditSession.Section, f.settingsFields())
+	return f.fieldValue("profile-name") != "" || f.EditSession.Draft.Dirty(f.EditSession.Section, f.settingsFields())
 }
 
-// The name field is an action input, not a connection setting.
 func (f *Model) settingsFields() []form.Field {
-	if f.EditSession.Section != "model" || len(f.Fields) == 0 || f.Fields[len(f.Fields)-1].Key != "profile-name" {
+	if !ProfileSection(f.EditSession.Section) {
 		return f.Fields
 	}
-	fields := append([]form.Field(nil), f.Fields...)
-	fields[len(fields)-1].Value = ""
-	return fields
+	fields := slices.Clone(f.Fields)
+	return slices.DeleteFunc(fields, func(field form.Field) bool {
+		return field.Key == "profile-name" || field.Key == "profile-destination"
+	})
 }
 
 func (f *Model) note() string {

@@ -91,15 +91,15 @@ func Hint(section string) string {
 	case "network":
 		return "Apply restarts GEKTOR with this proxy. Use environment reads the proxy variables."
 	case "you":
-		return "Sharing adds your name to the Agent prompt from the next turn. Saved messages are kept."
+		return "Sharing adds your name to the Agent prompt. Saved messages are kept."
 	case "prompts":
-		return "Applies to the next Agent turn and future launches. Existing messages remain unchanged."
+		return "Configure Agent instructions. Existing messages remain unchanged."
 	case "workspace":
 		return "Changes the working directory for subsequent operations. The conversation and draft are preserved."
 	case "model":
-		return "Edit the Agent and Workflow AI connection. Ctrl+D saves a named profile without switching. Recipe node settings remain unchanged."
+		return "Edit the AI connection. Individual Workflow recipe nodes are unchanged."
 	case "generation":
-		return "Request limits used by Agent and Workflow AI drafting. Applies to subsequent requests and future launches. Recipe node settings remain unchanged."
+		return "Configure request limits and response behavior. Individual Workflow recipe nodes are unchanged."
 	}
 	return "Changes apply to subsequent requests and future launches."
 }
@@ -128,6 +128,17 @@ func Choices(key string) []string {
 // OpenAI denotes a compatible API, so its suggestion stays local.
 func SuggestedBackendURL(endpoint, previous, next string) string {
 	return providers.SuggestedURL(endpoint, previous, next)
+}
+
+var ProfileSections = [...]string{"model", "generation", "you", "prompts"}
+
+func ProfileSection(section string) bool {
+	for _, id := range ProfileSections {
+		if section == id {
+			return true
+		}
+	}
+	return false
 }
 
 type Category struct{ ID, Label string }

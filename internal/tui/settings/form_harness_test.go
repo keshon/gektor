@@ -39,10 +39,6 @@ func (f *testForm) FieldVisible(index int) bool {
 
 func (f *testForm) UpdateKey(msg tea.KeyPressMsg, props fieldform.Props) (fieldform.Intent, tea.Cmd) {
 	f.Prepare()
-	if intent, handled := f.policy.Shortcut(msg.String()); handled {
-		f.Prepare()
-		return intent, nil
-	}
 	intent, cmd := f.Model.UpdateKey(msg, props)
 	f.Prepare()
 	return intent, cmd

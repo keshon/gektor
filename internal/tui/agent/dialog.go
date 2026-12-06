@@ -200,7 +200,11 @@ func (m *Model) helpSections() []helpSection {
 
 func (m *Model) profileSource() string {
 	if m.application != nil && m.application.Preferences.ProfilePath != "" {
-		return config.LaunchProfileLabel(m.application.Preferences.ProfilePath)
+		path := m.application.Preferences.ProfilePath
+		if profile := m.application.Preferences.Profile; profile != nil {
+			return profile.LaunchLabel(path)
+		}
+		return config.LaunchProfileLabel(path)
 	}
 	return "Not saved"
 }

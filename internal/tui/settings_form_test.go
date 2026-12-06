@@ -335,13 +335,12 @@ func TestNetworkSettingsAreStagedForRelaunch(t *testing.T) {
 	}
 
 	m.chrome.ConfigureForm(id, fieldform.Presentation{Values: map[string]string{"network-port": "1080"}})
-	m.editSettings("generation")
 	if err := m.applyValues(nil); err != nil {
 		t.Fatal(err)
 	}
 	want := config.Network{Type: "socks5", Host: "new.example", Port: "1080"}
 	if m.modeChange == nil || m.modeChange.Preferences.Network != want {
-		t.Fatal("applying another settings page lost the staged proxy")
+		t.Fatal("applying Network did not use the staged proxy")
 	}
 	persisted, err = config.LoadPreferences(m.application.PreferencePath)
 	if err != nil || persisted.Network != original {

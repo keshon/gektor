@@ -186,17 +186,57 @@ func RetryAfterMessage(message string) time.Duration {
 	if !found {
 		return 0
 	}
-	token, _, _ := strings.Cut(tail, " ")
-	wait, err := time.ParseDuration(strings.TrimRight(token, ".,;"))
-	if err != nil || wait <= 0 {
+	fields := strings.Fields(tail)
+	if len(fields) == 0 {
 		return 0
 	}
-	return wait
+	value := strings.TrimRight(fields[0], ".,;")
+	wait, err := time.ParseDuration(value)
+	if err == nil {
+		return max(wait, 0)
+	}
+	if len(fields) < 2 {
+		return 0
+	}
+	unit := strings.TrimRight(fields[1], ".,;")
+	switch unit {
+	case "ms", "millisecond", "milliseconds":
+		unit = "ms"
+	case "s", "second", "seconds":
+		unit = "s"
+	case "m", "minute", "minutes":
+		unit = "m"
+	case "h", "hour", "hours":
+		unit = "h"
+	default:
+		return 0
+	}
+	wait, err = time.ParseDuration(value + unit)
+	if err != nil {
+		return 0
+	}
+	return max(wait, 0)
 }
 
 // RetryAfterHeaders uses the longest provider hint when both headers are set.
 func RetryAfterHeaders(headers http.Header) time.Duration {
 	return max(ParseRetryAfterMs(headers.Get("retry-after-ms")), ParseRetryAfter(headers.Get("Retry-After")))
+}
+
+// RateLimitRetryAfter also respects reset headers for explicitly exhausted buckets.
+func RateLimitRetryAfter(headers http.Header) time.Duration {
+	wait := RetryAfterHeaders(headers)
+	for _, bucket := range []string{"requests", "tokens"} {
+		if strings.TrimSpace(headers.Get("X-RateLimit-Remaining-"+bucket)) != "0" {
+			continue
+		}
+		reset := strings.TrimSpace(headers.Get("X-RateLimit-Reset-" + bucket))
+		delay, err := time.ParseDuration(reset)
+		if err == nil {
+			wait = max(wait, delay)
+		}
+	}
+	return wait
 }
 
 // PermanentQuotaCode distinguishes billing and hard quota errors from throttling.

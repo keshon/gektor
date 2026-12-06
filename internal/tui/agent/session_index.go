@@ -2,6 +2,8 @@ package agent
 
 import (
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/keshon/gektor/internal/config"
 )
 
 type sessionsLoadedMsg struct {
@@ -20,8 +22,15 @@ func (m *Model) refreshSessions() {
 		m.sessions.loading = true
 	}
 	revision, root, cache, search := m.sessionRevision, m.sessionRoot(), m.sessionIndex, m.sessions != nil
+	preferencePath := ""
+	if m.application != nil {
+		preferencePath = m.application.PreferencePath
+	}
 	m.pendingCommands = append(m.pendingCommands, m.workerCommand(func() tea.Msg {
 		entries, index, err := scanSessions(root, cache, search)
+		if search {
+			labelSessionProfiles(entries, preferencePath)
+		}
 		return sessionsLoadedMsg{
 			revision: revision,
 			root:     root,
@@ -68,6 +77,29 @@ func scanSessions(root string, previous map[string]cachedSession, search bool) (
 		entries = append(entries, e)
 	}
 	return entries, cache, err
+}
+
+func labelSessionProfiles(entries []sessionEntry, preferences string) {
+	labels := map[string]string{}
+	for i := range entries {
+		path := entries[i].launchProfile
+		if path == "" {
+			continue
+		}
+		label, ok := labels[path]
+		if !ok {
+			profile, err := config.LoadLaunchProfile(path, preferences)
+			label = "Missing profile"
+			if err == nil {
+				label = profile.LaunchLabel(path)
+				if config.IsAutomaticLaunchProfile(path) {
+					label = "Session only"
+				}
+			}
+			labels[path] = label
+		}
+		entries[i].launchProfileLabel = label
+	}
 }
 
 // sessionRoot is captured at construction and shared by scans and new sessions.

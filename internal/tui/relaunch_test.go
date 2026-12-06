@@ -85,7 +85,7 @@ type settingsClient struct {
 	llm.Client
 }
 
-func TestApplyUneditedLaunchOverridePersistsCurrentProtocol(t *testing.T) {
+func TestApplyUneditedLaunchOverrideKeepsDefaultProtocol(t *testing.T) {
 	m := settingsModel(t)
 	m.application.Temporary = true
 	saved := m.application.Preferences
@@ -104,18 +104,17 @@ func TestApplyUneditedLaunchOverridePersistsCurrentProtocol(t *testing.T) {
 	if got := m.modeChange.Preferences.Profile.Provider.Kind; got != "llama" {
 		t.Fatal("Apply used stale saved protocol", got)
 	}
-	// Mirror the application restart loop, then reload with no launch override.
-	if err := config.SavePreferences(m.application.PreferencePath, m.modeChange.Preferences); err != nil {
-		t.Fatal(err)
+	if !m.modeChange.SkipPreferencesSave || !m.modeChange.UseSessionProfile {
+		t.Fatal("override would overwrite installation preferences")
 	}
 	reloaded, err := config.LoadPreferences(m.application.PreferencePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.Profile.Provider.Kind != "llama" {
-		t.Fatal("restart restored stale protocol")
+	if reloaded.Profile.Provider.Kind != "kobold" {
+		t.Fatal("saved default was overwritten")
 	}
-	file, err := config.Load(reloaded.ProfilePath)
+	file, err := config.Load(m.modeChange.Preferences.ProfilePath)
 	if err != nil || file.Provider.Kind != "llama" {
 		t.Fatal("profile file disagrees with application settings", err)
 	}
@@ -241,9 +240,8 @@ func TestSettingsApplyQueuesRestartWithContextAndDraft(t *testing.T) {
 	}
 }
 
-// The Workspace page keeps staged values from another page in the same
-// dialog, and always carries the session directory into the restart.
-func TestWorkspacePageRetainsStagedModelAndSession(t *testing.T) {
+// Workspace changes do not write profile edits into the installation.
+func TestWorkspacePageKeepsRuntimeModelAndSession(t *testing.T) {
 	m := settingsModel(t)
 	original := snapshotOf(m).Directory
 	m.application.Preferences.Workspace = original
@@ -260,8 +258,8 @@ func TestWorkspacePageRetainsStagedModelAndSession(t *testing.T) {
 	if m.modeChange == nil {
 		t.Fatal("apply did not queue a restart")
 	}
-	if m.modeChange.Preferences.Profile.Provider.Model != "selected-model" {
-		t.Fatal("workspace page lost the staged model")
+	if m.modeChange.Preferences.Profile.Provider.Model != m.profile.Profile.Provider.Model {
+		t.Fatal("workspace page should not apply a profile edit")
 	}
 	if m.modeChange.Directory != original {
 		t.Fatalf("restart moved the session: %q -> %q", original, m.modeChange.Directory)

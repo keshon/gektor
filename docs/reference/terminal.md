@@ -16,32 +16,54 @@ conversations remain unchanged.
 
 Run > Plan or Act selects execution mode; Act enables tool calls under the
 existing permission gates. GEKTOR > Change workspace chooses the workspace.
-Choose **GEKTOR → Launch profiles…**, press **Ctrl+L**, or type **`/profile`** to
-open the searchable list of named launch profiles. **Enter** switches the current
-Agent session (or draft); **D** sets the default for new sessions without
-switching the current one. The selection shows the provider and model filename
-or ID; press **I** for the full model path or identifier. Press **N** to create
-a named profile from the current setup or a bundled template. Automatic session
-setups and bundled templates are not switcher entries.
+Choose **GEKTOR > Launch profiles…**, press **Ctrl+L**, or type **`/profile`** to
+open the searchable list of named launch profiles. A named profile has a display
+name and an immutable reference, so renaming it does not break session links.
+Private session setups and bundled templates are not switcher entries.
 
-**Settings > Model connection** edits the connection and model. Use its
-**Save as profile** field and **Ctrl+D** to save a reusable name without switching.
-A launch profile is the launch configuration, not the response-style prompt
-preset. Opening a saved session uses its attached setup and offers a replacement
-if it is unavailable. With `-resume`, an explicit `-profile` overrides the session
-for that launch only.
+- **Enter** switches only the current Agent session (or draft).
+- **E** opens **Manage**: **Edit**, **Duplicate**, **Rename**, and **Delete**.
+  **Edit profile** lets you choose Model connection, Response settings,
+  Identity and persona, or Agent instructions before opening the editor.
+- **M** opens **More** when profiles are listed. **Set default** (**D**) changes
+  the default for new sessions without switching the current one. **Use default**
+  (**F**) detaches the session from its current setup after confirmation.
+- **Model details** (**I**) shows the full model path or identifier.
+  **Create profile** (**N**) opens the editor from the current setup or a bundled
+  template. With no saved profiles, **Create profile** is visible directly.
 
-Applying settings restarts the launch rather than reconfiguring in place, so the
-new profile is composed into fresh services. The composer draft and the session
-directory carry across the restart.
+You cannot delete the active profile: switch profiles or save the current setup
+privately first. When deleting the default profile, the confirmation explicitly
+states that the default will reset to the built-in setup. Set a different default
+before deleting if you prefer. When a saved session's attached profile is no
+longer available, opening it prompts you to choose a replacement, use the
+current default, or cancel. Deleting a profile does not change credentials.
+An explicit CLI `-profile` overrides the selection only for that launch, including
+when used with `-resume`.
 
-Choices and effective profile settings are saved under `~/.gektor/application.json`.
+The **Settings** pages for model connection, response, identity, and instructions
+edit one shared profile draft. Press **F7** to select a page. A launch profile
+includes these settings, not just the response-style prompt preset. Workspace,
+network, theme, and other application preferences are separate from the profile.
+
+Choose an explicit **Save destination** before selecting **Apply** or pressing
+**Ctrl+S**:
+
+- Saving changes to the active named profile restarts the launch with the updated
+  settings. The composer draft and session directory carry across the restart.
+- **Apply to this session only** persists the setup privately with the current session, without
+  changing a named profile or the default.
+- **Save as new profile** creates a named profile without switching to it.
+- Editing an inactive profile through **Manage > Edit** saves it without restarting.
+
+Application preferences and the default profile reference are saved in
+`~/.gektor/application.json`. Named profile settings live in their profile files.
 Explicit workspace, profile, connection, generation and identity flags override
-saved settings for that launch. Applying settings through the UI saves them.
+saved settings for that launch.
 Runtime limits do not make a launch temporary: main-agent and delegate step
 limits carry across TUI relaunches and are saved with preferences.
-Direct API-key flags stay in memory across a restart and are never written
-to preferences.
+Direct API-key flags are never saved. Switching profiles or returning to the
+default uses the selected profile's authentication instead.
 
 ## Tools and Media preferences
 

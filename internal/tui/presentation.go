@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/keshon/gektor/internal/tui/settings"
 	"github.com/keshon/gektor/pkg/tui/components/pane"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
@@ -56,8 +57,8 @@ func (m *Model) syncPresentation() {
 			if _, _, ok := m.preferences.SavedKeyProvider(); ok {
 				m.chrome.Props.Actions = append(m.chrome.Props.Actions, screen.Action{Key: tea.KeyF6, Name: "F6", Label: "API key", Short: "Key", Enabled: true})
 			}
-			if ws.Section == "model" {
-				m.chrome.Props.Actions = append(m.chrome.Props.Actions, screen.Action{Key: 'd', Mod: tea.ModCtrl, Name: "Ctrl+D", Label: "Save as profile", Short: "Save profile", Enabled: true})
+			if settings.ProfileSection(ws.Section) {
+				m.chrome.Props.Actions = append(m.chrome.Props.Actions, screen.Action{Key: tea.KeyF7, Name: "F7", Label: "Profile pages", Short: "Pages", Enabled: true})
 			}
 		}
 	}

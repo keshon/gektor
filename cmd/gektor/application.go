@@ -39,6 +39,7 @@ type launchRequest struct {
 	reassignWorkspace bool
 	sessionProfile    bool
 	attachProfile     bool
+	detachProfile     bool
 }
 
 func runApplication(args []string) error {
@@ -112,7 +113,7 @@ func runApplication(args []string) error {
 // carrying a conversation and its tools into a different workspace.
 func recoverTUIWorkspace(request launchRequest) (launchRequest, error) {
 	options := *request.options
-	explicitSession := options.resume != "" || options.fork != "" || request.sessionProfile && request.directory != ""
+	explicitSession := options.resume != "" || options.fork != "" || (request.sessionProfile || request.detachProfile) && request.directory != ""
 	if options.explicitFlags["workspace"] || explicitSession || request.preferences.Workspace == "" {
 		return request, nil
 	}
@@ -154,6 +155,8 @@ func relaunchOptions(previous launchOptions, p config.Preferences, keepAct bool)
 	previous.plan = !keepAct
 	previous.maxSteps = 0
 	previous.delegateSteps, previous.delegateMaxSteps = 0, 0
+	previous.userName, previous.systemPrompt = config.DefaultUserName, config.DefaultSystemPrompt
+	previous.postHistory = ""
 	return previous
 }
 func initialTUILaunch(options launchOptions, p config.Preferences, path string) launchRequest {
@@ -168,7 +171,7 @@ func initialTUILaunch(options launchOptions, p config.Preferences, path string) 
 	}
 	if !options.explicitFlags["profile"] {
 		options.profilePath, request.profile = p.ProfilePath, p.Profile
-		if config.ManagedLaunchProfile(p.ProfilePath, path) {
+		if config.LaunchProfileReference(p.ProfilePath, path) {
 			request.profile = nil // named defaults follow the current profile file
 		}
 		if request.profile == nil && options.profilePath == "" {

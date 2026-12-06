@@ -28,7 +28,7 @@ func responseError(resp *http.Response) error {
 	}
 	api.RetryAfter = llm.RetryAfterHeaders(resp.Header)
 	if api.Status == http.StatusTooManyRequests {
-		api.RetryAfter = max(api.RetryAfter, llm.RetryAfterMessage(failure.Error.Message))
+		api.RetryAfter = max(llm.RateLimitRetryAfter(resp.Header), llm.RetryAfterMessage(failure.Error.Message))
 	}
 	if resp.StatusCode == http.StatusBadRequest && llm.IsOverflow(fmt.Errorf("%s", snippet)) {
 		api.Overflow = true

@@ -16,7 +16,7 @@ func (m *Controls) PresentForm(f Form) {
 	if f.DialogTitle != "" {
 		m.dialog.Title = f.DialogTitle
 	}
-	draft.SaveCopy = f.SaveCopy
+	draft.RequestCancel = f.RequestCancel
 	draft.Destructive = f.Destructive
 	draft.Choices = maps.Clone(f.Choices)
 	for key, options := range draft.Choices {

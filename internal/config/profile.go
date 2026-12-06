@@ -98,6 +98,12 @@ type Identity struct {
 
 // Validate checks the profile without changing it or contacting the provider.
 func (p Profile) Validate() error {
+	if p.Name != "" {
+		err := validateLaunchProfileName(strings.TrimSpace(p.Name))
+		if err != nil {
+			return err
+		}
+	}
 	if p.Identity != nil {
 		_, err := prompts.ResponsePreset(p.Identity.PromptPreset)
 		if err != nil {

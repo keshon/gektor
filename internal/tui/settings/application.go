@@ -50,6 +50,9 @@ func (a *Application) Save(profile *config.Profile, mode string, appearance conf
 		}
 		saved.ProfilePath, saved.Profile = defaults.ProfilePath, defaults.Profile
 	}
+	if config.LaunchProfileReference(saved.ProfilePath, a.PreferencePath) {
+		saved.Profile = nil
+	}
 	data, err := json.Marshal(saved)
 	if err != nil {
 		return err

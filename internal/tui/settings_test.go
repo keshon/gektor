@@ -50,6 +50,11 @@ func TestSettingsDirectEditorCancelAndFocus(t *testing.T) {
 		t.Fatal("form input leaked into session actions")
 	}
 	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.chrome.DialogInfo().Title != "Unsaved profile changes" {
+		t.Fatal("cancel did not ask what to do with the draft")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.chrome.DialogInfo().Kind != screen.NoDialog || m.profile != configured || draftOf(m) != "unfinished draft" || m.profile.Profile.Identity.UserName != "User" {
 		t.Fatal("cancel mutated configuration or draft")
 	}

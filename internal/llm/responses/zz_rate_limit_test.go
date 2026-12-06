@@ -1,6 +1,7 @@
 package responses
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,46 @@ func TestResponsesSocketUpgrade429DoesNotFallBackToHTTP(t *testing.T) {
 	api, ok := llm.AsAPIError(err)
 	if !ok || !api.Retryable() || api.Code != "rate_limit_exceeded" || api.RetryAfter != time.Minute || llm.IsOverflow(err) || requests.Load() != 1 {
 		t.Fatalf("upgrade 429 lost retry semantics: error=%v requests=%d", err, requests.Load())
+	}
+}
+
+func TestChatGPTStream429KeepsPartialOutputAndLongestCooldown(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Retry-After", "45")
+		w.Header().Set("X-RateLimit-Remaining-Tokens", "0")
+		w.Header().Set("X-RateLimit-Reset-Tokens", "75s")
+		w.Header().Set("X-RateLimit-Remaining-Requests", "3")
+		w.Header().Set("X-RateLimit-Reset-Requests", "5m")
+		_, err := io.WriteString(w, `data: {"type":"response.output_text.delta","delta":"partial"}
+
+data: {"type":"response.failed","response":{"error":{"code":"rate_limit_exceeded","message":"Please try again in 1 minute."}}}
+
+`)
+		if err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+
+	client := New(server.URL, "model", "fixture", func(context.Context) (string, error) {
+		return "fixture", nil
+	})
+	client.http = server.Client()
+	out, err := llm.ChatWithRetry(t.Context(), client, llm.ChatRequest{}, llm.DefaultRetryPolicy())
+	api, ok := llm.AsAPIError(err)
+	if !ok || !api.Retryable() || api.RetryAfter != 75*time.Second || out.Message.Content != "partial" || requests.Load() != 1 {
+		t.Fatalf("partial=%q err=%+v requests=%d", out.Message.Content, api, requests.Load())
+	}
+}
+
+func TestChatGPTRateLimitEventParsesMessageCooldown(t *testing.T) {
+	err := responseFailure(0, []byte(`{"error":{"code":"rate_limit_exceeded","message":"Please try again in 1.5 minutes."}}`), "", false)
+	api, ok := llm.AsAPIError(err)
+	if !ok || !api.Retryable() || api.RetryAfter != 90*time.Second {
+		t.Fatalf("expected retryable 429 with message cooldown: %+v", api)
 	}
 }
 

@@ -33,6 +33,7 @@ type ModeChange struct {
 	ReassignWorkspace   bool
 	UseSessionProfile   bool
 	AttachProfile       bool
+	DetachProfile       bool
 	UseDefaultProfile   bool
 	SkipPreferencesSave bool
 	NewTask             string

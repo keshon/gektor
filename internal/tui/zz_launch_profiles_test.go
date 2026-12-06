@@ -10,6 +10,8 @@ import (
 
 	"github.com/keshon/gektor/internal/config"
 	agentui "github.com/keshon/gektor/internal/tui/agent"
+	"github.com/keshon/gektor/internal/tui/settings"
+	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 )
 
 func TestLaunchProfilePickerEnterUsesSessionOnly(t *testing.T) {
@@ -72,6 +74,15 @@ func TestGEKTORMenuProfilesShowsNamedSetupsAndFullModelDetails(t *testing.T) {
 	if !strings.Contains(view(), filename) || strings.Contains(view(), `F:\Projects`) || strings.Contains(view(), "Local Qwen") {
 		t.Fatal(view())
 	}
+	for _, action := range []string{"Set default", "Use default…", "Model details", "Create profile…"} {
+		if strings.Contains(view(), action) {
+			t.Fatalf("secondary action %q is visible before opening More", action)
+		}
+	}
+	clickVisible(t, m, "More…")
+	if !strings.Contains(view(), "Model details") {
+		t.Fatal("More did not expose model details")
+	}
 	m.Update(tea.KeyPressMsg{Code: 'i', Text: "i"})
 	if !strings.Contains(view(), "Model details") || !strings.Contains(view(), `F:\Projects\ai\models\`) {
 		t.Fatal(view())
@@ -89,21 +100,36 @@ func TestCreateNamedProfileFromEmptyPicker(t *testing.T) {
 	focusSetting(m, "name")
 	replaceFormText(m, "Coding")
 	m.applyForm()
-	if !strings.Contains(m.View().Content, "Saved profile: Coding") || m.modeChange != nil {
-		t.Fatal(m.View().Content)
+	m.applyForm()
+	if !strings.Contains(ansi.Strip(m.View().Content), "Coding") || m.modeChange != nil {
+		t.Fatal("creation did not return to the picker with the saved profile")
 	}
 }
 
-func TestModelSettingsSaveAsProfileDoesNotApply(t *testing.T) {
+func TestNonModelSettingsSaveAsProfileDoesNotApply(t *testing.T) {
 	m := settingsModel(t)
-	m.editSettings("model")
+	m.editSettings("you")
+	replaceFormText(m, "Alex")
+	focusSetting(m, "profile-destination")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	focusSetting(m, "profile-name")
 	replaceFormText(m, "Coding")
-	m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-	path := filepath.Join(config.CustomLaunchProfileDirectory(m.application.PreferencePath), "Coding.json")
-	if _, err := config.Load(path); err != nil || m.modeChange != nil {
-		t.Fatal("save as did not save independently of Apply", err)
+	m.applyForm()
+	paths := config.LaunchProfilePaths(m.application.PreferencePath)
+	if len(paths) != 1 || m.modeChange != nil {
+		t.Fatal("save as did not save independently of Apply", paths)
 	}
+	saved, err := config.Load(paths[0])
+	if err != nil || saved.Name != "Coding" || saved.Identity.UserName != "Alex" {
+		t.Fatal("save as did not include identity edits", saved, err)
+	}
+}
+
+func setProfileDestination(m *Model, destination string) {
+	m.chrome.ConfigureForm(m.chrome.DialogID(), fieldform.Presentation{Values: map[string]string{"profile-destination": destination}})
+	m.preparePreferences()
 }
 
 func TestLaunchProfilePickerDefaultIsSeparate(t *testing.T) {
@@ -136,6 +162,7 @@ func TestEditingNamedProfileKeepsTemplateUnchanged(t *testing.T) {
 	m.application.SessionProfile = true
 	m.editSettings("you")
 	replaceFormText(m, "Alex")
+	setProfileDestination(m, settings.ApplyPrivateProfile)
 	m.applyForm()
 	change := m.modeChange
 	if change == nil || !change.AttachProfile || !config.IsAutomaticLaunchProfile(change.Preferences.ProfilePath) {
@@ -151,7 +178,7 @@ func TestEditingNamedProfileKeepsTemplateUnchanged(t *testing.T) {
 	}
 }
 
-func TestApplyingSettingsOnFreshDraftUpdatesDefault(t *testing.T) {
+func TestApplyingSettingsOnFreshDraftKeepsDefault(t *testing.T) {
 	m := settingsModel(t)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyF4})
 	if m.agent.HasSession() {
@@ -161,8 +188,8 @@ func TestApplyingSettingsOnFreshDraftUpdatesDefault(t *testing.T) {
 	replaceFormText(m, "Alex")
 	m.applyForm()
 	change := m.modeChange
-	if change == nil || change.Preferences.ProfilePath == "" || change.UseSessionProfile || change.AttachProfile {
-		t.Fatalf("fresh draft Settings apply should update the default: %+v", change)
+	if change == nil || change.Preferences.ProfilePath == "" || !change.UseSessionProfile || change.AttachProfile || !change.SkipPreferencesSave {
+		t.Fatalf("fresh draft Settings apply should stay private: %+v", change)
 	}
 }
 
@@ -177,6 +204,22 @@ func TestMissingLaunchProfileOffersReplacement(t *testing.T) {
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.modeChange == nil || m.modeChange.Preferences.ProfilePath != path || m.modeChange.Directory != retained.Directory || !m.modeChange.AttachProfile {
 		t.Fatal("replacement was not scoped to the saved session")
+	}
+}
+
+func TestMissingLaunchProfileCanFollowDefault(t *testing.T) {
+	m := settingsModel(t)
+	retained := snapshotOf(m)
+	request := agentui.OpenSavedSession{Workspace: m.application.Preferences.Workspace, LaunchProfile: filepath.Join(t.TempDir(), "Missing.json"), Session: retained}
+	m.openSavedSession(request)
+	m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
+	if m.chrome.DialogInfo().Title != "Use default for this session" {
+		t.Fatal("no default recovery without a replacement profile")
+	}
+	m.applyForm()
+	change := m.modeChange
+	if change == nil || !change.DetachProfile || !change.UseDefaultProfile || change.Directory != retained.Directory || len(change.History) != len(retained.History) {
+		t.Fatalf("using the default did not retain the session and request detachment: %+v", change)
 	}
 }
 

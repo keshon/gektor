@@ -46,9 +46,26 @@ func IsAutomaticLaunchProfile(path string) bool {
 }
 
 func NamedLaunchProfile(path, preferencePath string) bool {
+	if preferencePath == "" || !strings.EqualFold(filepath.Ext(path), ".json") {
+		return false
+	}
 	root := CustomLaunchProfileDirectory(preferencePath)
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != "." && filepath.IsLocal(rel) && !IsAutomaticLaunchProfile(path)
+}
+
+// LaunchProfileReference identifies a managed path even if its file is missing.
+func LaunchProfileReference(path, preferencePath string) bool {
+	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".json") {
+		return false
+	}
+	for _, root := range launchProfileRoots(preferencePath) {
+		rel, err := filepath.Rel(root, path)
+		if err == nil && rel != "." && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // ManagedLaunchProfile checks a reference from a session before using it to open a backend.

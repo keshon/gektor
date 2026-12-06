@@ -88,7 +88,7 @@ type dialogState struct {
 // formState holds the draft only; the opening feature owns its submission.
 type formState struct {
 	fieldform.Model
-	SaveCopy bool
+	RequestCancel bool
 }
 
 // tableState keeps presentation and stable-ID actions together for an overlay.

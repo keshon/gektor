@@ -102,11 +102,33 @@ func (m *Model) dispatchControl(event screen.Event) []tea.Cmd {
 			m.launchProfilesDialog, m.profileTarget = screen.DialogID{}, nil
 		}
 	}
+	if event.ID == m.profileManageDialog && m.profileManageDialog != (screen.DialogID{}) {
+		switch event.Kind {
+		case screen.TableAction:
+			if m.chrome.DialogID() == event.ID {
+				m.manageLaunchProfile(event.Row)
+			}
+		case screen.Closed:
+			m.profileManageDialog = screen.DialogID{}
+			m.chrome.ResumeID(m.launchProfilesDialog)
+		}
+	}
+	if event.ID == m.profileEditorDialog && m.profileEditorDialog != (screen.DialogID{}) {
+		switch event.Kind {
+		case screen.TableAction:
+			if m.chrome.DialogID() == event.ID {
+				m.profileEditorChoice(event.Row)
+			}
+		case screen.Closed:
+			m.profileEditorDialog = screen.DialogID{}
+			m.chrome.ResumeID(m.preferencesDialog)
+		}
+	}
 	if event.ID == m.profileCreateDialog && m.profileCreateDialog != (screen.DialogID{}) {
 		switch event.Kind {
 		case screen.Closed:
 			m.profileCreateDialog = screen.DialogID{}
-			m.chrome.ResumeID(m.launchProfilesDialog)
+			m.returnToLaunchProfiles("")
 		case screen.Replaced:
 			m.profileCreateDialog = screen.DialogID{}
 		}
@@ -192,16 +214,21 @@ func (m *Model) dispatchControl(event screen.Event) []tea.Cmd {
 			m.agent.OverlayClosed()
 		}
 
+	case screen.FormCancelRequested:
+		if m.preferences != nil && m.preferencesDialog == event.ID && m.chrome.DialogID() == event.ID {
+			m.preparePreferences()
+			if m.preferences.Dirty() || m.preferences.EditSession.CreatingProfile {
+				m.openProfileEditorMenu(true)
+			} else {
+				m.chrome.Close()
+			}
+		}
 	case screen.Apply:
 		if m.form.dialog == event.ID && m.chrome.DialogID() == event.ID {
 			err := m.applySubmission(event.ID, event.Values)
 			m.chrome.CompleteFormID(event.ID, err)
 		}
 
-	case screen.SaveCopy:
-		if m.form.dialog == event.ID && m.chrome.DialogID() == event.ID {
-			m.saveSettingsCopy()
-		}
 	}
 	commands = append(commands, m.agent.HandleControl(event))
 	if m.workflows != nil {
@@ -211,12 +238,16 @@ func (m *Model) dispatchControl(event screen.Event) []tea.Cmd {
 		if m.actionsDialog == event.ID {
 			m.actionsDialog = screen.DialogID{}
 		}
-		if event.Kind == screen.Suspended && m.preferencesDialog == event.ID && m.providerKeyDialog != (screen.DialogID{}) {
+		if event.Kind == screen.Suspended && m.preferencesDialog == event.ID && (m.providerKeyDialog != (screen.DialogID{}) || m.profileEditorDialog != (screen.DialogID{})) {
 			return commands
 		}
 		if m.preferencesDialog == event.ID {
+			edit := m.preferences.EditSession
 			m.preferences = nil
 			m.preferencesDialog = screen.DialogID{}
+			if event.Kind == screen.Closed && m.modeChange == nil && (edit.ManageProfile || edit.CreatingProfile) {
+				m.returnToLaunchProfiles("")
+			}
 		}
 		if m.form.dialog == event.ID {
 			m.form = pendingForm{}

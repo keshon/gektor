@@ -10,9 +10,19 @@ import (
 
 func (c *Client) httpFailure(resp *http.Response, raw []byte) error {
 	failure := responseFailure(resp.StatusCode, raw, resp.Header.Get("x-request-id"), c.apiKeyRoute)
-	if api, ok := llm.AsAPIError(failure); ok {
-		api.RetryAfter = max(api.RetryAfter, llm.RetryAfterHeaders(resp.Header))
+	return withRetryHeaders(failure, resp.Header)
+}
+
+func withRetryHeaders(failure error, headers http.Header) error {
+	api, ok := llm.AsAPIError(failure)
+	if !ok {
+		return failure
 	}
+	wait := llm.RetryAfterHeaders(headers)
+	if api.Status == http.StatusTooManyRequests {
+		wait = llm.RateLimitRetryAfter(headers)
+	}
+	api.RetryAfter = max(api.RetryAfter, wait)
 	return failure
 }
 
@@ -35,14 +45,19 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 		detail.Message = detail.Error.Message
 	}
 
-	if apiKeyRoute {
-		// An event can supply a status when there is no HTTP error status.
+	// Streaming events can report the failure without an HTTP error status.
+	if status == 0 {
+		status = detail.Error.Status
 		if status == 0 {
-			status = detail.Error.Status
-			if status == 0 {
-				status = detail.Status
-			}
+			status = detail.Status
 		}
+	}
+	permanent := llm.PermanentQuotaCode(detail.Code) || detail.Code == "subscription_sharing_usage_limit_exceeded"
+	if status == 0 && (detail.Code == "rate_limit_exceeded" || permanent) {
+		status = http.StatusTooManyRequests
+	}
+	wait := llm.RetryAfterMessage(detail.Message)
+	if apiKeyRoute {
 		message := detail.Message
 		if message == "" {
 			message = "OpenAI API request failed"
@@ -50,24 +65,18 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 		if detail.Code != "" {
 			message += " (" + detail.Code + ")"
 		}
-		permanent := llm.PermanentQuotaCode(detail.Code)
-		// WebSocket error events can carry an OpenAI code without a status.
+		if status == 0 && detail.Code == "context_length_exceeded" {
+			status = http.StatusBadRequest
+		}
 		if status == 0 {
-			switch {
-			case detail.Code == "context_length_exceeded":
-				status = http.StatusBadRequest
-			case detail.Code == "rate_limit_exceeded" || permanent:
-				status = http.StatusTooManyRequests
-			default:
-				return fmt.Errorf("%s", message)
-			}
+			return fmt.Errorf("%s", message)
 		}
 		api := &llm.APIError{
 			Status: status, Code: detail.Code, StatusText: http.StatusText(status), Body: message,
 			Overflow: detail.Code == "context_length_exceeded", Permanent: permanent,
 		}
 		if status == http.StatusTooManyRequests {
-			api.RetryAfter = llm.RetryAfterMessage(detail.Message)
+			api.RetryAfter = wait
 		}
 		return api
 	}
@@ -102,11 +111,10 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 		message += "; request " + requestID
 	}
 
-	// Plan limits must not trigger the generic 429 retry loop.
-	if detail.Code == "subscription_sharing_usage_limit_exceeded" {
-		return &llm.APIError{Status: http.StatusTooManyRequests, Code: detail.Code, Body: message, Permanent: true}
+	if permanent || status == http.StatusTooManyRequests {
+		return &llm.APIError{Status: http.StatusTooManyRequests, Code: detail.Code, Body: message, Permanent: permanent, RetryAfter: wait}
 	}
-	if status == 400 || status >= 500 || status == http.StatusTooManyRequests {
+	if status == 400 || status >= 500 {
 		return &llm.APIError{Status: status, Code: detail.Code, Body: message}
 	}
 

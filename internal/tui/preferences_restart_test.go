@@ -22,9 +22,14 @@ func TestPreferenceRestartHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	profile, err := config.LoadLaunchProfile(p.ProfilePath, path)
+	if err != nil || p.Profile != nil {
+		t.Fatal("expected a profile reference without an embedded snapshot", err)
+	}
+	p.Profile = &profile
 	m := settingsModelFor(t, &p)
-	*m.application = Application{PreferencePath: path, Preferences: p, Temporary: true}
-	m.profile.Profile = p.Profile.Clone()
+	*m.application = Application{PreferencePath: path, Preferences: p}
+	m.profile.Profile = profile.Clone()
 	m.applyTheme(p.Theme)
 	m.applyAppearance(screen.CurrentPalette().Name, p.Appearance)
 	phase := os.Getenv("GEKTOR_TEST_PREF_PHASE")
@@ -95,7 +100,6 @@ func TestPreferenceRestartHelper(t *testing.T) {
 		{"generation", "temperature", "0.42"}, {"generation", "max", "1536"}, {"generation", "context", "12288"},
 		{"you", "user", "Operator"}, {"you", "persona", "Precise"},
 		{"prompts", "prompt-preset", "custom"}, {"prompts", "system", "BASE_RULES"}, {"prompts", "post", "POST_RULES"},
-		{"workspace", "app-workspace", filepath.Join(filepath.Dir(path), "workspace")},
 	} {
 		m.editSettings(edit[0])
 		focusSetting(m, edit[1])
@@ -105,9 +109,8 @@ func TestPreferenceRestartHelper(t *testing.T) {
 	if m.modeChange == nil {
 		t.Fatal("Settings Apply failed", dialogSnapshot(m))
 	}
-	// The application loop persists this payload before replacing services.
-	if err := config.SavePreferences(path, m.modeChange.Preferences); err != nil {
-		t.Fatal(err)
+	if !m.modeChange.SkipPreferencesSave || m.modeChange.Preferences.ProfilePath != p.ProfilePath {
+		t.Fatal("profile edit did not update the same named profile")
 	}
 }
 
@@ -121,7 +124,11 @@ func TestPreferencesSurviveProcessRestart(t *testing.T) {
 	profile := config.DefaultProfile()
 	profile.Provider.Kind = "openai"
 	path := filepath.Join(root, "application.json")
-	if err := config.SavePreferences(path, config.Preferences{Version: 1, Profile: &profile, Workspace: workspace, Mode: "act", Appearance: config.Appearance{}}); err != nil {
+	profilePath, err := config.CreateNamedLaunchProfile(path, "Work", profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SavePreferences(path, config.Preferences{Version: 1, ProfilePath: profilePath, Workspace: workspace, Mode: "act", Appearance: config.Appearance{}}); err != nil {
 		t.Fatal(err)
 	}
 	exe, err := os.Executable()

@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/tui/agent"
+	"github.com/keshon/gektor/internal/tui/settings"
 	toolsui "github.com/keshon/gektor/internal/tui/tools"
 	"github.com/keshon/gektor/internal/tui/workflow"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
@@ -126,14 +127,13 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (next tea.Model, cmd tea.Cmd) {
 			if m.preferences != nil && m.preferencesDialog == m.chrome.DialogID() {
 				m.preparePreferences()
 				snapshot, _ := m.chrome.FormSnapshot(m.preferencesDialog)
-				if !snapshot.FeedbackOpen {
-					if msg.String() == "f6" && !snapshot.PickerOpen && m.openProviderKey() {
+				if !snapshot.FeedbackOpen && !snapshot.PickerOpen {
+					if msg.String() == "f6" && m.openProviderKey() {
 						return m, nil
 					}
-					intent, handled := m.preferences.Shortcut(msg.String())
-					if handled {
-						m.preparePreferences()
-						return m, m.chrome.HandleIntent(intent)
+					if msg.String() == "f7" && settings.ProfileSection(m.preferences.EditSession.Section) {
+						m.openProfileEditorMenu(false)
+						return m, nil
 					}
 				}
 			}

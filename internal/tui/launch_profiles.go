@@ -9,6 +9,7 @@ import (
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/tui/agent"
+	"github.com/keshon/gektor/internal/tui/settings"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/table"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -26,7 +27,10 @@ func modelFilename(model string) string {
 func (m *Model) currentLaunchProfileLabel() string {
 	path := m.application.Preferences.ProfilePath
 	if config.IsAutomaticLaunchProfile(path) && m.profile != nil && m.profile.Profile.EditedFrom != "" {
-		return m.profile.Profile.EditedFrom + " · edited"
+		return "Session only · based on " + m.profile.Profile.EditedFrom
+	}
+	if m.profile != nil {
+		return m.profile.Profile.LaunchLabel(path)
 	}
 	return config.LaunchProfileLabel(path)
 }
@@ -61,7 +65,7 @@ func (m *Model) openLaunchProfiles(target *agent.OpenSavedSession, notice string
 		if defaults.ProfilePath == file {
 			use = append(use, "Default")
 		}
-		name := config.LaunchProfileLabel(file)
+		name := profile.LaunchLabel(file)
 		label := name
 		if len(use) > 0 {
 			label += " · " + strings.Join(use, " · ")
@@ -70,12 +74,17 @@ func (m *Model) openLaunchProfiles(target *agent.OpenSavedSession, notice string
 		detail := label + "\nProvider: " + provider.Kind + "\nModel: " + modelFilename(provider.Model)
 		rows = append(rows, table.Row{ID: file, Cells: []string{label}, Detail: detail, Search: provider.Kind + " " + provider.Model})
 	}
-	description := "Choose a saved profile. Enter switches this session only."
-	if m.workflowActive() {
+	workflow := m.workflowActive()
+	hasProfiles := len(rows) > 0
+	description := "Enter switches this session only."
+	if !hasProfiles {
+		description = "Create a profile to reuse a launch setup."
+	}
+	if workflow {
 		description = "Set the default for new Agent sessions. The current Workflow is unchanged."
 	}
-	if !m.workflowActive() && target == nil && !config.NamedLaunchProfile(active, path) {
-		description = "Current: " + m.currentLaunchProfileLabel() + ". Enter switches this session only."
+	if !workflow && hasProfiles && target == nil && !config.NamedLaunchProfile(active, path) {
+		description = "Current: " + m.currentLaunchProfileLabel() + ". " + description
 	}
 	if notice != "" {
 		description = notice
@@ -84,14 +93,23 @@ func (m *Model) openLaunchProfiles(target *agent.OpenSavedSession, notice string
 	if target == nil && !m.agent.HasSession() {
 		label = "Use for this draft"
 	}
-	actions := []table.Action{{ID: "use", Label: label, Key: "enter", Enabled: len(rows) > 0 && !m.workflowActive()}}
-	if target == nil {
-		actions = append(actions, table.Action{ID: "default", Label: "Set default", Key: "d", Enabled: len(rows) > 0})
+	var actions []table.Action
+	if !workflow && hasProfiles {
+		actions = append(actions, table.Action{ID: "use", Label: label, Key: "enter", Enabled: true})
 	}
-	actions = append(actions,
-		table.Action{ID: "model-details", Label: "Model details", Key: "i", Enabled: len(rows) > 0},
-		table.Action{ID: "create", Label: "Create profile…", Key: "n", Enabled: m.profile != nil},
-	)
+	if target == nil && hasProfiles {
+		actions = append(actions,
+			table.Action{ID: "manage", Label: "Manage…", Key: "e", Enabled: true},
+			table.Action{ID: "default", Label: "Set default", Key: "d", Enabled: true, Overflow: !workflow},
+		)
+	}
+	if !workflow {
+		actions = append(actions, table.Action{ID: "follow", Label: "Use default…", Key: "f", Enabled: true, Overflow: hasProfiles})
+	}
+	if hasProfiles {
+		actions = append(actions, table.Action{ID: "model-details", Label: "Model details", Key: "i", Enabled: true, Overflow: true})
+	}
+	actions = append(actions, table.Action{ID: "create", Label: "Create profile…", Key: "n", Enabled: m.profile != nil, Overflow: hasProfiles})
 	if m.launchProfilesDialog != (screen.DialogID{}) && m.profileTarget == target && m.chrome.UpdateTable(m.launchProfilesDialog, description, rows, actions) {
 		return
 	}
@@ -108,6 +126,10 @@ func (m *Model) launchProfileAction(event screen.Event) {
 		m.createLaunchProfile(m.profileTarget)
 		return
 	}
+	if event.Action == "follow" {
+		m.confirmFollowDefault()
+		return
+	}
 	if event.Row == "" {
 		return
 	}
@@ -117,11 +139,16 @@ func (m *Model) launchProfileAction(event screen.Event) {
 		switch event.Action {
 		case "model-details":
 			m.showProfileDetails(profile)
+		case "manage":
+			m.openProfileManagement(event.Row, profile)
 		case "default":
-			err = setLaunchProfileDefault(path, event.Row)
+			err = checkLaunchProfileAuthentication(profile)
+			if err == nil {
+				err = setLaunchProfileDefault(path, event.Row)
+			}
 			if err == nil {
 				m.application.SessionProfile = true // the active runtime does not become the new default
-				m.openLaunchProfiles(nil, config.LaunchProfileLabel(event.Row)+" is the default for new sessions. The current session is unchanged.")
+				m.openLaunchProfiles(nil, profile.LaunchLabel(event.Row)+" is the default for new sessions. The current session is unchanged.")
 			}
 		case "use":
 			if !m.workflowActive() {
@@ -162,7 +189,7 @@ func (m *Model) createLaunchProfile(target *agent.OpenSavedSession) {
 	}
 	m.chrome.Suspend()
 	m.openForm(screen.Form{
-		Title: "Create launch profile", Hint: "Save a reusable setup. This does not switch your session.", ApplyLabel: "Save profile",
+		Title: "Create launch profile", Hint: "Choose a starting setup, then review and save the profile. This does not switch your session.", ApplyLabel: "Continue",
 		Fields:  []form.Field{{Key: "name", Label: "Profile name"}, {Key: "source", Label: "Start from", Value: current}},
 		Choices: map[string][]string{"source": choices},
 	}, func(values map[string]string) error {
@@ -174,11 +201,8 @@ func (m *Model) createLaunchProfile(target *agent.OpenSavedSession) {
 				return err
 			}
 		}
-		name, err := m.saveNamedProfile(values["name"], profile)
-		if err != nil {
-			return err
-		}
-		m.openLaunchProfiles(target, "Saved profile: "+name)
+		m.profileCreateDialog = screen.DialogID{}
+		m.openSettingsPage(&settings.EditSession{Draft: settings.New(profile), CreatingProfile: true, CopyName: values["name"]}, "model")
 		return nil
 	})
 	m.profileCreateDialog = m.chrome.DialogID()

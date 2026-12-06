@@ -161,7 +161,8 @@ func (c *Client) sendResponses(ctx context.Context, req llm.ChatRequest, body []
 		}
 		return nil, llm.ErrIncompleteStream
 	}
-	return c.readResponses(ctx, req, resp.Header.Get("x-request-id"), next, onReasoning, onContent, nil)
+	result, err := c.readResponses(ctx, req, resp.Header.Get("x-request-id"), next, onReasoning, onContent, nil)
+	return result, withRetryHeaders(err, resp.Header)
 }
 
 func (c *Client) readResponses(ctx context.Context, req llm.ChatRequest, requestID string, next func() ([]byte, error), onReasoning, onContent func(string), completed func(responseEnvelope)) (result llm.ChatResponse, resultErr error) {

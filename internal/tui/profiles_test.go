@@ -9,10 +9,8 @@ import (
 	"github.com/keshon/gektor/internal/config"
 )
 
-// A built-in profile must never be written to. Apply saves a copy under
-// profiles/custom and hands that path to the restart, then reuses it for
-// every later apply instead of deriving a new one.
-func TestApplyAutomaticallySavesReusableCustomProfile(t *testing.T) {
+// A private setup is reused on later edits without writing its template.
+func TestPrivateSetupIsReusedWithoutEditingTemplate(t *testing.T) {
 	m := settingsModel(t)
 	root := t.TempDir()
 	original := m.profile.Profile.Clone()
@@ -47,6 +45,7 @@ func TestApplyAutomaticallySavesReusableCustomProfile(t *testing.T) {
 	// The restart adopts the custom path, so the next apply reuses it.
 	m.modeChange = nil
 	m.application.Preferences.ProfilePath = custom
+	m.application.SessionProfile = true
 	m.editSettings("generation")
 	replaceFormText(m, "0.8")
 	m.applyForm()

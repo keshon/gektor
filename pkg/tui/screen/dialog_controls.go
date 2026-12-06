@@ -183,16 +183,16 @@ func (m *Controls) FormKey(msg tea.KeyPressMsg) tea.Cmd {
 	return tea.Batch(cmd, m.HandleIntent(intent))
 }
 
-// HandleIntent dispatches form confirmation, cancellation, or Save Copy on the update loop.
+// HandleIntent dispatches form confirmation or cancellation on the update loop.
 func (m *Controls) HandleIntent(intent fieldform.Intent) tea.Cmd {
 	switch intent.Action {
 	case fieldform.Apply:
 		m.ApplyForm()
 	case fieldform.Cancel:
-		m.Close()
-	case fieldform.SaveCopy:
-		if m.dialog.Form.SaveCopy {
-			m.events = append(m.events, Event{Kind: SaveCopy, ID: m.DialogID()})
+		if m.dialog.Form.RequestCancel {
+			m.events = append(m.events, Event{Kind: FormCancelRequested, ID: m.DialogID()})
+		} else {
+			m.Close()
 		}
 	}
 	return nil

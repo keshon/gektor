@@ -71,7 +71,6 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 		mode, env := authenticationFields(profile.Provider)
 		add("auth", "Authentication", string(mode), false)
 		add("key-env", "API key environment variable", env, false)
-		add("profile-name", "Save as profile (Ctrl+D)", "", false)
 	case "network":
 		network := preferences.Network
 		add("network-type", "Proxy type", network.Type, false)

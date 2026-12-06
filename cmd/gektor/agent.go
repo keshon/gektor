@@ -403,8 +403,13 @@ func runAgentTUI(ctx context.Context, launch launchRequest, o resolvedLaunch, cf
 	services := prepared
 	application := applicationControl(launch, profile, o.profilePath, o.workspace)
 	application.SessionProfile = o.sessionProfile
-	if launch.attachProfile && launch.directory != "" {
-		err = attachLaunchProfile(launch.directory, cfg.Env.LaunchProfile)
+	if launch.directory != "" {
+		switch {
+		case launch.detachProfile:
+			err = saveLaunchProfileAttachment(launch.directory, "")
+		case launch.attachProfile:
+			err = attachLaunchProfile(launch.directory, cfg.Env.LaunchProfile)
+		}
 		if err != nil {
 			return err
 		}
