@@ -1,3 +1,4 @@
+// Package todo owns the model's in-memory task checklist.
 package todo
 
 import (

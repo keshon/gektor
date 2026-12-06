@@ -20,6 +20,20 @@ that owns it.
 - `extension/`: capability activation, MCP and executable adapters.
 - `testdata/package_baseline.json`: reviewed native schemas and modes.
 
+## Child packages
+
+Each child package has its own README with its reading path and contracts. Start
+there before changing a tool.
+
+- Session interaction: `askuser`, `context`, `delegate`, `history`, `memory`,
+  `readoutput`, `skill`, `todo`.
+- Files and repositories: `files`, `git`.
+- Network and host: `browser`, `host`, `web`.
+- Long-running execution: `background`, `run`.
+- Capability adapters: `documents`, `extension`, `images`, `media`, `social`,
+  `ssh`.
+- Shared support: `command`, `output`, `ranking`.
+
 ## Contracts to preserve
 
 - Each composition gets fresh stateful tool instances. Declarations may be shared

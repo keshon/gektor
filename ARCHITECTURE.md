@@ -218,6 +218,9 @@ task directory; it does not create a Git checkout.
 activation instructions and Plan eligibility. `internal/tools/entries_builtin.go`
 and `internal/tools/workflow_tools.go` construct per-agent instances; Base and
 ReadOnly select from the same entries.
+Each child package under `internal/tools` owns one tool family and has a README
+with its reading path and invariants. Package test files use a `zz_` prefix so
+production files sort first.
 Composition fills defaults and wires native permissions locally. Roles supply
 the workflow service composed by `internal/app`; the tool catalog adapts that
 service without constructing its registry or model connections. Standalone

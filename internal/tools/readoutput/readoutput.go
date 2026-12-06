@@ -1,3 +1,4 @@
+// Package readoutput exposes retained tool output to the Agent.
 package readoutput
 
 import (

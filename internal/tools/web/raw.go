@@ -47,7 +47,6 @@ func (t Raw) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	return fetch(ctx, in, fetchSpec{
-		tool:    "fetch_raw",
 		label:   "FETCH_RAW",
 		wireCap: fetchRawMaxBytes,
 		ctxCap:  fetchRawContextMax,

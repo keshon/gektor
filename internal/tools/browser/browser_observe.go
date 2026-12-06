@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/llm"
@@ -16,9 +15,8 @@ import (
 // BrowserObserve packages current observations, never a task-completion verdict.
 // It is installed with the browser capability, not in the startup tool set.
 type BrowserObserve struct {
-	Tools  *agent.Registry
-	mu     sync.Mutex
-	images map[string][][]string
+	Tools       *agent.Registry
+	attachments toolimages.Queue
 }
 
 // Browser-side extraction avoids transferring source HTML or an entire page to
@@ -171,12 +169,7 @@ func (t *BrowserObserve) Run(ctx context.Context, args json.RawMessage) (string,
 		if err != nil || len(paths) == 0 {
 			return out, fmt.Errorf("visual observation unavailable: screenshot pixels were not delivered")
 		}
-		t.mu.Lock()
-		if t.images == nil {
-			t.images = make(map[string][][]string)
-		}
-		t.images[string(args)] = append(t.images[string(args)], paths)
-		t.mu.Unlock()
+		t.attachments.Add(args, paths)
 	} else if strings.Contains(out, "[browser observation unavailable:") {
 		return out, fmt.Errorf("current controls could not be observed; inspect state before another action")
 	}
@@ -203,17 +196,5 @@ func decodeBrowserResult(output string, result any) error {
 }
 
 func (t *BrowserObserve) Attach(args json.RawMessage) ([]string, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	queue := t.images[string(args)]
-	if len(queue) == 0 {
-		return nil, nil
-	}
-	paths := queue[0]
-	if len(queue) == 1 {
-		delete(t.images, string(args))
-	} else {
-		t.images[string(args)] = queue[1:]
-	}
-	return paths, nil
+	return t.attachments.Take(args), nil
 }

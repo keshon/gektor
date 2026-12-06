@@ -1,3 +1,4 @@
+// Package skill loads discovered skill guides without widening file access.
 package skill
 
 import (

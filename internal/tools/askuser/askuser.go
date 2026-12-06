@@ -1,3 +1,4 @@
+// Package askuser pauses a run for one consequential user clarification.
 package askuser
 
 import (

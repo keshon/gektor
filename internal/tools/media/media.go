@@ -1,3 +1,4 @@
+// Package media adapts media capability operations to Agent tool semantics.
 package media
 
 import (

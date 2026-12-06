@@ -3,12 +3,9 @@ package extension
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
@@ -46,30 +43,6 @@ func assignToolNames(server string, defs []mcp.ToolDefinition) []string {
 	return out
 }
 
-var capabilityIdentifier = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
-
-func validateCapabilityID(id string) error {
-	if !capabilityIdentifier.MatchString(id) {
-		return fmt.Errorf("invalid capability/server ID %q: use 1–32 ASCII letters, digits, underscores or hyphens", id)
-	}
-	return nil
-}
-
-func boundedToolName(raw string) string {
-	clean := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
-			return r
-		}
-		return '_'
-	}, raw)
-	if clean != raw || len(clean) > mcpMaxToolName {
-		sum := sha256.Sum256([]byte(raw))
-		suffix := fmt.Sprintf("_%x", sum[:6])
-		clean = clean[:min(len(clean), mcpMaxToolName-len(suffix))] + suffix
-	}
-	return clean
-}
-
 // MCPTool is one remote MCP tool exposed as an agent tool.
 type MCPTool struct {
 	// Set only by the built-in browser launcher. Other MCP servers do not
@@ -83,8 +56,7 @@ type MCPTool struct {
 	server             string
 	def                mcp.ToolDefinition
 	toolName           string
-	imageMu            sync.Mutex
-	images             map[string][][]string
+	attachments        toolimages.Queue
 }
 
 func (t *MCPTool) Name() string { return t.toolName }
@@ -222,14 +194,7 @@ func (t *MCPTool) Run(ctx context.Context, args json.RawMessage) (output string,
 	if t.browserWorkspace != "" {
 		out, pictures = browserArtifacts(callCtx, t.browserWorkspace, t.def.Name, out, pictures, t.browserArtifactDir)
 	}
-	if len(pictures) > 0 {
-		t.imageMu.Lock()
-		if t.images == nil {
-			t.images = map[string][][]string{}
-		}
-		t.images[string(args)] = append(t.images[string(args)], pictures)
-		t.imageMu.Unlock()
-	}
+	t.attachments.Add(args, pictures)
 	if len(out) > mcpResultMax {
 		// Structured output reduces; prose truncates. A blind middle-cut
 		// through a JSON array leaves half an element to parse, so try
@@ -243,19 +208,7 @@ func (t *MCPTool) Run(ctx context.Context, args json.RawMessage) (output string,
 }
 
 func (t *MCPTool) Attach(args json.RawMessage) ([]string, error) {
-	t.imageMu.Lock()
-	defer t.imageMu.Unlock()
-	queue := t.images[string(args)]
-	if len(queue) == 0 {
-		return nil, nil
-	}
-	paths := queue[0]
-	if len(queue) == 1 {
-		delete(t.images, string(args))
-	} else {
-		t.images[string(args)] = queue[1:]
-	}
-	return paths, nil
+	return t.attachments.Take(args), nil
 }
 
 func allowedMCPMime(m string) bool {

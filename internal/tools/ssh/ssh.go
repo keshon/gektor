@@ -1,3 +1,4 @@
+// Package ssh adapts SSH capability operations and connection metadata.
 package ssh
 
 import (

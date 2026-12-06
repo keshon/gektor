@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"sync"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/httptransport"
@@ -19,8 +18,7 @@ import (
 type Download struct {
 	Vision    bool
 	transport http.RoundTripper
-	mu        sync.Mutex
-	images    map[string][][]string
+	images    Queue
 }
 
 func (*Download) Name() string         { return "image_download" }
@@ -96,27 +94,14 @@ func (t *Download) Run(ctx context.Context, args json.RawMessage) (string, error
 	if err != nil {
 		return "", err
 	}
-	t.mu.Lock()
-	if t.images == nil {
-		t.images = map[string][][]string{}
-	}
-	t.images[string(args)] = append(t.images[string(args)], []string{saved})
-	t.mu.Unlock()
+	t.images.Add(args, []string{saved})
 	b, err := json.Marshal(map[string]any{"source_url": in.URL, "final_url": resp.Request.URL.String(), "mime": mime, "bytes": n, "width": config.Width, "height": config.Height})
 	return string(b), err
 }
 func (t *Download) Attach(args json.RawMessage) ([]string, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	queue := t.images[string(args)]
-	if len(queue) == 0 {
+	paths := t.images.Take(args)
+	if len(paths) == 0 {
 		return nil, fmt.Errorf("downloaded image unavailable")
-	}
-	paths := queue[0]
-	if len(queue) == 1 {
-		delete(t.images, string(args))
-	} else {
-		t.images[string(args)] = queue[1:]
 	}
 	return paths, nil
 }

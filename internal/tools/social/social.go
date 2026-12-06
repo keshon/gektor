@@ -1,3 +1,4 @@
+// Package social adapts social capability operations to Agent tools.
 package social
 
 import (

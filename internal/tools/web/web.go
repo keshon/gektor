@@ -33,7 +33,6 @@ func decodeFetchArgs(args json.RawMessage) (fetchArgs, error) {
 
 // fetchSpec is the whole difference between the two tools.
 type fetchSpec struct {
-	tool    string // tool name, for the spill file and errors
 	label   string // header the model sees
 	wireCap int64
 	ctxCap  int

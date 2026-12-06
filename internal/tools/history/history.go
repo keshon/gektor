@@ -1,3 +1,4 @@
+// Package history reads saved session messages and tool results.
 package history
 
 import (

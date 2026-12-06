@@ -1,3 +1,4 @@
+// Package command owns bounded shell and native-program execution shared by tools.
 package command
 
 import (

@@ -1,3 +1,4 @@
+// Package context exposes the current model request for inspection.
 package context
 
 import (

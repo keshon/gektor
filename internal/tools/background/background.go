@@ -1,3 +1,4 @@
+// Package background owns managed processes that outlive one tool call.
 package background
 
 import (
@@ -33,10 +34,10 @@ type bgProc struct {
 	stopping bool
 }
 
-// Processes tracks commands started without blocking on them —
-// a dev server or watcher that's meant to keep running, not a command
-// with a finite exit. Shared by StartBackground/CheckBackground/
-// StopBackground; construct one and pass the same pointer to all three.
+// Processes tracks commands started without blocking on them — a dev server
+// or watcher that's meant to keep running, not a command with a finite exit.
+// Construct one and share it with start_background, start_program,
+// check_background, wait_background and stop_background.
 type Processes struct {
 	mu    sync.Mutex
 	procs map[string]*bgProc
@@ -138,15 +139,65 @@ func (p *Processes) Notifications(ctx context.Context) []string {
 	return notes
 }
 
-func (p *Processes) status(id string, cursor int) (output string, next int, exited bool, exitErr error, err error) {
+func (p *Processes) lookup(ctx context.Context, id string) (*bgProc, error) {
+	if p == nil {
+		return nil, fmt.Errorf("no background process manager")
+	}
+	p.mu.Lock()
+	proc := p.procs[id]
+	p.mu.Unlock()
+	if proc == nil {
+		return nil, fmt.Errorf("unknown background process id %q", id)
+	}
+	if store := tooloutput.FromContext(ctx); store != nil && proc.scope != store.Scope() {
+		return nil, fmt.Errorf("background process belongs to another session")
+	}
+	return proc, nil
+}
+
+// processView is one consistent snapshot for an Agent call. Callers never
+// need to combine the manager lock, output buffer and session scope themselves.
+type processView struct {
+	info    Process
+	output  string
+	next    int
+	exited  bool
+	exitErr error
+	stopped bool
+}
+
+func (p *Processes) view(ctx context.Context, id string, cursor int) (processView, error) {
+	proc, err := p.lookup(ctx, id)
+	if err != nil {
+		return processView{}, err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	proc, ok := p.procs[id]
-	if !ok {
-		return "", 0, false, nil, fmt.Errorf("unknown background process id %q", id)
+	output, next, err := proc.output.Since(cursor, proc.exited)
+	if err != nil {
+		return processView{}, err
 	}
-	output, next, err = proc.output.Since(cursor, proc.exited)
-	return output, next, proc.exited, proc.exitErr, err
+	return processView{
+		info:    processSnapshot(proc),
+		output:  output,
+		next:    next,
+		exited:  proc.exited,
+		exitErr: proc.exitErr,
+		stopped: proc.info.Stopped,
+	}, nil
+}
+
+func (v processView) status() string {
+	switch {
+	case v.stopped:
+		return "stopped"
+	case !v.exited:
+		return "still running"
+	case v.exitErr != nil:
+		return fmt.Sprintf("exited with error: %v", v.exitErr)
+	default:
+		return "exited cleanly"
+	}
 }
 
 // stop kills a process tree and waits for it to be gone.

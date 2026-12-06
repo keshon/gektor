@@ -1,4 +1,3 @@
-// Package output owns retained tool logs and bounded capture buffers.
 package output
 
 import (

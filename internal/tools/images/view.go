@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sync"
 
 	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
@@ -71,8 +70,7 @@ func (Attachments) Run(ctx context.Context, args json.RawMessage) (string, error
 type View struct {
 	WS     *workspace.Workspace
 	Vision bool
-	mu     sync.Mutex
-	images map[string][][]string
+	images Queue
 }
 
 func (*View) Name() string         { return "image_view" }
@@ -184,27 +182,14 @@ func (t *View) Run(ctx context.Context, args json.RawMessage) (string, error) {
 			return "", err
 		}
 	}
-	t.mu.Lock()
-	if t.images == nil {
-		t.images = map[string][][]string{}
-	}
-	t.images[string(args)] = append(t.images[string(args)], []string{saved})
-	t.mu.Unlock()
+	t.images.Add(args, []string{saved})
 	b, err := json.Marshal(map[string]any{"source": in.Path, "source_width": config.Width, "source_height": config.Height, "view_width": width, "view_height": height, "source_written": false})
 	return string(b), err
 }
 func (t *View) Attach(args json.RawMessage) ([]string, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	queue := t.images[string(args)]
-	if len(queue) == 0 {
+	paths := t.images.Take(args)
+	if len(paths) == 0 {
 		return nil, fmt.Errorf("image view unavailable")
-	}
-	paths := queue[0]
-	if len(queue) == 1 {
-		delete(t.images, string(args))
-	} else {
-		t.images[string(args)] = queue[1:]
 	}
 	return paths, nil
 }

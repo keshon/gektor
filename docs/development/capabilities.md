@@ -62,11 +62,13 @@ social and ssh. Provider names stay inside their implementations.
 
 Agent composition lives in `internal/tools`. Concrete native operations belong to
 feature packages such as `internal/tools/files`, `internal/tools/git` and
-`internal/tools/web`; related operations share their owner. Browser setup,
-profiles and connection lifetime live in `internal/tools/browser`.
+`internal/tools/web`; related operations share their owner. Each child package
+has a README with its reading path and contracts. Browser setup, profiles and
+connection lifetime live in `internal/tools/browser`.
 `internal/tools/extension` owns discovery, activation, executable adapters and
-MCP response adaptation. Only the built-in browser launcher grants its MCP
-adapter access to browser artifacts in the workspace. Every concrete tool,
+MCP response adaptation; its configuration, build, catalog and tool files are
+kept separate. Only the built-in browser launcher grants its MCP adapter access
+to browser artifacts in the workspace. Every concrete tool,
 including shared-capability adapters, lives in a child package. Root contains composition and cross-tool resource routing. Child
 packages do not import root composition. Command execution and retained output
 are shared support owners under `internal/tools/command` and `internal/tools/output`.

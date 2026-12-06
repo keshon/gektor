@@ -1,3 +1,4 @@
+// Package delegate hands one self-contained subtask to a fresh subagent.
 package delegate
 
 import (

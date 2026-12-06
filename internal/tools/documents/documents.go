@@ -1,3 +1,4 @@
+// Package documents adapts document operations to Agent tool semantics.
 package documents
 
 import (
