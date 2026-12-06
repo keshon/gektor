@@ -146,6 +146,27 @@ Static prompt text and platform lines. Leaf package. Consumers: `internal/agent`
 Serializes frontend events. Leaf package; it must stay a leaf because every
 other package emits through it. Consumers: `internal/agent/runner`, TUI, RPC.
 
+### internal/filelock
+
+Serializes writers in a directory with a hidden `.lock` file. Leaf support for
+versioned local state. Consumers: `internal/memory`, `internal/spend`.
+
+## Local state
+
+### internal/memory
+
+Local, explicitly saved user and project facts: search, bounded recall, project
+identity and the versioned memory file. It owns memory scopes and revisions;
+consumers choose when to inject a snapshot. Consumers: `internal/roles`,
+`internal/tools`, `internal/tui`.
+
+### internal/spend
+
+Local API spend accounting: account settings, budget revisions, sync cutoffs,
+price quotes and the versioned ledger. It decides when a capped request may be
+sent, but never queries provider billing. Consumers: `internal/app`,
+`cmd/gektor`, `internal/tui`.
+
 ## Frontends
 
 ### internal/tui
@@ -168,11 +189,6 @@ Validates, executes, stores and schedules workflow runs. Recipe validation,
 engine, store and daemon are separate subpackages with declared boundaries.
 Consumers: `internal/roles` (authoring), `internal/tui/workflow`,
 `cmd/gektor` (daemon).
-
-### internal/memory
-
-Local memory search and persistence used by the `memory_search` tool.
-Consumers: `internal/tools`.
 
 ### internal/mcpmanager, internal/mcp, internal/credentials
 

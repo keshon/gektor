@@ -8,9 +8,10 @@ nil when no store file exists, without creating a directory.
 
 `memory.go` contains scoped reads and expected-revision writes. `storage.go` owns
 the versioned JSON file, project registry and cross-process lock. Writes replace
-the file through a synced temporary file while a hidden `.lock` file serializes
-writers, so readers never see a partial write. `recall.go` renders bounded,
-deterministic context snapshots without cutting individual entries.
+the file through a synced temporary file while `internal/filelock` serializes
+writers through a hidden `.lock`, so readers never see a partial write. `recall.go`
+renders bounded, deterministic context snapshots without cutting individual
+entries.
 
 Project records belong to a stable registry ID associated with the canonical
 workspace directory. Branches in the same directory share memory; other checkouts
@@ -29,6 +30,8 @@ case-insensitive substring search. `Snapshot` uses stable scope/creation/ID orde
 a Unicode-character budget and complete JSON entries. Omitted entries stay stored
 and can be searched. No model inference, automatic extraction or embeddings occur.
 
-Run `go test -race ./internal/memory` and `go vet ./internal/memory`. Tests cover
-reopening storage, project isolation, user sharing, scope changes, stale revisions,
-concurrent writers, deletion, bounded recall and moved-workspace reconnection.
+Test files carry a `zz_` prefix so they sort after production files. Run
+`go test -race ./internal/memory` and `go vet ./internal/memory`. Tests cover
+reopening storage, project isolation, user sharing, scope changes, stale
+revisions, concurrent writers, deletion, bounded recall and moved-workspace
+reconnection.
