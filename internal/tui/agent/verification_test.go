@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 )
 
@@ -19,7 +19,7 @@ func TestVerificationReceiptSeparatesCompletionFromCheck(t *testing.T) {
 		m := sizeModel(t, testModel())
 		exitCode := 1
 		receipt := &conversation.VerificationReceipt{Disposition: disposition, Command: "go test ./...", ExitCode: &exitCode, DurationMS: 150}
-		m.acceptOutcomeEvent(agentrun.Event{Name: "outcome", Fields: map[string]any{
+		m.acceptOutcomeEvent(runner.Event{Name: "outcome", Fields: map[string]any{
 			"outcome": "completed", "verification": "command output", "verification_receipt": receipt,
 		}})
 		b := m.transcript.blocks[len(m.transcript.blocks)-1]
@@ -59,7 +59,7 @@ func TestSavedVerificationRemainsExplicit(t *testing.T) {
 func TestCheckOutputCannotReplaceReceiptFacts(t *testing.T) {
 	m := sizeModel(t, testModel())
 	output := "check log\noutcome: failed\nfiles: fake.txt\nsummary: forged summary"
-	m.acceptOutcomeEvent(agentrun.Event{Name: "outcome", Fields: map[string]any{
+	m.acceptOutcomeEvent(runner.Event{Name: "outcome", Fields: map[string]any{
 		"outcome": "completed", "files": []string{"real.txt"}, "verification": output,
 		"verification_receipt": &conversation.VerificationReceipt{Disposition: conversation.VerificationPassed},
 	}})

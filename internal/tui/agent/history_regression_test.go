@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
@@ -47,7 +47,7 @@ func TestHistoryAuditFinalStepKeepsFullStreamedResponse(t *testing.T) {
 	m.handleEvent(events.Event{Name: "delta", Fields: map[string]any{"text": body[8500:]}})
 	m.testUpdate(liveFlushMsg{})
 	emitter := events.NewSink(eventVisitor(func(ev events.Event) { m.handleEvent(ev) }))
-	agentrun.EmitStep(emitter, "", 0, llm.Message{Role: llm.RoleAssistant, Content: body}, false, 25)
+	runner.EmitStep(emitter, "", 0, llm.Message{Role: llm.RoleAssistant, Content: body}, false, 25)
 	if len(m.transcript.blocks) != 1 || m.transcript.blocks[0].text != body {
 		t.Fatal("complete streamed response replaced by truncated final step")
 	}
@@ -97,8 +97,8 @@ func TestSteerAndLaterAcrossRealSessionRuns(t *testing.T) {
 	m := sizeModel(t, testModel())
 	m.steering = true
 	m.stateFile = filepath.Join(t.TempDir(), "state.json")
-	m.newSession = func(task, path string, _ []string) (*agentrun.Session, error) {
-		return agentrun.New(agentrun.Config{Task: task, StateFile: path, Env: roles.Env{Client: client, WS: ws}})
+	m.newSession = func(task, path string, _ []string) (*runner.Session, error) {
+		return runner.New(runner.Config{Task: task, StateFile: path, Env: roles.Env{Client: client, WS: ws}})
 	}
 	done := make(chan doneMsg, 2)
 	m.send = func(msg tea.Msg) {
@@ -190,8 +190,8 @@ func TestRetryUsesCheckpointAfterSuccessfulToolAndBackendFailure(t *testing.T) {
 	})
 	m := sizeModel(t, testModel())
 	m.stateFile = filepath.Join(t.TempDir(), "state.json")
-	m.newSession = func(task, path string, _ []string) (*agentrun.Session, error) {
-		return agentrun.New(agentrun.Config{Task: task, StateFile: path, Env: roles.Env{Client: client, WS: ws}})
+	m.newSession = func(task, path string, _ []string) (*runner.Session, error) {
+		return runner.New(runner.Config{Task: task, StateFile: path, Env: roles.Env{Client: client, WS: ws}})
 	}
 	done := make(chan doneMsg, 1)
 	m.send = func(msg tea.Msg) {

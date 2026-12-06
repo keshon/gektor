@@ -1,5 +1,5 @@
-// Package agentrpc adapts prepared run sessions to the stdio RPC protocol.
-package agentrpc
+// Package rpc adapts prepared run sessions to the stdio RPC protocol.
+package rpc
 
 // The stdio JSON-RPC server behind -serve: methods run/respond/cancel on
 // stdin, event lines plus id-responses on stdout. The protocol is
@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/permission"
@@ -30,24 +30,24 @@ import (
 
 // Config carries one prepared launch. Each request copies the complete run config.
 type Config struct {
-	Run        agentrun.Config
+	Run        runner.Config
 	Directory  string
 	Permission func(agent.Suspender) permission.Gate
 }
 
-type rpcRequest struct {
+type request struct {
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
 }
 
-type rpcRunParams struct {
+type runParams struct {
 	Task string `json:"task"`
 
 	Images []string `json:"images,omitempty"`
 }
 
-type rpcRespondParams struct {
+type respondParams struct {
 	Answer string `json:"answer"`
 }
 
@@ -99,7 +99,7 @@ func Serve(ctx context.Context, d Config, in io.Reader, out io.Writer) error {
 	}
 
 	emitter := events.New(&lockedWriter{mu: &wmu, w: out})
-	hub := agentrun.NewGateHub(func(name string, fields map[string]any) {
+	hub := runner.NewGateHub(func(name string, fields map[string]any) {
 		emitter.Emit(name, fields)
 	})
 
@@ -160,7 +160,7 @@ readLoop:
 			continue
 		}
 
-		var req rpcRequest
+		var req request
 		if err := json.Unmarshal(line, &req); err != nil {
 			respond(nil, nil, fmt.Errorf("bad request: %w", err))
 			continue
@@ -168,7 +168,7 @@ readLoop:
 
 		switch req.Method {
 		case "run":
-			var params rpcRunParams
+			var params runParams
 			if err := json.Unmarshal(req.Params, &params); err != nil {
 				respond(req.ID, nil, fmt.Errorf("bad run params: %w", err))
 				continue
@@ -182,7 +182,7 @@ readLoop:
 			runCtx, cancelFn := context.WithCancel(ctx)
 			setCancel(cancelFn)
 			wg.Add(1)
-			go func(id json.RawMessage, params rpcRunParams) {
+			go func(id json.RawMessage, params runParams) {
 				defer wg.Done()
 				defer cancelFn()
 
@@ -196,7 +196,7 @@ readLoop:
 				respond(id, map[string]any{"answer": answer}, nil)
 			}(req.ID, params)
 		case "respond":
-			var params rpcRespondParams
+			var params respondParams
 			if err := json.Unmarshal(req.Params, &params); err != nil {
 				respond(req.ID, nil, fmt.Errorf("bad respond params: %w", err))
 				continue
@@ -265,7 +265,7 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-func serveRun(ctx context.Context, d Config, hub *agentrun.GateHub, emitter *events.Emitter, task string, imagePaths []string) (string, error) {
+func serveRun(ctx context.Context, d Config, hub *runner.GateHub, emitter *events.Emitter, task string, imagePaths []string) (string, error) {
 	if task == "" {
 		return "", fmt.Errorf("run needs a task")
 	}
@@ -298,7 +298,7 @@ func serveRun(ctx context.Context, d Config, hub *agentrun.GateHub, emitter *eve
 	}
 
 	emitter.Emit("run_start", map[string]any{"task": task})
-	sess, err := agentrun.New(cfg)
+	sess, err := runner.New(cfg)
 	if err != nil {
 		return "", err
 	}

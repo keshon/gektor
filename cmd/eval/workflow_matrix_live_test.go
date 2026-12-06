@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
@@ -129,7 +129,7 @@ func runWorkflowMatrix(t *testing.T, base string, task matrixTask, attempt int) 
 		}
 	}, func(kind string) { t.Log("nudge:", kind) })
 	env.Model, env.MaxSteps, env.WorkflowDir = facts.Model, 24, workflowStoreDir(ws)
-	session, err := agentrun.New(agentrun.Config{Env: env, Task: task.Prompt, StateFile: filepath.Join(dir, "state.json")})
+	session, err := runner.New(runner.Config{Env: env, Task: task.Prompt, StateFile: filepath.Join(dir, "state.json")})
 	if err != nil {
 		fail(err)
 	}

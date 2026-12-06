@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 )
@@ -56,7 +56,7 @@ func (m *Model) acceptChildHistory(msg childLoadedMsg) {
 	}
 	m.refreshInspector()
 }
-func (m *Model) acceptChildEvent(ev agentrun.Event) {
+func (m *Model) acceptChildEvent(ev runner.Event) {
 	id, _ := ev.Fields["call_id"].(string)
 	kind, _ := ev.Fields["kind"].(string)
 	fields, _ := ev.Fields["fields"].(map[string]any)

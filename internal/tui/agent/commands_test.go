@@ -8,7 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/roles"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	"github.com/keshon/gektor/internal/workspace"
@@ -85,14 +85,14 @@ func TestCommand_NewStartsFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+	m.newSession = func(task, stateFile string, images []string) (*runner.Session, error) {
 		if task != "second" {
 			t.Errorf("task = %q", task)
 		}
 		if stateFile == "" || !strings.HasSuffix(stateFile, "state.json") {
 			t.Errorf("stateFile = %q", stateFile)
 		}
-		return agentrun.New(agentrun.Config{
+		return runner.New(runner.Config{
 			Task: task,
 			Env: roles.Env{
 				Client: stubDone{},

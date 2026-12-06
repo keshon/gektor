@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/llm"
 )
@@ -15,7 +15,7 @@ func TestSteeringCommandPersistsAndHeaderOnlyShowsEnabled(t *testing.T) {
 	m, path := harnessModel(t)
 	m.application.Preferences.Harness.MaxSteps = 42
 	m.state = stRunning
-	m.sess = &agentrun.Session{}
+	m.sess = &runner.Session{}
 	for _, enabled := range []bool{true, false} {
 		value := "off"
 		if enabled {
@@ -57,11 +57,11 @@ func TestSkippedToolDisplayMatchesSavedHistory(t *testing.T) {
 	call := llm.ToolCall{ID: "write", Name: "write_file"}
 	history := []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{call}}}
 	m.transcript.blocks = renderHistory(history)
-	m.handleEvent(agentrun.Event{Name: "tool_finished", Fields: map[string]any{"call_id": "write"}})
+	m.handleEvent(runner.Event{Name: "tool_finished", Fields: map[string]any{"call_id": "write"}})
 	if !m.transcript.blocks[0].returned || !m.transcript.blocks[0].open {
 		t.Fatal("preview closed authoritative result")
 	}
-	m.handleEvent(agentrun.Event{Name: "tool_result", Fields: map[string]any{"call_id": "write", "text": "Not executed", "failed": false, "status": "skipped_for_input"}})
+	m.handleEvent(runner.Event{Name: "tool_result", Fields: map[string]any{"call_id": "write", "text": "Not executed", "failed": false, "status": "skipped_for_input"}})
 	failed := false
 	history = append(history, llm.Message{Role: llm.RoleTool, ToolCallID: "write", Content: "Not executed", ToolFailed: &failed, ToolStatus: "skipped_for_input"})
 	restored := renderHistory(history)

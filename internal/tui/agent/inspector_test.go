@@ -9,7 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
@@ -213,7 +213,7 @@ func TestInspectorChildEventsStayOutOfParentAndReload(t *testing.T) {
 	parentCount := len(m.transcript.blocks)
 	m.tokens = 123
 	msg := llm.Message{Role: llm.RoleAssistant, Content: "child answer", Reasoning: "child summary"}
-	m.handleEvent(agentrun.Event{Name: "child", Fields: map[string]any{"call_id": "child-1", "kind": "message", "fields": map[string]any{"message": msg}}})
+	m.handleEvent(runner.Event{Name: "child", Fields: map[string]any{"call_id": "child-1", "kind": "message", "fields": map[string]any{"message": msg}}})
 	if len(m.transcript.blocks) != parentCount || m.tokens != 123 {
 		t.Fatal("child corrupted parent")
 	}

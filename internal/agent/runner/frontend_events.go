@@ -1,4 +1,4 @@
-package agentrun
+package runner
 
 import (
 	"github.com/keshon/gektor/internal/agent"

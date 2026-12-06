@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/tui/settings"
@@ -149,7 +149,7 @@ func TestExplicitNewTaskAfterRelaunchDoesNotReuseSavedSession(t *testing.T) {
 	m.sess = nil
 	m.seedHistory = userHistory("old conversation")
 	var destination string
-	m.newSession = func(task, path string, images []string) (*agentrun.Session, error) {
+	m.newSession = func(task, path string, images []string) (*runner.Session, error) {
 		destination = path
 		return nil, errors.New("stop before model")
 	}

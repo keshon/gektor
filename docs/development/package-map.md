@@ -6,9 +6,9 @@ this page answers "where does this live and who is allowed to depend on it".
 The import boundaries themselves are enforced by
 `TestConventions/package-layers`; when a package moves, update both places.
 
-Reading order for a newcomer: `cmd/gektor` → `internal/app` → `internal/roles`
-→ `internal/agentrun` → `internal/agent`, then branch into tools, capabilities
-and frontends as the task requires.
+Reading order for a newcomer: `cmd/gektor` → `internal/app` → `internal/agent`
+→ `internal/roles` → `internal/agent/runner` → `internal/agent/rpc`, then branch
+into tools, capabilities and frontends as the task requires.
 
 ## Entry and composition
 
@@ -33,38 +33,38 @@ Default profile and persisted preferences shared by every frontend. Consumers:
 
 ## Execution core
 
+### internal/agent
+
+The core model/tool execution loop: request turns, order tool calls, compact
+context, persist checkpoints, recover from failures. Owns its run state and the
+conversation archive through `conversation.Snapshot`. Exposes `Run`, `Resume`,
+`ResumeWithAnswer` and a measured `RunReport`. Consumers: `internal/roles`,
+`internal/retrospective`, `internal/agent/runner`, `internal/agent/rpc`.
+
+### internal/inbox
+
+The steering queue a frontend holds per session. Owns its mutex, sentinel
+errors and lifetime; the agent loop only drains it at model/tool boundaries.
+Consumers: `internal/agent`, `internal/agent/runner`.
+
 ### internal/roles
 
 Chooses tools, budgets, policy and stance for each agent role (Planner,
 Interactive, Subagent, Workflow author) from a shared `Env`. Construction only:
 it never runs an agent. It is the package that knows both `agent` and `tools`,
 which breaks their import cycle. Consumers: `cmd/eval`, `cmd/gektor`,
-`internal/agentrun`, `internal/tui`.
+`internal/agent/runner`, `internal/tui`.
 
-### internal/agent
+### internal/agent/runner
 
-The model/tool execution loop: request turns, order tool calls, compact
-context, persist checkpoints, recover from failures. Owns its run state and
-the conversation archive through `conversation.Snapshot`. Exposes `Run`,
-`Resume`, `ResumeWithAnswer` and a measured `RunReport`. Consumers:
-`internal/roles`, `internal/retrospective`, `internal/agentrpc`.
-
-### internal/inbox
-
-The steering queue a frontend holds per session. Owns its mutex, sentinel
-errors and lifetime; the agent loop only drains it at model/tool boundaries.
-Consumers: `internal/agentrun`, `internal/agent`.
-
-### internal/agentrun
-
-Exposes agent execution to every frontend: role selection, run/resume, budget
+The session layer over `internal/agent`: role selection, run/resume, budget
 continuation, operator gates, checks and final reporting. Emits events as Go
 values; serialization happens only at wire boundaries. Consumers:
-`cmd/gektor`, `internal/tui`, `internal/agentrpc`.
+`cmd/gektor`, `internal/tui`, `internal/agent/rpc`.
 
-### internal/agentrpc
+### internal/agent/rpc
 
-Frames stdio RPC requests and owns per-request lifetime. It adapts agentrun
+Frames stdio RPC requests and owns per-request lifetime. It adapts `runner`
 sessions to the wire; no execution logic lives here. Consumers: `cmd/gektor`.
 
 ## Model access
@@ -123,7 +123,7 @@ package. Consumers: `internal/agent`, `internal/tools`, `internal/workflow`.
 
 Produces deterministic, report-only findings from changed content and owns
 bounded file scanning. Imports only workspace access. Consumers: `cmd/gektor`,
-`internal/agentrun`, `internal/roles`, `internal/tools`, `internal/tools/files`.
+`internal/agent/runner`, `internal/roles`, `internal/tools`, `internal/tools/files`.
 
 ## Persistence and context
 
@@ -133,9 +133,9 @@ Owns the versioned session snapshot: original history, compacted model context,
 run and verification records, prompt/request evidence, capability and browser
 state, child archive paths, session titles and workspace resolution. Saves
 atomically and validates on decode. Leaf package importing only `internal/llm`.
-Consumers: `cmd/eval`, `cmd/gektor`, `internal/agent`, `internal/agentrpc`,
-`internal/app`, `internal/agentrun`, `internal/retrospective`, `internal/roles`,
-`internal/tools`, `internal/tui`.
+Consumers: `cmd/eval`, `cmd/gektor`, `internal/agent`, `internal/agent/rpc`,
+`internal/app`, `internal/retrospective`, `internal/roles`, `internal/tools`,
+`internal/tui`.
 
 ### internal/prompts
 
@@ -145,7 +145,7 @@ Static prompt text and platform lines. Leaf package. Consumers: `internal/agent`
 ### internal/events
 
 Serializes frontend events. Leaf package; it must stay a leaf because every
-other package emits through it. Consumers: agentrun, TUI, RPC.
+other package emits through it. Consumers: `internal/agent/runner`, TUI, RPC.
 
 ## Frontends
 

@@ -4,7 +4,7 @@ package events
 // is declared here beside the Emitter that writes it, so a new event kind
 // and its schema cannot land in different packages.
 //
-// EmitStep and EmitUsage live in agentrun because they use llm types; this
+// EmitStep and EmitUsage live in the agent runner because they use llm types; this
 // package remains independent of execution and provider contracts.
 
 // Event carries native Go values in process. Wire adapters serialize the same

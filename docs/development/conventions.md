@@ -51,12 +51,12 @@ one place instead of inside the loop.
 `internal/permission`, `internal/conversation` and `internal/inbox`. This is what
 lets `internal/tools` implement `agent.Tool` without an import cycle, and what
 keeps the loop testable against a stub client with no filesystem in sight.
-`internal/agentrun` owns role selection, run/resume, checks and reporting for every
-frontend. It imports only agent, contentcheck, events, inbox, LLM contracts and roles.
-`internal/agentrpc` owns RPC framing and request lifetime; it imports only
-agent, events, permission, agentrun, workspace and conversation. Frontends pass
-a complete prepared run configuration instead of rebuilding a subset of the role
-environment.
+`internal/agent/runner` owns role selection, run/resume, checks and reporting for
+every frontend. It imports only agent, contentcheck, events, inbox, LLM contracts
+and roles. `internal/agent/rpc` owns RPC framing and request lifetime; it imports
+only agent, events, permission, runner, workspace and conversation. The core
+`internal/agent` package must not import either layer. Frontends pass a complete
+prepared run configuration instead of rebuilding a subset of the role environment.
 
 `internal/contentcheck` owns language-independent content findings and bounded
 file scanning. It imports only workspace access. Do not add built-in language checks,

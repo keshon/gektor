@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 )
 
 // A command either acts on the run or it does not, and the registry is the
@@ -105,7 +105,7 @@ func (m *Model) handleEnter() {
 
 func TestRunningInputSubmitsSeveralMessagesWithoutWaitingForCompletion(t *testing.T) {
 	m := runningModel(t)
-	m.sess = &agentrun.Session{}
+	m.sess = &runner.Session{}
 	for _, text := range []string{"first update", "second update"} {
 		m.input.SetValue(text)
 		m.testKey(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -123,7 +123,7 @@ func TestRunningInputSubmitsSeveralMessagesWithoutWaitingForCompletion(t *testin
 
 func TestTabQueuesForNextRunWithoutBlockingEnterSteer(t *testing.T) {
 	m := runningModel(t)
-	m.sess = &agentrun.Session{}
+	m.sess = &runner.Session{}
 	m.input.SetValue("Update the docs later")
 	m.draftImages = []string{"shot.png"}
 	m.testKey(tea.KeyPressMsg{Code: tea.KeyTab})
@@ -141,7 +141,7 @@ func TestTabQueuesForNextRunWithoutBlockingEnterSteer(t *testing.T) {
 	if len(m.nextRuns) != 2 || m.nextRuns[0].Message.Content != "Update the docs later" || m.nextRuns[1].Message.Content != "Run checks after that" || m.input.Value() != "" {
 		t.Fatal("second Tab did not append to the queue")
 	}
-	m.handleEvent(agentrun.Event{Name: "user_input", Fields: map[string]any{"text": "Do not commit"}})
+	m.handleEvent(runner.Event{Name: "user_input", Fields: map[string]any{"text": "Do not commit"}})
 	if !strings.Contains(m.testView().Content, "Clarification added to current run") {
 		t.Fatal("accepted clarification has no visible acknowledgement")
 	}
@@ -149,7 +149,7 @@ func TestTabQueuesForNextRunWithoutBlockingEnterSteer(t *testing.T) {
 
 func TestPendingInputRecallPreservesDraftAndImages(t *testing.T) {
 	m := runningModel(t)
-	m.sess = &agentrun.Session{}
+	m.sess = &runner.Session{}
 	if err := m.sess.Submit("first"); err != nil {
 		t.Fatal(err)
 	}

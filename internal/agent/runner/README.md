@@ -1,12 +1,13 @@
 # Working on agent runs
 
-`agentrun` runs prepared task roles for CLI, TUI, and RPC. It owns run/resume
-coordination and reporting; callers own the workspace, model client, frontend,
-and operator transport. Service composition stays in `internal/app`.
+`runner` is the session layer under `internal/agent`. It runs prepared task roles
+for CLI, TUI, and RPC. It owns run/resume coordination and reporting; callers own
+the workspace, model client, frontend, and operator transport. Service composition
+stays in `internal/app`.
 
 ## Reading path
 
-- `agentrun.go`: public configuration, `Session`, and construction; start here.
+- `runner.go`: public configuration, `Session`, and construction; start here.
   Each session owns its inbox and question budget.
 - `session.go`: select a role, run or resume, then report the measured outcome.
 - `frontend_events.go`: adapt agent facts into outcome, step, and usage events.
@@ -32,6 +33,6 @@ Diagnostics failures are best effort. The run owns `diagnosticLog.Close`, called
 after publishers have stopped; closing restores the original frontend sink.
 Keep sensitive text and arguments out of the metadata log.
 
-Run `go test ./internal/agentrun` and use `-race` for delivery or lifetime changes.
+Run `go test ./internal/agent/runner` and use `-race` for delivery or lifetime changes.
 API changes also require CLI, TUI, RPC, roles, and event tests. Follow the updated
-[Go style skill](../../.agents/skills/go-style/SKILL.md).
+[Go style skill](../../../.agents/skills/go-style/SKILL.md).

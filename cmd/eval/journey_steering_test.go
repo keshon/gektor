@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 )
@@ -78,7 +78,7 @@ func TestJourneySteeringRetryAndCompaction(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var session *agentrun.Session
+	var session *runner.Session
 	reads := 0
 	cfg.Env.OnToolFinished = func(id string) {
 		if id != "north" && id != "south" {
@@ -114,7 +114,7 @@ func TestJourneySteeringRetryAndCompaction(t *testing.T) {
 		return "verified optional output", nil
 	}
 	var err error
-	session, err = agentrun.New(cfg)
+	session, err = runner.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/llm/chatcompletions"
@@ -70,8 +70,8 @@ func TestHTTPStreamShowsThinkingBeforeResponseFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queue := make(chan agentrun.Event, 32)
-	sess, err := agentrun.New(agentrun.Config{Task: "say hello", Plan: true, Env: roles.Env{Client: chatcompletions.NewLlamaClient(srv.URL, "local"), WS: ws, BackendKind: "llama", Stream: true}, Events: eventVisitor(func(ev agentrun.Event) { queue <- ev })})
+	queue := make(chan runner.Event, 32)
+	sess, err := runner.New(runner.Config{Task: "say hello", Plan: true, Env: roles.Env{Client: chatcompletions.NewLlamaClient(srv.URL, "local"), WS: ws, BackendKind: "llama", Stream: true}, Events: eventVisitor(func(ev runner.Event) { queue <- ev })})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestSessionDeltasReachTheLiveBuffer(t *testing.T) {
 	// on a frame tick, so what matters is that each delta is queued as it
 	// arrives rather than that anything survives to the end of the run.
 	var queuedAfterDelta []string
-	sess, err := agentrun.New(agentrun.Config{
+	sess, err := runner.New(runner.Config{
 		Task: "task",
 		Env: roles.Env{
 			Client: client,

@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrpc"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/rpc"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
@@ -91,7 +91,7 @@ func TestLaunchConfigurationAndBehaviorMatchAcrossFrontends(t *testing.T) {
 				case "rpc":
 					server := rpcConfiguration(o, cfg)
 					server.Directory = t.TempDir()
-					err = agentrpc.Serve(t.Context(), server, strings.NewReader("{\"id\":1,\"method\":\"run\",\"params\":{\"task\":\"write a note\"}}\n"), &wire)
+					err = rpc.Serve(t.Context(), server, strings.NewReader("{\"id\":1,\"method\":\"run\",\"params\":{\"task\":\"write a note\"}}\n"), &wire)
 				}
 				if err != nil {
 					t.Fatal(err, wire.String())
@@ -197,7 +197,7 @@ func TestCLIForkOfPausedQuestionPreservesNewTurn(t *testing.T) {
 	defer ws.Close()
 	client := &forkClient{}
 	image := filepath.Join(ws.Root(), "new.png")
-	cfg := agentrun.Config{
+	cfg := runner.Config{
 		Env:  roles.Env{Client: client, WS: ws, Vision: true},
 		Task: "NEW FORK INSTRUCTION", Images: []string{image}, StateFile: filepath.Join(t.TempDir(), "state.json"),
 		ResumeAnswer: "must not answer the old question",

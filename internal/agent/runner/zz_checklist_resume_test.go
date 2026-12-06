@@ -1,4 +1,4 @@
-package agentrun
+package runner
 
 import (
 	"encoding/json"

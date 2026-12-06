@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
@@ -65,7 +65,7 @@ func TestFollowUpResumes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := agentrun.New(agentrun.Config{
+	sess, err := runner.New(runner.Config{
 		Task: "task",
 		Env: roles.Env{
 			Client: stubDone{},
@@ -138,8 +138,8 @@ func TestSeededContinuationKeepsHistoricalHeaderUntilResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.modelName = "/new/model.gguf"
-	m.newSession = func(task, stateFile string, _ []string) (*agentrun.Session, error) {
-		return agentrun.New(agentrun.Config{Task: task, StateFile: stateFile, Env: roles.Env{Client: stubDone{}, WS: ws}})
+	m.newSession = func(task, stateFile string, _ []string) (*runner.Session, error) {
+		return runner.New(runner.Config{Task: task, StateFile: stateFile, Env: roles.Env{Client: stubDone{}, WS: ws}})
 	}
 	done := make(chan tea.Msg, 1)
 	m.send = func(msg tea.Msg) { done <- msg }
@@ -211,9 +211,9 @@ func TestFollowUp_AttachesImages(t *testing.T) {
 	m.ws = ws
 	var gotTask string
 	var gotImages []string
-	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+	m.newSession = func(task, stateFile string, images []string) (*runner.Session, error) {
 		gotTask, gotImages = task, images
-		return agentrun.New(agentrun.Config{
+		return runner.New(runner.Config{
 			Task: task,
 			Env: roles.Env{
 				Client: stubDone{},
@@ -340,8 +340,8 @@ func TestEmptyStart_SubmitBegins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
-		return agentrun.New(agentrun.Config{
+	m.newSession = func(task, stateFile string, images []string) (*runner.Session, error) {
+		return runner.New(runner.Config{
 			Task: task,
 			Env: roles.Env{
 				Client: stubDone{},
@@ -394,8 +394,8 @@ func TestInitialTaskEchoedAsUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
-		return agentrun.New(agentrun.Config{
+	m.newSession = func(task, stateFile string, images []string) (*runner.Session, error) {
+		return runner.New(runner.Config{
 			Task: task,
 			Env: roles.Env{
 				Client: stubDone{},
@@ -426,7 +426,7 @@ func TestLongStepFlowsUncut(t *testing.T) {
 	reason := strings.Repeat("deliberation — ", 100)
 	var buf bytes.Buffer
 	em := events.New(&buf)
-	agentrun.EmitStep(em, "run", 1, llm.Message{Content: text, Reasoning: reason}, false, 0)
+	runner.EmitStep(em, "run", 1, llm.Message{Content: text, Reasoning: reason}, false, 0)
 	var rec map[string]any
 	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &rec); err != nil {
 		t.Fatalf("not json: %v", err)

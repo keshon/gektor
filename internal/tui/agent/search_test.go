@@ -12,7 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
@@ -125,7 +125,7 @@ func TestSearchHistoryMatchOpensAtMessage(t *testing.T) {
 	}
 	dir := writeSessionState(t, m.sessionsRoot, "match", history)
 	assignSavedWorkspace(t, filepath.Join(dir, "state.json"), m.wsRoot)
-	m.newSession = func(string, string, []string) (*agentrun.Session, error) { return &agentrun.Session{}, nil }
+	m.newSession = func(string, string, []string) (*runner.Session, error) { return &runner.Session{}, nil }
 	m.testUpdate(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m.openSessions()
 	finishSessionRefresh(t, m)

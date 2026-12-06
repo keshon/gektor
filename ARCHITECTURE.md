@@ -14,10 +14,10 @@ Paths below are relative to the repository root.
 | internal/app | Construct backend and workflow services |
 | internal/roles | Choose tools, budgets and policy for each agent role |
 | internal/agent | Request model turns, order tools and recover from failures |
+| internal/agent/runner | Expose agent execution and operator gates to frontends |
+| internal/agent/rpc | Frame stdio RPC requests and own per-request lifetime |
 | internal/llm | Define messages and client contracts; subpackages handle protocols |
 | internal/providers | Describe providers, inspect models and manage accounts |
-| internal/agentrun | Expose agent execution and operator gates to frontends |
-| internal/agentrpc | Frame stdio RPC requests and own per-request lifetime |
 | internal/events | Serialize frontend events |
 | internal/conversation | Save session snapshots: archive, compacted context, runs and request evidence |
 | internal/workspace and internal/permission | Resolve file access and authorize effects |
@@ -55,7 +55,7 @@ its backend client, MCP connections and background-process registry.
 One prepared run configuration carries identity, generation settings, checks,
 permissions and role selection into CLI, TUI and RPC. Frontends attach their own
 event and gate transports. They do not reconstruct subsets of the role environment.
-All three use internal/agentrun.Session for execution, resume, budget continuation,
+All three use internal/agent/runner.Session for execution, resume, budget continuation,
 mutation checks and final reporting. Workflow authoring is an explicit Session
 configuration; its restricted tools and resume policy stay with that role.
 CLI and first-run TUI settings use internal/config.DefaultProfile: llama.cpp
@@ -74,7 +74,7 @@ default and maximum, and a task can request an allowance within that maximum.
 Errors retain a bounded report with measured effects and child archive references.
 There is no automatic continuation after exhaustion.
 
-internal/agentrun provides execution, events and operator gates for CLI, TUI and RPC.
+internal/agent/runner provides execution, events and operator gates for CLI, TUI and RPC.
 Events retain their Go values in process; JSON serialization happens only at the
 CLI/RPC boundary. The same event sequence and fields define the wire projection.
 Conversation snapshots and title files belong to internal/conversation.

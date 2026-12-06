@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/permission"
 	toolfiles "github.com/keshon/gektor/internal/tools/files"
 	"github.com/keshon/gektor/internal/workspace"
@@ -267,7 +267,7 @@ func (m *Model) gateBar() string {
 	}
 }
 
-func (m *Model) contextGate(hub *agentrun.GateHub, ws *workspace.Workspace) func(context.Context, string, string, json.RawMessage) (permission.Effect, error) {
+func (m *Model) contextGate(hub *runner.GateHub, ws *workspace.Workspace) func(context.Context, string, string, json.RawMessage) (permission.Effect, error) {
 	return func(runCtx context.Context, tool, resource string, args json.RawMessage) (permission.Effect, error) {
 		if m.approvals.Allows(tool, resource) {
 			return permission.Allow, nil
@@ -277,7 +277,7 @@ func (m *Model) contextGate(hub *agentrun.GateHub, ws *workspace.Workspace) func
 			evidence := toolfiles.Proposal(ws, tool, args)
 			// This private UI event bypasses the run/archive event publisher.
 			select {
-			case m.events <- agentrun.Event{Name: "_permission_preview", Fields: map[string]any{"text": evidence.Text}}:
+			case m.events <- runner.Event{Name: "_permission_preview", Fields: map[string]any{"text": evidence.Text}}:
 			case <-runCtx.Done():
 				return permission.Deny, runCtx.Err()
 			}

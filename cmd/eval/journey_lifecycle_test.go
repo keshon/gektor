@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
@@ -32,11 +32,11 @@ func (c *lifecycleClient) Chat(_ context.Context, request llm.ChatRequest) (llm.
 	return llm.ChatResponse{Message: message}, nil
 }
 
-func lifecycleConfig(t *testing.T, client llm.Client) agentrun.Config {
+func lifecycleConfig(t *testing.T, client llm.Client) runner.Config {
 	t.Helper()
 	procs := toolbackground.New()
 	t.Cleanup(procs.StopAll)
-	return agentrun.Config{
+	return runner.Config{
 		Env: roles.Env{
 			Client: client, WS: checkWorkspaceForTest(t), Procs: procs,
 			ContextLimit: 32768, MaxTokens: 2048, MaxSteps: 8,
@@ -71,7 +71,7 @@ func TestJourneyLifecyclePreservesRepairAndPendingCheckpoint(t *testing.T) {
 		}
 		return "repair checked", nil
 	}
-	session, err := agentrun.New(cfg)
+	session, err := runner.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

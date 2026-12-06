@@ -1,10 +1,10 @@
-// Package agentrun runs prepared agent sessions for CLI, TUI and stdio RPC.
+// Package runner runs prepared agent sessions for CLI, TUI and stdio RPC.
 // A Session emits the same events -mode json prints and answers gates through a
 // Suspender instead of stdin. Service composition stays in internal/app.
 //
 // Events retain their Go values in process; wire adapters serialize the same
 // event fields at the JSONL boundary.
-package agentrun
+package runner
 
 import (
 	"context"

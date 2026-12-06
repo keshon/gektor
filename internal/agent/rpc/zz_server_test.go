@@ -1,4 +1,4 @@
-package agentrpc
+package rpc
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
@@ -81,7 +81,7 @@ func testServerConfig(t *testing.T, client llm.Client) Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Config{Run: agentrun.Config{Env: roles.Env{Client: client, WS: ws, Procs: toolbackground.New()}}, Directory: t.TempDir()}
+	return Config{Run: runner.Config{Env: roles.Env{Client: client, WS: ws, Procs: toolbackground.New()}}, Directory: t.TempDir()}
 }
 
 // outLines collects stdout lines from a Serve under test.

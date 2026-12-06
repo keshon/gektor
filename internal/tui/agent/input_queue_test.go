@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -30,7 +30,7 @@ func firstNext(m *Model) llm.Message {
 func queuedModel(t *testing.T) *Model {
 	t.Helper()
 	m := runningModel(t)
-	m.sess = &agentrun.Session{}
+	m.sess = &runner.Session{}
 	for _, text := range []string{"Compare these screenshots", "Check the inspector spacing", "Check the light theme too"} {
 		if err := m.sess.Submit(text, "shot.png"); err != nil {
 			t.Fatal(err)
@@ -117,7 +117,7 @@ func TestQueueStaleEditorKeepsTextAndCannotChangeAnotherMessage(t *testing.T) {
 	if m.sess.PendingInputs()[2].Message.Content != "replacement" {
 		t.Fatal("stale save changed replacement")
 	}
-	m.sess = &agentrun.Session{}
+	m.sess = &runner.Session{}
 	m.applyTestForm()
 	if !strings.Contains(testFormSnapshot(m).Error, "session has changed") {
 		t.Fatal("editor crossed sessions")
@@ -247,7 +247,7 @@ func TestQueueEditorSurvivesAgentGate(t *testing.T) {
 	m.openInputQueue()
 	m.testKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	testFormValue(m, "unsaved edit")
-	m.acceptGateEvent(agentrun.Event{Name: "gate", Fields: map[string]any{"kind": string(agent.SuspendPermission), "prompt": "Allow this tool?"}})
+	m.acceptGateEvent(runner.Event{Name: "gate", Fields: map[string]any{"kind": string(agent.SuspendPermission), "prompt": "Allow this tool?"}})
 	if m.chrome.DialogInfo().Kind != 0 || m.suspendedInputEdit == nil || m.input.Value() != "unfinished draft" {
 		t.Fatal("gate lost editor or main draft")
 	}
@@ -316,7 +316,7 @@ func TestRunningPlaceholderClearsWhenTurnFinishes(t *testing.T) {
 func TestQueueEntryPointSurvivesEmptyInboxAndModalClose(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {
 		m := runningModel(t)
-		m.sess = &agentrun.Session{}
+		m.sess = &runner.Session{}
 		m.width(tea.WindowSizeMsg{Width: width, Height: 24})
 		check := func() {
 			t.Helper()
@@ -377,7 +377,7 @@ func TestQueueGateRetainsItsOwnFocusFrame(t *testing.T) {
 	if len(m.overlays) != 1 || !m.overlays[0].controls {
 		t.Fatal("queue editor has no controls focus frame")
 	}
-	m.acceptGateEvent(agentrun.Event{Name: "gate", Fields: map[string]any{"kind": string(agent.SuspendPermission), "prompt": "Allow?"}})
+	m.acceptGateEvent(runner.Event{Name: "gate", Fields: map[string]any{"kind": string(agent.SuspendPermission), "prompt": "Allow?"}})
 	m.syncControls()
 	if len(m.overlays) != 1 || m.overlays[0].controls {
 		t.Fatal("dialog teardown removed the gate's focus frame")
@@ -396,7 +396,7 @@ func TestSuspendedQueueEditRetainsSubmissionSeparately(t *testing.T) {
 	testFormValue(m, "keep this draft")
 	m.chrome.FocusForm(len(testFormSnapshot(m).Fields))
 	focus := testFormSnapshot(m).Index
-	m.acceptGateEvent(agentrun.Event{Name: "gate", Fields: map[string]any{"kind": string(agent.SuspendPermission), "prompt": "Allow?"}})
+	m.acceptGateEvent(runner.Event{Name: "gate", Fields: map[string]any{"kind": string(agent.SuspendPermission), "prompt": "Allow?"}})
 	m.syncControls()
 	if m.form.apply != nil || m.suspendedInputEdit == nil || m.suspendedInputEdit.form.dialog != original || m.suspendedInputEdit.form.apply == nil {
 		t.Fatal("suspended submission was lost or remained active")

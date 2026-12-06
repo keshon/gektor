@@ -11,7 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/agentrun"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/pkg/tui/components/transcript"
@@ -173,7 +173,7 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, nil
 	case eventMsg:
 		if m.state != stStopping || msg.Name == "child" || msg.Name == "tool_finished" || msg.Name == "tool_result" || msg.Name == "tool_output" || msg.Name == "user_input" || msg.Name == "outcome" || msg.Name == "usage" || msg.Name == "finding" {
-			m.handleEvent(agentrun.Event(msg))
+			m.handleEvent(runner.Event(msg))
 		}
 		return m, waitEvents(m)
 	case doneMsg:
@@ -359,7 +359,7 @@ func (m *Model) scrollViewport(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, m.transcript.Update(msg)
 }
-func (m *Model) handleEvent(ev agentrun.Event) {
+func (m *Model) handleEvent(ev runner.Event) {
 	m.beginTranscriptUpdate()
 	defer m.endTranscriptUpdate()
 	defer m.refreshInspector()
@@ -567,7 +567,7 @@ func (m *Model) handleEvent(ev agentrun.Event) {
 	}
 }
 
-func (m *Model) acceptStepEvent(ev agentrun.Event) {
+func (m *Model) acceptStepEvent(ev runner.Event) {
 	m.usage.liveModel = true
 	m.progress.Phase = "tools"
 	m.steps++
@@ -610,7 +610,7 @@ func (m *Model) acceptStepEvent(ev agentrun.Event) {
 	}
 }
 
-func (m *Model) acceptGateEvent(ev agentrun.Event) {
+func (m *Model) acceptGateEvent(ev runner.Event) {
 	m.chrome.CloseHeader()
 	kind, _ := ev.Fields["kind"].(string)
 	prompt, _ := ev.Fields["prompt"].(string)
@@ -650,7 +650,7 @@ func (m *Model) acceptGateEvent(ev agentrun.Event) {
 	m.fitBottom()
 }
 
-func (m *Model) acceptOutcomeEvent(ev agentrun.Event) {
+func (m *Model) acceptOutcomeEvent(ev runner.Event) {
 	m.filesTouched = map[string]bool{}
 	outcome, _ := ev.Fields["outcome"].(string)
 	var files []string
