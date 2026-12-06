@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/keshon/gektor/internal/llm"
 )
@@ -31,7 +29,10 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 	}
 	_ = json.Unmarshal(raw, &detail)
 	if detail.Error.Code != "" {
-		detail.Code, detail.Message = detail.Error.Code, detail.Error.Message
+		detail.Code = detail.Error.Code
+	}
+	if detail.Error.Message != "" {
+		detail.Message = detail.Error.Message
 	}
 
 	if apiKeyRoute {
@@ -65,17 +66,8 @@ func responseFailure(status int, raw []byte, requestID string, apiKeyRoute bool)
 			Status: status, Code: detail.Code, StatusText: http.StatusText(status), Body: message,
 			Overflow: detail.Code == "context_length_exceeded", Permanent: permanent,
 		}
-		if detail.Code == "rate_limit_exceeded" {
-			// A WebSocket event has no HTTP Retry-After. Some OpenAI errors
-			// put a duration in the message; otherwise use ordinary backoff.
-			_, tail, found := strings.Cut(detail.Message, "Please try again in ")
-			if found {
-				token, _, _ := strings.Cut(tail, " ")
-				wait, err := time.ParseDuration(strings.TrimSuffix(token, "."))
-				if err == nil && wait > 0 {
-					api.RetryAfter = wait
-				}
-			}
+		if status == http.StatusTooManyRequests {
+			api.RetryAfter = llm.RetryAfterMessage(detail.Message)
 		}
 		return api
 	}

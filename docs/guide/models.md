@@ -154,13 +154,13 @@ usage or an unsupported tariff is shown as unpriced rather than free.
 
 With a limit, a panel sync is required before the first request. Only one request at a time is
 admitted per capped account. Unpriced requests and estimated token counts pause
-further calls until reconciliation by default. To keep working after a rate
-limit interrupts generation without final usage, set `"soft_429": true` in
-`accounts.json` and restart GEKTOR. After
-the provider's wait, `/retry` can continue below the known spend threshold.
-The badge still shows `+?`, and actual spend can exceed the threshold. Other
-uncertain charges and missing panel sync still block; old unpriced entries
-still require reconciliation because their cause was not recorded.
+further calls until reconciliation, except for provider rate limits. If a 429
+interrupts generation without final usage, GEKTOR preserves partial output and
+can continue from the checkpoint after a short provider cooldown. For longer
+cooldowns or exhausted automatic retries, use `/retry` in the TUI; it waits out
+any remaining cooldown. No spend sync or setting change is needed. The badge still shows
+`+?`, and actual spend can exceed the threshold. An already-reached threshold,
+missing panel sync, and other uncertain charges still block.
 
 Missing cache details can still be priced
 at a conservative rate when token totals are measured. If a WebSocket request

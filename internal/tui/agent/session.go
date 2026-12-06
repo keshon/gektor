@@ -279,17 +279,33 @@ func (m *Model) startRun(run func(ctx context.Context) (string, error)) {
 	// runErr clears: a new turn has no result yet, and /retry gates on it.
 	// Live state clears too: a new turn starts with no partial text.
 	m.retryRun = func() {
-		if m.sess == nil || m.stateFile == "" {
-			m.startRun(run)
+		resume := run
+		if m.sess != nil && m.stateFile != "" {
+			history, err := conversation.ReadHistory(m.stateFile)
+			if err != nil {
+				m.appendBlock(errorBlock("cannot retry saved task: " + err.Error()))
+				return
+			}
+			sess := m.sess
+			resume = func(ctx context.Context) (string, error) { return sess.Resume(ctx, history, "") }
+		}
+
+		wait := providerRetryDelay(m.runErr, m.runFailedAt, time.Now())
+		if wait <= 0 {
+			m.startRun(resume)
 			return
 		}
-		history, err := conversation.ReadHistory(m.stateFile)
-		if err != nil {
-			m.appendBlock(errorBlock("cannot retry saved task: " + err.Error()))
-			return
-		}
-		sess := m.sess
-		m.startRun(func(ctx context.Context) (string, error) { return sess.Resume(ctx, history, "") })
+		m.appendBlock(markerBlock(fmt.Sprintf("Provider cooldown: retrying in %s (Esc to stop)", wait.Round(time.Millisecond))))
+		m.startRun(func(ctx context.Context) (string, error) {
+			timer := time.NewTimer(wait)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-timer.C:
+				return resume(ctx)
+			}
+		})
 	}
 	m.runErr = nil
 	m.resetLive()

@@ -355,63 +355,63 @@ func TestPendingAndUnpricedRequireReconciliation(t *testing.T) {
 }
 
 func TestPartial429SpendPolicy(t *testing.T) {
-	for _, soft := range []bool{false, true} {
-		name := "strict"
-		if soft {
-			name = "soft"
+	ctx := t.Context()
+	account := Account{Endpoint: openAI, LimitUSD: "20"}
+	m := openTest(t, filepath.Join(t.TempDir(), "ledger.json"), "a", account)
+	sync := func(amount string) {
+		t.Helper()
+		now := time.Now()
+		err := m.Sync(ctx, amount, now, now, false)
+		if err != nil {
+			t.Fatal(err)
 		}
-		t.Run(name, func(t *testing.T) {
-			ctx := t.Context()
-			m := openTest(t, filepath.Join(t.TempDir(), "ledger.json"), "a", Account{Endpoint: openAI, LimitUSD: "20", Soft429: soft})
-			sync := func(amount string) {
-				t.Helper()
-				now := time.Now()
-				if err := m.Sync(ctx, amount, now, now, false); err != nil {
-					t.Fatal(err)
-				}
-			}
-			sync("1")
-			call := func(response llm.ChatResponse, callErr error) error {
-				t.Helper()
-				_, err := m.Call(ctx, "gpt-6.2-sol", func(context.Context) (llm.ChatResponse, error) { return response, callErr })
-				return err
-			}
-			limitErr := &llm.APIError{Status: 429}
-			if err := call(llm.ChatResponse{}, limitErr); !errors.Is(err, limitErr) || snapshot(t, m).Uncertain429 != 0 {
-				t.Fatal("429 before output should not be recorded as uncertain", err)
-			}
-			partial := llm.ChatResponse{Message: llm.Message{Content: "partial"}}
-			if err := call(partial, limitErr); !errors.Is(err, limitErr) {
-				t.Fatal(err)
-			}
-			s := snapshot(t, m)
-			wantBadge := "~$1.00+? · $19.00 left"
-			if !soft {
-				wantBadge += " STOP"
-			}
-			if s.Uncertain429 != 1 || s.Pending != 0 || s.Badge() != wantBadge {
-				t.Fatalf("unexpected snapshot: %+v (%s)", s, s.Badge())
-			}
-			priced := llm.ChatResponse{Usage: llm.Usage{PromptTokens: 1000, CompletionTokens: 10}}
-			if err := call(priced, nil); (err == nil) != soft {
-				t.Fatalf("wrong admission after partial 429: %v", err)
-			}
-			sync("1")
-			if snapshot(t, m).Uncertain429 != 0 {
-				t.Fatal("reconciliation did not cover the 429")
-			}
-			otherErr := errors.New("stream disconnected")
-			if err := call(partial, otherErr); !errors.Is(err, otherErr) {
-				t.Fatal(err)
-			}
-			if err := call(priced, nil); err == nil || snapshot(t, m).Unpriced != 1 {
-				t.Fatal("unknown non-429 usage must still block")
-			}
-			sync("20")
-			if err := call(priced, nil); err == nil {
-				t.Fatal("must still block at the threshold")
-			}
-		})
+	}
+	sync("1")
+	call := func(response llm.ChatResponse, callErr error) error {
+		_, err := m.Call(ctx, "gpt-6.2-sol", func(context.Context) (llm.ChatResponse, error) { return response, callErr })
+		return err
+	}
+
+	limitErr := &llm.APIError{Status: 429}
+	err := call(llm.ChatResponse{}, limitErr)
+	if !errors.Is(err, limitErr) || snapshot(t, m).Uncertain429 != 0 {
+		t.Fatal("429 before output should not be recorded as uncertain", err)
+	}
+	partial := llm.ChatResponse{Message: llm.Message{Content: "partial"}}
+	err = call(partial, limitErr)
+	if !errors.Is(err, limitErr) {
+		t.Fatal(err)
+	}
+	s := snapshot(t, m)
+	wantBadge := "~$1.00+? · $19.00 left"
+	if s.Uncertain429 != 1 || s.Pending != 0 || s.Badge() != wantBadge {
+		t.Fatalf("unexpected snapshot: %+v (%s)", s, s.Badge())
+	}
+
+	priced := llm.ChatResponse{Usage: llm.Usage{PromptTokens: 1000, CompletionTokens: 10}}
+	m = openTest(t, m.path, "a", account)
+	err = call(priced, nil)
+	if err != nil {
+		t.Fatalf("persisted partial 429 blocked retry: %v", err)
+	}
+	sync("1")
+	if snapshot(t, m).Uncertain429 != 0 {
+		t.Fatal("reconciliation did not cover the 429")
+	}
+
+	otherErr := errors.New("stream disconnected")
+	err = call(partial, otherErr)
+	if !errors.Is(err, otherErr) {
+		t.Fatal(err)
+	}
+	err = call(priced, nil)
+	if err == nil || snapshot(t, m).Unpriced != 1 {
+		t.Fatal("unknown non-429 usage must still block")
+	}
+	sync("20")
+	err = call(priced, nil)
+	if err == nil {
+		t.Fatal("must still block at the threshold")
 	}
 }
 

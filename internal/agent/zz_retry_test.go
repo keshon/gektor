@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/keshon/gektor/internal/llm"
@@ -129,8 +130,8 @@ func TestAgent_StreamShownReasoningBlocksRetry(t *testing.T) {
 	}
 }
 
-func TestStreamRateLimitPreservesShownOutput(t *testing.T) {
-	client := &thinkThenFailClient{streamErr: &llm.APIError{Status: 429}}
+func TestStreamLongRateLimitPreservesShownOutput(t *testing.T) {
+	client := &thinkThenFailClient{streamErr: &llm.APIError{Status: 429, RetryAfter: time.Minute}}
 	var notice string
 	a := New(Config{Client: client, Tools: NewRegistry(), System: "sys", Stream: true, OnReasoning: func(string) {}})
 	a.cfg.OnNudge = func(_, text string) { notice = text }
@@ -142,9 +143,9 @@ func TestStreamRateLimitPreservesShownOutput(t *testing.T) {
 	}
 }
 
-func TestStreamRateLimitDoesNotRetryPartialToolCall(t *testing.T) {
+func TestStreamPermanentRateLimitDoesNotRetryPartialToolCall(t *testing.T) {
 	client := &failStreamClient{
-		streamErr: &llm.APIError{Status: 429},
+		streamErr: &llm.APIError{Status: 429, Permanent: true},
 		streamOut: llm.ChatResponse{Message: llm.Message{
 			Role:      llm.RoleAssistant,
 			ToolCalls: []llm.ToolCall{{ID: "partial", Name: "write_file"}},
@@ -157,6 +158,40 @@ func TestStreamRateLimitDoesNotRetryPartialToolCall(t *testing.T) {
 	if !ok || api.Status != 429 || client.chatCalls != 0 {
 		t.Fatalf("partial stream was retried: err=%v chat calls=%d", err, client.chatCalls)
 	}
+}
+
+type partial429Client struct {
+	llm.Client
+	requests []llm.ChatRequest
+	times    []time.Time
+}
+
+func (c *partial429Client) Stream(_ context.Context, req llm.ChatRequest, _, onContent func(string)) (llm.ChatResponse, error) {
+	c.requests = append(c.requests, req)
+	c.times = append(c.times, time.Now())
+	if len(c.requests) > 1 {
+		return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "recovered"}}, nil
+	}
+	return llm.ChatResponse{Message: llm.Message{
+		Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "interrupted", Name: "probe", Arguments: []byte(`{}`)}},
+	}}, &llm.APIError{Status: 429, RetryAfter: 3 * time.Second}
+}
+
+func TestPartial429ContinuesFromCheckpointAfterCooldown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &partial429Client{}
+		a := New(Config{Client: client, Tools: NewRegistry(), System: "sys", Stream: true})
+		answer, err := a.Run(t.Context(), "task")
+		if err != nil || answer != "recovered" || len(client.requests) != 2 {
+			t.Fatalf("no checkpoint continuation: %q %v (%d requests)", answer, err, len(client.requests))
+		}
+		if elapsed := client.times[1].Sub(client.times[0]); elapsed < 3*time.Second {
+			t.Fatalf("resumed before provider cooldown: %v", elapsed)
+		}
+		if len(client.requests[1].Messages) <= len(client.requests[0].Messages) || a.report.ToolsExecuted != 0 {
+			t.Fatal("replayed the interrupted request or executed its tool call")
+		}
+	})
 }
 
 // The pre-existing "streaming unsupported" fallback keeps working.

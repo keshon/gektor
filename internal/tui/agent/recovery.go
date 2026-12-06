@@ -12,6 +12,15 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+// providerRetryDelay is only a cooldown for transient rate limits, not a quota gate.
+func providerRetryDelay(err error, failedAt, now time.Time) time.Duration {
+	api, ok := llm.AsAPIError(err)
+	if !ok || api.Status != http.StatusTooManyRequests || !api.Retryable() || failedAt.IsZero() {
+		return 0
+	}
+	return max(failedAt.Add(max(api.RetryAfter, llm.DefaultRetryPolicy().Initial)).Sub(now), 0)
+}
+
 func recoveryHint(err error, failedAt, now time.Time) string {
 	if errors.Is(err, agent.ErrMaxSteps) {
 		return "Narrow the remaining task or change /max-steps N, then /retry to continue from the saved checkpoint."
@@ -33,11 +42,11 @@ func recoveryHint(err error, failedAt, now time.Time) string {
 			return "Check the provider's quota, billing or spend limit before retrying."
 		}
 		if api.RetryAfter > 0 {
-			wait := failedAt.Add(api.RetryAfter).Sub(now)
+			wait := providerRetryDelay(err, failedAt, now)
 			if wait <= 0 {
 				return "The provider's suggested wait has elapsed. Use /retry to continue from the saved checkpoint."
 			}
-			return fmt.Sprintf("Provider rate limit. Wait %s, then use /retry to continue from the saved checkpoint.", wait.Round(time.Millisecond))
+			return fmt.Sprintf("Provider rate limit. Use /retry to continue from the saved checkpoint after the %s cooldown.", wait.Round(time.Millisecond))
 		}
 		return "Provider rate limit. Wait a little, then use /retry to continue from the saved checkpoint."
 	}

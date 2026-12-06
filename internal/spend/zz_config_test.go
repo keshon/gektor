@@ -10,7 +10,7 @@ import (
 func TestSaveAccountKeepsOtherAccountsAndCustomTariffs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "accounts.json")
 	original := `{"accounts":{
-		"personal":{"endpoint":"https://api.example/v1","limit_usd":"10","billing_day":29,"no_reset":true,"rates":{"model":{"input":2,"output":5}}},
+		"personal":{"endpoint":"https://api.example/v1","limit_usd":"10","billing_day":29,"no_reset":true,"soft_429":true,"rates":{"model":{"input":2,"output":5}}},
 		"other":{"endpoint":"https://other.example/v1","limit_usd":"14"}
 	}}`
 	err := os.WriteFile(path, []byte(original), 0600)
@@ -36,7 +36,7 @@ func TestSaveAccountKeepsOtherAccountsAndCustomTariffs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "billing_day") || strings.Contains(string(data), "no_reset") {
+	if strings.Contains(string(data), "billing_day") || strings.Contains(string(data), "no_reset") || strings.Contains(string(data), "soft_429") {
 		t.Fatal("save kept obsolete budget fields")
 	}
 	if id != "personal" || account.LimitUSD != "" || cfg.Accounts["other"].LimitUSD != "14" {

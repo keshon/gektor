@@ -180,6 +180,20 @@ func parseRetryCount(value string, unit time.Duration) time.Duration {
 	return time.Duration(n) * unit
 }
 
+// RetryAfterMessage reads the cooldown in provider errors without a Retry-After header.
+func RetryAfterMessage(message string) time.Duration {
+	_, tail, found := strings.Cut(strings.ToLower(message), "please try again in ")
+	if !found {
+		return 0
+	}
+	token, _, _ := strings.Cut(tail, " ")
+	wait, err := time.ParseDuration(strings.TrimRight(token, ".,;"))
+	if err != nil || wait <= 0 {
+		return 0
+	}
+	return wait
+}
+
 // RetryAfterHeaders uses the longest provider hint when both headers are set.
 func RetryAfterHeaders(headers http.Header) time.Duration {
 	return max(ParseRetryAfterMs(headers.Get("retry-after-ms")), ParseRetryAfter(headers.Get("Retry-After")))

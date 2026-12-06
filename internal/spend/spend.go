@@ -133,7 +133,7 @@ func (m *Meter) Sync(ctx context.Context, amount string, through, now time.Time,
 type Snapshot struct {
 	Account                               string
 	Baseline, Delta, Limit                int64
-	Synced, NeedsResync, Soft429          bool
+	Synced, NeedsResync                   bool
 	BalanceMode                           bool
 	Uncertain429                          int
 	Through                               time.Time
@@ -160,7 +160,7 @@ func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
-	s := Snapshot{Account: m.id, Limit: m.limit, Soft429: m.account.Soft429, BalanceMode: m.account.BalanceMode}
+	s := Snapshot{Account: m.id, Limit: m.limit, BalanceMode: m.account.BalanceMode}
 	bounds, totals := state.Accounts[m.id].totals(m.budgetKey())
 	s.Delta = totals.Delta
 	s.Pending = totals.Pending
@@ -198,8 +198,6 @@ func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
 				return m.blocked("reconcile unpriced calls")
 			case totals.Estimated > 0:
 				return m.blocked("reconcile calls with uncertain token counts")
-			case !m.account.Soft429 && totals.Uncertain429 > 0:
-				return m.blocked("reconcile rate-limited responses with incomplete usage")
 			}
 		}
 
@@ -244,8 +242,11 @@ func (m *Meter) Call(ctx context.Context, model string, call func(context.Contex
 	case errors.Is(callErr, llm.ErrStreamUnsupported), rejected:
 		state = "rejected"
 		amount = 0
-	case priced && hasOutput && isAPI && api.Status == http.StatusTooManyRequests && (noUsage || (!unpriced && response.Usage.Estimated)):
-		// Preserve uncertainty; only an explicit policy opts out of the pause.
+	case isAPI && api.Status == http.StatusTooManyRequests && (!priced || unpriced || response.Usage.Estimated):
+		// A provider cooldown is retryable even when the final charge is unknown.
+		if !priced || unpriced {
+			amount = 0
+		}
 		state = "uncertain_429"
 	case !priced || unpriced:
 		state = "unpriced"

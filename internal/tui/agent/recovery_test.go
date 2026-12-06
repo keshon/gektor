@@ -1,13 +1,16 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/agent"
@@ -26,7 +29,7 @@ func TestFailureRecoveryHints(t *testing.T) {
 		{agent.ErrMaxSteps, "/max-steps"}, {agent.ErrRunBudget, "follow-up"},
 		{&llm.APIError{Status: 401}, "credentials"}, {&llm.APIError{Status: 400}, "request settings"},
 		{&llm.APIError{Status: 503}, "saved checkpoint"},
-		{&llm.APIError{Status: 429, Body: "token limit per minute", RetryAfter: 5622 * time.Millisecond}, "Wait 5.622s, then use /retry"},
+		{&llm.APIError{Status: 429, Body: "token limit per minute", RetryAfter: 5622 * time.Millisecond}, "after the 5.622s cooldown"},
 		{&llm.APIError{Status: 429}, "Provider rate limit"},
 		{&llm.APIError{Status: 429, Permanent: true}, "quota, billing or spend"},
 		{errors.New("checkpoint failed"), "try the summary again"},
@@ -41,13 +44,47 @@ func TestRateLimitRecoveryWaitDoesNotRestart(t *testing.T) {
 	failedAt := time.Now()
 	err := &llm.APIError{Status: 429, RetryAfter: 30 * time.Second}
 	remaining := recoveryHint(err, failedAt, failedAt.Add(20*time.Second))
-	if !strings.Contains(remaining, "Wait 10s") {
+	if !strings.Contains(remaining, "after the 10s cooldown") {
 		t.Fatal(remaining)
+	}
+	if wait := providerRetryDelay(err, failedAt, failedAt.Add(20*time.Second)); wait != 10*time.Second {
+		t.Fatal(wait)
 	}
 	elapsed := recoveryHint(err, failedAt, failedAt.Add(time.Minute))
 	if !strings.Contains(elapsed, "wait has elapsed") {
 		t.Fatal(elapsed)
 	}
+}
+
+func TestRetryWaitsForProviderCooldown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := testModel()
+		done := make(chan doneMsg, 1)
+		m.send = func(msg tea.Msg) { done <- msg.(doneMsg) }
+		failedAt := time.Now()
+		const cooldown = 25 * time.Second
+		calls := 0
+		m.startRun(func(context.Context) (string, error) {
+			calls++
+			if calls == 1 {
+				return "", &llm.APIError{Status: 429, RetryAfter: cooldown}
+			}
+			if time.Since(failedAt) < cooldown {
+				return "", errors.New("retried before provider cooldown")
+			}
+			return "recovered", nil
+		})
+		m.testUpdate(<-done)
+		time.Sleep(5 * time.Second)
+		m.retryRun()
+		if result := <-done; result.err != nil || result.answer != "recovered" {
+			t.Fatalf("retry did not recover: %+v", result)
+		}
+		if elapsed := time.Since(failedAt); elapsed != cooldown {
+			t.Fatalf("retry did not wait only the remaining cooldown: %s", elapsed)
+		}
+		m.workers.Wait()
+	})
 }
 
 func TestRateLimitProgressShowsCountdownAndClearsOnNextAttempt(t *testing.T) {

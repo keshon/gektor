@@ -18,7 +18,8 @@ func responseError(resp *http.Response) error {
 	api := &llm.APIError{Status: resp.StatusCode, StatusText: resp.Status, Body: snippet}
 	var failure struct {
 		Error struct {
-			Code string `json:"code"`
+			Code    string `json:"code"`
+			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(raw, &failure) == nil {
@@ -26,6 +27,9 @@ func responseError(resp *http.Response) error {
 		api.Permanent = llm.PermanentQuotaCode(api.Code)
 	}
 	api.RetryAfter = llm.RetryAfterHeaders(resp.Header)
+	if api.Status == http.StatusTooManyRequests {
+		api.RetryAfter = max(api.RetryAfter, llm.RetryAfterMessage(failure.Error.Message))
+	}
 	if resp.StatusCode == http.StatusBadRequest && llm.IsOverflow(fmt.Errorf("%s", snippet)) {
 		api.Overflow = true
 	}

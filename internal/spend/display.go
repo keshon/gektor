@@ -17,7 +17,7 @@ func (s Snapshot) Badge() string {
 		if !s.BalanceMode {
 			amount += " · " + Dollars(s.Remaining()) + " left"
 		}
-		if !s.Synced || s.NeedsResync || s.Total() >= s.Limit || s.Unpriced > 0 || s.Estimated > 0 || (!s.Soft429 && s.Uncertain429 > 0) {
+		if !s.Synced || s.NeedsResync || s.Total() >= s.Limit || s.Unpriced > 0 || s.Estimated > 0 {
 			amount += " STOP"
 		}
 	}
@@ -49,8 +49,6 @@ func (s Snapshot) Lines() []string {
 			rows = append(rows, "Requests paused: reconcile unpriced calls.")
 		case s.Estimated > 0:
 			rows = append(rows, "Requests paused: reconcile calls with uncertain token counts.")
-		case !s.Soft429 && s.Uncertain429 > 0:
-			rows = append(rows, "Requests paused: reconcile rate-limited responses with incomplete usage.")
 		}
 	}
 	if s.Pending > 0 {
@@ -66,10 +64,7 @@ func (s Snapshot) Lines() []string {
 		rows = append(rows, fmt.Sprintf("Calls with estimated usage or older incomplete accounting: %d", s.Estimated))
 	}
 	if s.Uncertain429 > 0 {
-		rows = append(rows, fmt.Sprintf("Rate-limited responses with incomplete usage: %d", s.Uncertain429))
-	}
-	if s.capped() && s.Soft429 {
-		rows = append(rows, "Soft 429 policy: partial rate-limited responses do not pause requests by themselves. Actual spend can exceed the threshold.")
+		rows = append(rows, fmt.Sprintf("Rate-limited responses with incomplete usage: %d. Retry after the provider cooldown; actual spend may be higher.", s.Uncertain429))
 	}
 	return append(rows, "Only GEKTOR requests are added automatically. Update the entered total in /spend.")
 }

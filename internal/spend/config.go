@@ -36,7 +36,6 @@ type Account struct {
 	BalanceMode    bool            `json:"balance_mode,omitempty"`
 	BudgetRevision int64           `json:"budget_revision,omitempty"`
 	Disabled       bool            `json:"disabled,omitempty"`
-	Soft429        bool            `json:"soft_429,omitempty"`
 	SyncAfter      int64           `json:"sync_after_unix_micro,omitempty"`
 	Rates          map[string]Rate `json:"rates,omitempty"`
 }
@@ -84,6 +83,7 @@ func Load(path string) (Config, error) {
 			Account
 			BillingDay int  `json:"billing_day"`
 			NoReset    bool `json:"no_reset"`
+			Soft429    bool `json:"soft_429"`
 		} `json:"accounts"`
 	}
 	d := json.NewDecoder(io.LimitReader(f, 1<<20))
@@ -181,7 +181,6 @@ func (cfg *Config) updateAccount(id string, settings Account, now time.Time) err
 	account.Endpoint = settings.Endpoint
 	account.LimitUSD = settings.LimitUSD
 	account.BalanceMode = settings.BalanceMode
-	account.Soft429 = settings.Soft429
 	// The previous baseline may omit spend while tracking was off.
 	if account.Disabled && !settings.Disabled {
 		account.SyncAfter = now.UnixMicro()

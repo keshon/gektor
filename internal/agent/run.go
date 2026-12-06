@@ -50,6 +50,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 	}
 
 	toolBudgetNotice := false
+	partialRateLimits := 0
 	for a.report.Steps < a.cfg.MaxSteps {
 		step := a.report.Steps
 		if err := workCtx.Err(); err != nil {
@@ -91,6 +92,16 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		if err != nil {
 			if partial := hasPartialOutput(resp.Message); partial {
 				history = a.recordPartialResponse(workCtx, &st, step, err, resp, history)
+				partialRateLimits++
+				if a.report.Steps < a.cfg.MaxSteps {
+					continued, waitErr := waitForPartialRateLimit(workCtx, req, err, partialRateLimits)
+					if waitErr != nil {
+						return "", waitErr
+					}
+					if continued {
+						continue // send the saved checkpoint, not the interrupted request
+					}
+				}
 				return "", fmt.Errorf("step %d: incomplete response retained: %w", step, err)
 			}
 			history, err = a.handleChatError(workCtx, &st, step, err, history)
@@ -99,6 +110,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			}
 			continue
 		}
+		partialRateLimits = 0
 		st.overflowRetried = false
 		resp, leakedText := a.recoverLeakedCalls(resp, step)
 		resp.Message.FinishReason = resp.FinishReason
@@ -164,6 +176,35 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 	// The deferred finalizer owns report.Mutations and report.MutatedPaths
 	// for every exit path.
 	return "", fmt.Errorf("%w (%d) without finishing", ErrMaxSteps, a.cfg.MaxSteps)
+}
+
+func waitForPartialRateLimit(ctx context.Context, req llm.ChatRequest, cause error, consecutive int) (bool, error) {
+	api, ok := llm.AsAPIError(cause)
+	if !ok || api.Status != http.StatusTooManyRequests || !api.Retryable() {
+		return false, nil
+	}
+	policy := llm.DefaultRetryPolicy()
+	const maxContinuations = 2
+	if consecutive > maxContinuations || api.RetryAfter > policy.MaxDelay {
+		return false, nil
+	}
+
+	backoff := policy.Initial * time.Duration(1<<(consecutive-1))
+	wait := max(api.RetryAfter, backoff)
+	if req.OnProgress != nil {
+		progress := llm.RetryProgress(cause)
+		progress.RetryDelayMS = wait.Milliseconds()
+		progress.Detail = fmt.Sprintf("provider cooldown: continuing from the saved checkpoint in %s", wait)
+		req.OnProgress(progress)
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-timer.C:
+		return true, nil
+	}
 }
 
 // hasPartialOutput reports whether a failed call still produced content
