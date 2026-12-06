@@ -7,7 +7,7 @@ working directory. GEKTOR's same-executable JSON worker protocol belongs to
 
 ## Reading path
 
-- `run.go`: `Request`, bounded `Result`, and `Run` from startup through exit,
+- `process.go`: `Request`, bounded `Result`, and `Run` from startup through exit,
   cancellation, output capture, and descendant cleanup.
 - `environment.go`: `ScrubEnv` removes credential-like environment variables.
 - `group_windows.go` and `group_unix.go`: process-tree ownership and termination.
@@ -30,9 +30,10 @@ working directory. GEKTOR's same-executable JSON worker protocol belongs to
 
 ## Tests
 
-`run_test.go` launches real helper processes to check literal arguments, input,
-environment filtering, exit failures, timeouts, output bounds, and cancellation.
-Retain readiness synchronization before testing cancellation.
+`zz_process_test.go` launches real helper processes to check literal arguments,
+input, environment filtering, exit failures, timeouts, output bounds, and
+cancellation. Retain readiness synchronization before testing cancellation. Test
+files carry a `zz_` prefix so they sort after production files.
 
 From the repository root, run `go test ./internal/process`; use
 `go test -race ./internal/process` when changing output or lifecycle handling.

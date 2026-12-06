@@ -1,7 +1,3 @@
-// Package process runs bounded native processes and retains their measured output.
-// Callers own authorization and working-directory selection. This package also
-// provides process-tree lifecycle helpers for background commands. GEKTOR's
-// same-executable JSON workers use the separate subprocess package.
 package process
 
 import "strings"

@@ -12,7 +12,7 @@ func TestNormalizePublicHTTPURL_AcceptsPublic(t *testing.T) {
 		"https://sub.domain.co.uk/",
 		"https://93.184.216.34/",
 	} {
-		got, err := normalizePublicHTTPURL(raw)
+		got, err := Normalize(raw, false)
 		if err != nil {
 			t.Errorf("%s: %v", raw, err)
 			continue
@@ -63,7 +63,7 @@ func TestNormalizePublicHTTPURL_Rejects(t *testing.T) {
 		"http://[2001:db8::1]/": "ipv6 documentation",
 	}
 	for raw, why := range cases {
-		if got, err := normalizePublicHTTPURL(raw); err == nil {
+		if got, err := Normalize(raw, false); err == nil {
 			t.Errorf("%s (%s): accepted as %q", raw, why, got)
 		}
 	}
@@ -78,7 +78,7 @@ func TestNormalizeLoopbackURL_AllowsLocalProbes(t *testing.T) {
 		"http://127.1/",
 		"http://[::1]:8080/",
 	} {
-		if _, err := normalizeLoopbackURL(raw); err != nil {
+		if _, err := Normalize(raw, true); err != nil {
 			t.Errorf("%s: %v", raw, err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestNormalizeLoopbackURL_AllowsLocalProbes(t *testing.T) {
 		"https://user@example.com/",
 		"ftp://localhost/x",
 	} {
-		if got, err := normalizeLoopbackURL(raw); err == nil {
+		if got, err := Normalize(raw, true); err == nil {
 			t.Errorf("%s: accepted as %q", raw, got)
 		}
 	}

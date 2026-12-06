@@ -180,8 +180,7 @@ order:
    forwarding package, type alias, or compatibility wrapper at the old path.
 7. Treat the whole repository as affected. Run `gofmt`, `go vet ./...`,
    `go build ./...`, and the full test suite; add `-race` for packages with
-   concurrency. In this environment, `env -u no_proxy go test ./...` avoids the
-   shell's lowercase proxy override.
+   concurrency.
 
 ## 7. Tests
 

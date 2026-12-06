@@ -25,17 +25,36 @@ type Setting struct {
 type Config struct {
 	Applications map[string]Setting `json:"applications"`
 }
-type Spec struct {
+
+const maxConfigBytes = 32768
+
+type spec struct {
 	Name        string
 	VersionArgs []string
 }
 
-var specs = map[string]Spec{
+var specs = map[string]spec{
 	"ffmpeg":  {"ffmpeg", []string{"-version"}},
 	"ffprobe": {"ffprobe", []string{"-version"}},
 	"yt-dlp":  {"yt-dlp", []string{"--ignore-config", "--version"}},
 	"deno":    {"deno", []string{"--version"}},
 	"node":    {"node", []string{"--version"}},
+}
+
+func validateConfig(config Config) error {
+	for name, setting := range config.Applications {
+		if _, ok := specs[name]; !ok {
+			return fmt.Errorf("unknown application %q", name)
+		}
+		if setting.Path != "" && !filepath.IsAbs(setting.Path) {
+			return fmt.Errorf("configured %s path must be absolute", name)
+		}
+		if strings.ContainsAny(setting.Path, "\r\n\x00") {
+			return fmt.Errorf("invalid %s executable path", name)
+		}
+	}
+
+	return nil
 }
 
 type Status struct {
@@ -76,12 +95,12 @@ func (r *Resolver) Load() (Config, error) {
 
 	defer f.Close()
 
-	raw, err := io.ReadAll(io.LimitReader(f, 32769))
+	raw, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
 	if err != nil {
 		return c, err
 	}
 
-	if len(raw) > 32768 {
+	if len(raw) > maxConfigBytes {
 		return c, fmt.Errorf("applications.json exceeds 32 KiB")
 	}
 
@@ -95,10 +114,8 @@ func (r *Resolver) Load() (Config, error) {
 		return c, fmt.Errorf("expected one applications config")
 	}
 
-	for name := range c.Applications {
-		if _, ok := specs[name]; !ok {
-			return c, fmt.Errorf("unknown application %q", name)
-		}
+	if err := validateConfig(c); err != nil {
+		return c, err
 	}
 
 	return c, nil
@@ -144,10 +161,6 @@ func (r *Resolver) Probe(ctx context.Context, name string, refresh bool) (Status
 		s.Reason = "Disabled in application settings"
 	default:
 		path := setting.Path
-		if path != "" && !filepath.IsAbs(path) {
-			return s, fmt.Errorf("configured %s path must be absolute", name)
-		}
-
 		if path == "" {
 			path, err = exec.LookPath(spec.Name)
 		}
@@ -224,6 +237,7 @@ func (r *Resolver) Probe(ctx context.Context, name string, refresh bool) (Status
 
 	return s, nil
 }
+
 func (r *Resolver) Require(ctx context.Context, name string) (Status, error) {
 	s, err := r.Probe(ctx, name, true)
 	if err != nil {

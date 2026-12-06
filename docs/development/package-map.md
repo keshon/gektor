@@ -82,11 +82,25 @@ subpackages (`llamacpp`, `koboldcpp`, `openaicompat`) probe backend metadata
 through a shared HTTP helper and never touch protocol clients. Consumers:
 `internal/app`.
 
-### internal/httptransport, internal/process, internal/executables
+## Shared support
 
-Own network policy, process lifetime and executable discovery. All three are
-leaf packages importing no other internal package. Consumers: providers
-inspection, capabilities, subprocess-backed tools.
+### internal/httptransport
+
+Owns public/loopback URL policy, DNS-validated dialing and proxy selection. Leaf
+package. Consumers: providers inspection, capabilities, tools and workflow HTTP
+nodes.
+
+### internal/process
+
+Owns bounded native execution, environment scrubbing and process-tree lifetime.
+Leaf package. Consumers: capabilities, MCP stdio, tools and workflow process
+nodes.
+
+### internal/executables
+
+Owns operator-configured executable settings and bounded version probes. It
+depends on `internal/process`; it does not execute arbitrary commands. Consumers:
+`internal/app`, `internal/capabilities/media`, `internal/tools`, `internal/tui`.
 
 ## Tools and capabilities
 

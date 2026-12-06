@@ -10,15 +10,28 @@ import (
 	"testing"
 )
 
+func clearProxyEnvironment(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{
+		"HTTP_PROXY", "http_proxy",
+		"HTTPS_PROXY", "https_proxy",
+		"ALL_PROXY", "all_proxy",
+		"NO_PROXY", "no_proxy",
+		"REQUEST_METHOD",
+	} {
+		t.Setenv(name, "")
+	}
+}
+
 func TestProxySelectionBySchemeAndBypass(t *testing.T) {
 	original := ActiveProxy()
 	t.Cleanup(func() { SetProxyConfig(original) })
 	SetProxyConfig(ProxyConfig{})
+	clearProxyEnvironment(t)
 	t.Setenv("HTTP_PROXY", "http://http.example:8080")
 	t.Setenv("HTTPS_PROXY", "https://https.example:8443")
 	t.Setenv("ALL_PROXY", "socks5://fallback.example:1080")
 	t.Setenv("NO_PROXY", ".internal.example,10.0.0.0/8")
-	t.Setenv("REQUEST_METHOD", "")
 	verify := func(addr, want string) {
 		t.Helper()
 		target, err := url.Parse(addr)
@@ -56,8 +69,8 @@ func TestHTTPProxyTunnelsToValidatedAddress(t *testing.T) {
 	original := ActiveProxy()
 	t.Cleanup(func() { SetProxyConfig(original) })
 	SetProxyConfig(ProxyConfig{})
+	clearProxyEnvironment(t)
 	t.Setenv("NO_PROXY", "bypass.example")
-	t.Setenv("REQUEST_METHOD", "")
 	requests := make(chan string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Proxy-Authorization") != "Basic Zml4dHVyZTpwYXNz" {

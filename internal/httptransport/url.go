@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// normalizePublicHTTPURL validates that raw is a public http(s) URL and
-// returns it in canonical form. Anything else is refused before dialing:
-// a model-supplied URL is untrusted input, and "fetch this URL" must not
-// become "probe my metadata service" or "hit this intranet host".
+// Normalize validates that raw is an http(s) URL and returns it in canonical
+// form. Anything else is refused before dialing: a model-supplied URL is
+// untrusted input, and "fetch this URL" must not become "probe my metadata
+// service" or "hit this intranet host".
 //
 // Rejected: backslashes, control characters and spaces, non-http(s)
 // schemes, userinfo (`user@host`), %-encoded hosts, localhost and
@@ -18,19 +18,12 @@ import (
 // including legacy inet_aton forms (`2130706433`, `0x7f.1`, `127.1`)
 // that parse to 127.0.0.1 but dodge string-prefix checks.
 //
-// check_url allows loopback (probing a just-started dev server on
-// localhost is its entire job) via normalizeLoopbackURL; everything else
-// uses this strict form.
-func normalizePublicHTTPURL(raw string) (string, error) {
-	return normalizeURL(raw, false)
-}
-
-// normalizeLoopbackURL is the check_url form: same rules, except
-// localhost and loopback literals are permitted. The result it returns
-// is still only a status plus a 512-byte prefix, never file contents, so
-// a permitted loopback probe cannot exfiltrate anything beyond "is it up".
-func normalizeLoopbackURL(raw string) (string, error) {
-	return normalizeURL(raw, true)
+// allowLoopback permits localhost and loopback literals for check_url,
+// which probes just-started dev servers. That result is still only a
+// status plus a bounded prefix, never file contents, so a permitted
+// loopback probe cannot exfiltrate anything beyond "is it up".
+func Normalize(raw string, allowLoopback bool) (string, error) {
+	return normalizeURL(raw, allowLoopback)
 }
 
 func normalizeURL(raw string, allowLoopback bool) (string, error) {
@@ -113,12 +106,8 @@ func parseIPLoose(host string) net.IP {
 		default:
 			_, err = fmt.Sscanf(p, "%d", &n)
 		}
-		if err != nil || n > 255 {
-			// The final part of a short form may hold up to 3 bytes
-			// (`127.1`); validate below after combining.
-			if err != nil {
-				return nil
-			}
+		if err != nil {
+			return nil
 		}
 		nums = append(nums, n)
 	}
@@ -185,9 +174,4 @@ func isReserved(ip net.IP) bool {
 	// IPv6 documentation prefix.
 	ip16 := ip.To16()
 	return ip16 != nil && ip16[0] == 0x20 && ip16[1] == 0x01 && ip16[2] == 0x0d && ip16[3] == 0xb8
-}
-
-// Normalize validates a public HTTP destination, optionally allowing loopback.
-func Normalize(raw string, allowLoopback bool) (string, error) {
-	return normalizeURL(raw, allowLoopback)
 }

@@ -95,6 +95,23 @@ func TestProbeConfigPrecedenceCacheAndDisabled(t *testing.T) {
 		t.Fatal("cancellation ignored")
 	}
 }
+
+func TestLoadValidatesPathsWithoutProbing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "applications.json")
+	r := &Resolver{ConfigPath: path}
+	for _, raw := range []string{
+		`{"applications":{"ffmpeg":{"path":"relative.exe"}}}`,
+		"{\"applications\":{\"ffmpeg\":{\"path\":\"/tmp/tool\\nname\"}}}",
+	} {
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Load(); err == nil {
+			t.Fatalf("loaded invalid config %s", raw)
+		}
+	}
+}
+
 func TestProbeMissingAndMalformedSettings(t *testing.T) {
 	r := &Resolver{ConfigPath: filepath.Join(t.TempDir(), "missing.json")}
 	t.Setenv("PATH", t.TempDir())

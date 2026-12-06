@@ -1,4 +1,7 @@
-// Package process runs child processes with bounded output, cancellation, and process-tree cleanup.
+// Package process runs finite native programs with bounded output, cancellation
+// and process-tree cleanup. Callers own authorization and working-directory
+// selection. It also provides process-tree lifecycle helpers for background
+// commands. GEKTOR's same-executable JSON workers use internal/subprocess.
 package process
 
 import (
