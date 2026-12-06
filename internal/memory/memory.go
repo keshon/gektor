@@ -4,7 +4,6 @@ package memory
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -49,9 +48,6 @@ type Entry struct {
 	Revision      int64
 }
 
-// Store owns its database connection; callers close it after use.
-type Store struct{ db *sql.DB }
-
 func DefaultDir() (string, error) {
 	dir := userdirs.Sub("memory")
 	if !filepath.IsAbs(dir) {
@@ -60,7 +56,8 @@ func DefaultDir() (string, error) {
 	return dir, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+// Close is a no-op; each operation opens and closes the store file.
+func (s *Store) Close() error { return nil }
 
 func canonicalWorkspace(workspace string) (string, error) {
 	if workspace == "" {
@@ -105,19 +102,6 @@ func validate(in Input, path string) (Input, error) {
 	return in, nil
 }
 
-func projectID(ctx context.Context, tx *sql.Tx, path string, scope Scope) (string, error) {
-	if scope == User {
-		return "", nil
-	}
-	id := rand.Text()
-	_, err := tx.ExecContext(ctx, `INSERT INTO projects(id,path) VALUES(?,?) ON CONFLICT(path) DO NOTHING`, id, path)
-	if err != nil {
-		return "", err
-	}
-	err = tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE path=?`, path).Scan(&id)
-	return id, err
-}
-
 func (s *Store) Add(ctx context.Context, workspace string, in Input) (Entry, bool, error) {
 	path, err := canonicalWorkspace(workspace)
 	if err != nil {
@@ -127,33 +111,48 @@ func (s *Store) Add(ctx context.Context, workspace string, in Input) (Entry, boo
 	if err != nil {
 		return Entry{}, false, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Entry{}, false, err
-	}
-	defer tx.Rollback()
-	project, err := projectID(ctx, tx, path, in.Scope)
-	if err != nil {
-		return Entry{}, false, err
-	}
-	existing, err := scanEntry(tx.QueryRowContext(ctx, entrySelect+` WHERE e.scope=? AND e.project_id=? AND e.text=? AND e.deleted=0`, in.Scope, project, in.Text))
-	if err == nil {
-		return existing, false, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return Entry{}, false, err
-	}
-	now := time.Now().UTC()
-	entry := Entry{ID: rand.Text(), Scope: in.Scope, Text: in.Text, ProjectID: project, SourceSession: in.SourceSession, SourceMessage: in.SourceMessage, Created: now, Updated: now, Revision: 1}
-	if project != "" {
-		entry.ProjectPath = path
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO entries(id,scope,project_id,text,source_session,source_message,created,updated,revision,deleted) VALUES(?,?,?,?,?,?,?,?,1,0)`, entry.ID, entry.Scope, project, entry.Text, entry.SourceSession, entry.SourceMessage, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
-	if err != nil {
-		return Entry{}, false, err
-	}
-	err = tx.Commit()
-	return entry, err == nil, err
+
+	var entry Entry
+	var created bool
+	err = s.withLock(ctx, func() error {
+		state, err := s.read()
+		if err != nil {
+			return err
+		}
+
+		project := state.projectID(path, in.Scope)
+		for _, record := range state.Entries {
+			if record.Scope == in.Scope && record.ProjectID == project && record.Text == in.Text {
+				entry = entryFrom(record, state.projectPaths())
+				return nil
+			}
+		}
+
+		now := time.Now().UTC().Round(0)
+		record := entryRecord{
+			ID:            rand.Text(),
+			Scope:         in.Scope,
+			ProjectID:     project,
+			Text:          in.Text,
+			SourceSession: in.SourceSession,
+			SourceMessage: in.SourceMessage,
+			Created:       now,
+			Updated:       now,
+			Revision:      1,
+		}
+		state.Entries = append(state.Entries, record)
+
+		err = s.write(state)
+		if err != nil {
+			return err
+		}
+
+		entry = entryFrom(record, state.projectPaths())
+		created = true
+		return nil
+	})
+
+	return entry, created, err
 }
 
 func (s *Store) List(ctx context.Context, workspace, query string) ([]Entry, error) {
@@ -161,23 +160,33 @@ func (s *Store) List(ctx context.Context, workspace, query string) ([]Entry, err
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, entrySelect+` WHERE e.deleted=0 AND (e.scope='user' OR p.path=?) ORDER BY CASE e.scope WHEN 'user' THEN 0 ELSE 1 END,e.created,e.id`, path)
+
+	err = ctx.Err()
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var entries []Entry
-	query = strings.ToLower(strings.TrimSpace(query))
-	for rows.Next() {
-		entry, scanErr := scanEntry(rows)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		if query == "" || strings.Contains(strings.ToLower(entry.Text), query) {
-			entries = append(entries, entry)
-		}
+
+	state, err := s.read()
+	if err != nil {
+		return nil, err
 	}
-	return entries, rows.Err()
+	state.sort()
+
+	projects := state.projectPaths()
+	query = strings.ToLower(strings.TrimSpace(query))
+	var entries []Entry
+	for _, record := range state.Entries {
+		if record.Scope == Project && (path == "" || projects[record.ProjectID] != path) {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(record.Text), query) {
+			continue
+		}
+
+		entries = append(entries, entryFrom(record, projects))
+	}
+
+	return entries, nil
 }
 
 func (s *Store) Update(ctx context.Context, workspace, id string, revision int64, in Input) (Entry, error) {
@@ -189,41 +198,49 @@ func (s *Store) Update(ctx context.Context, workspace, id string, revision int64
 	if err != nil {
 		return Entry{}, err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Entry{}, err
-	}
-	defer tx.Rollback()
-	entry, err := visibleEntry(ctx, tx, path, id)
-	if err != nil {
-		return Entry{}, err
-	}
-	if entry.Revision != revision {
-		return Entry{}, ErrConflict
-	}
-	project, err := projectID(ctx, tx, path, in.Scope)
-	if err != nil {
-		return Entry{}, err
-	}
-	var duplicate string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM entries WHERE scope=? AND project_id=? AND text=? AND deleted=0 AND id<>?`, in.Scope, project, in.Text, id).Scan(&duplicate)
-	if err == nil {
-		return Entry{}, fmt.Errorf("identical memory already exists: %s", duplicate)
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return Entry{}, err
-	}
-	entry.Scope, entry.Text, entry.ProjectID = in.Scope, in.Text, project
-	entry.ProjectPath = ""
-	if project != "" {
-		entry.ProjectPath = path
-	}
-	entry.Updated, entry.Revision = time.Now().UTC(), revision+1
-	_, err = tx.ExecContext(ctx, `UPDATE entries SET scope=?,project_id=?,text=?,updated=?,revision=? WHERE id=? AND revision=?`, entry.Scope, project, entry.Text, entry.Updated.Format(time.RFC3339Nano), entry.Revision, id, revision)
-	if err != nil {
-		return Entry{}, err
-	}
-	err = tx.Commit()
+
+	var entry Entry
+	err = s.withLock(ctx, func() error {
+		state, err := s.read()
+		if err != nil {
+			return err
+		}
+
+		index, err := state.visibleEntry(path, id)
+		if err != nil {
+			return err
+		}
+		if state.Entries[index].Revision != revision {
+			return ErrConflict
+		}
+
+		project := state.projectID(path, in.Scope)
+		for i, record := range state.Entries {
+			if i == index {
+				continue
+			}
+			if record.Scope == in.Scope && record.ProjectID == project && record.Text == in.Text {
+				return fmt.Errorf("identical memory already exists: %s", record.ID)
+			}
+		}
+
+		record := &state.Entries[index]
+		record.Scope = in.Scope
+		record.ProjectID = project
+		record.Text = in.Text
+		record.Updated = time.Now().UTC().Round(0)
+		record.Revision = revision + 1
+		updated := *record
+
+		err = s.write(state)
+		if err != nil {
+			return err
+		}
+
+		entry = entryFrom(updated, state.projectPaths())
+		return nil
+	})
+
 	return entry, err
 }
 
@@ -232,31 +249,24 @@ func (s *Store) Delete(ctx context.Context, workspace, id string, revision int64
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	entry, err := visibleEntry(ctx, tx, path, id)
-	if err != nil {
-		return err
-	}
-	if entry.Revision != revision {
-		return ErrConflict
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE entries SET deleted=1,revision=revision+1,updated=? WHERE id=? AND revision=?`, time.Now().UTC().Format(time.RFC3339Nano), id, revision)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
-}
 
-func visibleEntry(ctx context.Context, tx *sql.Tx, path, id string) (Entry, error) {
-	entry, err := scanEntry(tx.QueryRowContext(ctx, entrySelect+` WHERE e.id=? AND e.deleted=0 AND (e.scope='user' OR p.path=?)`, id, path))
-	if errors.Is(err, sql.ErrNoRows) {
-		return Entry{}, ErrNotFound
-	}
-	return entry, err
+	return s.withLock(ctx, func() error {
+		state, err := s.read()
+		if err != nil {
+			return err
+		}
+
+		index, err := state.visibleEntry(path, id)
+		if err != nil {
+			return err
+		}
+		if state.Entries[index].Revision != revision {
+			return ErrConflict
+		}
+
+		state.Entries = append(state.Entries[:index], state.Entries[index+1:]...)
+		return s.write(state)
+	})
 }
 
 // Reconnect moves a missing project's registry path without changing its ID.
@@ -299,30 +309,31 @@ func (s *Store) Reconnect(ctx context.Context, oldPath, newPath string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var id string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE path=?`, previous).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	var other string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM projects WHERE path=?`, next).Scan(&other)
-	if err == nil {
-		return fmt.Errorf("destination already has project memory; reconnect cannot merge projects")
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE projects SET path=? WHERE id=?`, next, id)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+
+	return s.withLock(ctx, func() error {
+		state, err := s.read()
+		if err != nil {
+			return err
+		}
+
+		index := -1
+		for i, project := range state.Projects {
+			if project.Path == previous {
+				index = i
+				break
+			}
+		}
+		if index < 0 {
+			return ErrNotFound
+		}
+
+		for _, project := range state.Projects {
+			if project.Path == next {
+				return fmt.Errorf("destination already has project memory; reconnect cannot merge projects")
+			}
+		}
+
+		state.Projects[index].Path = next
+		return s.write(state)
+	})
 }

@@ -2,9 +2,11 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -298,5 +300,84 @@ func TestScopeMovesAndDeletionPersistAcrossConnections(t *testing.T) {
 	snapshot, err := store.Snapshot(t.Context(), secondProject, DefaultBudget)
 	if err != nil || snapshot.Text != "" || snapshot.Omitted != 0 {
 		t.Fatalf("deleted entry recalled: %+v %v", snapshot, err)
+	}
+}
+
+func TestStoreFileIsReadableAndDeletionRemovesText(t *testing.T) {
+	directory := t.TempDir()
+	store, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	path := filepath.Join(directory, storeFile)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var empty storeState
+	err = json.Unmarshal(raw, &empty)
+	if err != nil || empty.Version != storeVersion || len(empty.Entries) != 0 {
+		t.Fatalf("initial store: %+v %v", empty, err)
+	}
+	if runtime.GOOS != "windows" {
+		info, statErr := os.Stat(path)
+		if statErr != nil {
+			t.Fatal(statErr)
+		}
+		if info.Mode().Perm() != 0600 {
+			t.Fatalf("store permissions = %o, want 600", info.Mode().Perm())
+		}
+	}
+	if _, err = os.Stat(filepath.Join(directory, "memory.sqlite")); !os.IsNotExist(err) {
+		t.Fatalf("sqlite file exists: %v", err)
+	}
+
+	entry, _, err := store.Add(t.Context(), "", Input{Scope: User, Text: "delete this explicit fact"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(path)
+	if err != nil || !strings.Contains(string(raw), entry.Text) {
+		t.Fatalf("saved text not readable: %v", err)
+	}
+
+	err = store.Delete(t.Context(), "", entry.ID, entry.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(path)
+	if err != nil || strings.Contains(string(raw), entry.Text) {
+		t.Fatalf("deleted text remains in the store file: %v", err)
+	}
+
+	files, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if file.Name() != storeFile && file.Name() != lockName {
+			t.Fatalf("unexpected memory storage entry: %s", file.Name())
+		}
+	}
+}
+
+func TestCorruptStoreFileIsRejected(t *testing.T) {
+	directory := t.TempDir()
+	err := os.WriteFile(filepath.Join(directory, storeFile), []byte("{"), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := OpenExisting(directory)
+	if err == nil || store != nil {
+		t.Fatalf("read corrupt store: %v %v", store, err)
+	}
+
+	store, err = Open(directory)
+	if err == nil || store != nil {
+		t.Fatalf("open corrupt store: %v %v", store, err)
 	}
 }
