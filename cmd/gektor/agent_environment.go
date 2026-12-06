@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 	"github.com/keshon/gektor/internal/tui"
@@ -31,10 +31,10 @@ func inspectLaunchBackend(ctx context.Context, client *app.Backend, o resolvedLa
 }
 
 // launchRunConfiguration prepares settings before choosing a frontend.
-func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, ...any)) (harness.Config, error) {
+func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, ...any)) (agentrun.Config, error) {
 	identity, warnings, err := app.CompileIdentity(app.IdentityOptions{Preset: selectedProfilePreset(o.selectedProfile), Name: selectedProfileName(o.selectedProfile), Persona: selectedProfilePersona(o.selectedProfile), User: o.userName, ShareUserName: profileSharesUserName(o.selectedProfile), System: o.systemPrompt, Post: o.postHistory, MaxTokens: o.maxTokens, ContextLimit: base.ContextLimit, Temperature: o.temperature})
 	if err != nil {
-		return harness.Config{}, err
+		return agentrun.Config{}, err
 	}
 	for _, warning := range warnings {
 		note("Identity warning: " + warning)
@@ -47,10 +47,10 @@ func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, 
 	env.BackendKind = o.backendKind
 	env.Stream = o.stream || o.tui
 	env.Rules = contentcheck.Secrets()
-	return harness.Config{Env: env, Task: o.task, Plan: o.plan, WorkflowRecipe: o.workflowRecipe, Verify: verificationCommand(o.verifyCmd, o.workspace), VerifyCommand: o.verifyCmd, ResumeAnswer: o.answer}, nil
+	return agentrun.Config{Env: env, Task: o.task, Plan: o.plan, WorkflowRecipe: o.workflowRecipe, Verify: verificationCommand(o.verifyCmd, o.workspace), VerifyCommand: o.verifyCmd, ResumeAnswer: o.answer}, nil
 }
 
-func tuiConfiguration(launch launchRequest, o resolvedLaunch, cfg harness.Config, history []llm.Message) tui.Config {
+func tuiConfiguration(launch launchRequest, o resolvedLaunch, cfg agentrun.Config, history []llm.Message) tui.Config {
 	return tui.Config{
 		StartScreen: o.tuiScreen,
 		AgentConfig: tui.AgentConfig{

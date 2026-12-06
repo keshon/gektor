@@ -10,7 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/harness"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/table"
@@ -20,7 +20,7 @@ import (
 // A queue window belongs to one session. Its rows keep their identity even
 // after consumption; those rows remain readable until the window closes.
 type inputQueue struct {
-	session   *harness.Session
+	session   *agentrun.Session
 	view      screen.TableID
 	stateFile string
 	entries   map[string]queueEntry
@@ -37,7 +37,7 @@ func (e queueEntry) readOnly() bool { return e.Received || e.missing }
 
 type inputQueueReturn struct{ queue *inputQueue }
 type inputQueueEdit struct {
-	session   *harness.Session
+	session   *agentrun.Session
 	stateFile string
 	dialog    screen.DialogID
 	form      pendingForm

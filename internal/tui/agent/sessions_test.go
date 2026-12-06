@@ -13,8 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/workspace"
 )
@@ -149,8 +149,8 @@ func sessionsTestModel(t *testing.T, entries []sessionEntry) *Model {
 	// Resume needs a session object for follow-ups; run.New validates
 	// a full Env, so tests stub the constructor (production always
 	// wires the real one in Run).
-	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
-		return &harness.Session{}, nil
+	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+		return &agentrun.Session{}, nil
 	}
 	return m
 }
@@ -248,7 +248,7 @@ func TestSessions_DeleteActiveUnloadsFirst(t *testing.T) {
 	dir := writeSessionState(t, filepath.Join(".gektor", "tasks"), "aaa", userHistory("live"))
 	m := sessionsTestModel(t, listSessionsIn(filepath.Join(".gektor", "tasks")))
 	m.stateFile = filepath.Join(dir, "state.json")
-	m.sess = &harness.Session{}
+	m.sess = &agentrun.Session{}
 	m.transcript.blocks = []block{answerBlock("old transcript")}
 
 	updated, _ := m.testUpdate(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
@@ -722,7 +722,7 @@ func TestOpeningSessionRevokesApprovalsOnlyAfterSuccess(t *testing.T) {
 	m := sessionsTestModel(t, nil)
 	m.approvals.Remember("write_file", "notes.txt")
 	m.approvals.SetFullAccess(true)
-	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
+	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
 		return nil, errors.New("cannot open")
 	}
 	entry := sessionEntry{dir: t.TempDir(), title: "Other"}
@@ -735,8 +735,8 @@ func TestOpeningSessionRevokesApprovalsOnlyAfterSuccess(t *testing.T) {
 		t.Fatal("failed open changed current access")
 	}
 
-	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
-		return &harness.Session{}, nil
+	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+		return &agentrun.Session{}, nil
 	}
 	_, err = m.activateSavedSession(entry, snapshot)
 	if err != nil {

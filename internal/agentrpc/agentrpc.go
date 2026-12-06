@@ -22,15 +22,15 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/permission"
 )
 
 // Config carries one prepared launch. Each request copies the complete run config.
 type Config struct {
-	Run        harness.Config
+	Run        agentrun.Config
 	Directory  string
 	Permission func(agent.Suspender) permission.Gate
 }
@@ -99,7 +99,7 @@ func Serve(ctx context.Context, d Config, in io.Reader, out io.Writer) error {
 	}
 
 	emitter := events.New(&lockedWriter{mu: &wmu, w: out})
-	hub := harness.NewGateHub(func(name string, fields map[string]any) {
+	hub := agentrun.NewGateHub(func(name string, fields map[string]any) {
 		emitter.Emit(name, fields)
 	})
 
@@ -265,7 +265,7 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-func serveRun(ctx context.Context, d Config, hub *harness.GateHub, emitter *events.Emitter, task string, imagePaths []string) (string, error) {
+func serveRun(ctx context.Context, d Config, hub *agentrun.GateHub, emitter *events.Emitter, task string, imagePaths []string) (string, error) {
 	if task == "" {
 		return "", fmt.Errorf("run needs a task")
 	}
@@ -298,7 +298,7 @@ func serveRun(ctx context.Context, d Config, hub *harness.GateHub, emitter *even
 	}
 
 	emitter.Emit("run_start", map[string]any{"task": task})
-	sess, err := harness.New(cfg)
+	sess, err := agentrun.New(cfg)
 	if err != nil {
 		return "", err
 	}

@@ -10,14 +10,14 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/harness"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
 func TestSendingMessageRestoresHistoryFollow(t *testing.T) {
 	m := scrollModel(t, 120, 30)
 	m.state = stRunning
-	m.sess = &harness.Session{}
+	m.sess = &agentrun.Session{}
 	m.transcript.Follow = false
 	m.transcript.Viewport.GotoTop()
 	m.input.SetValue("Continue with these requirements")

@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/roles"
@@ -176,8 +176,8 @@ func TestFreshSessionSchedulesTitleButForkKeepsItsName(t *testing.T) {
 				}
 				return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "Here is the answer"}}, nil
 			})}
-			m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
-				return harness.New(harness.Config{Env: m.baseEnv, Task: task, StateFile: stateFile, Images: images})
+			m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+				return agentrun.New(agentrun.Config{Env: m.baseEnv, Task: task, StateFile: stateFile, Images: images})
 			}
 			if fork {
 				m.seedHistory = []llm.Message{{Role: llm.RoleSystem, Content: "system"}, {Role: llm.RoleUser, Content: "Original request"}, {Role: llm.RoleAssistant, Content: "Original answer"}}

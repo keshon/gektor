@@ -1,14 +1,15 @@
-# Working on run sessions
+# Working on agent runs
 
-`harness` runs prepared task roles for CLI, TUI, and RPC. It owns run/resume
+`agentrun` runs prepared task roles for CLI, TUI, and RPC. It owns run/resume
 coordination and reporting; callers own the workspace, model client, frontend,
-and operator transport.
+and operator transport. Service composition stays in `internal/app`.
 
 ## Reading path
 
-- `harness.go`: public configuration, `Session`, and construction; start here.
+- `agentrun.go`: public configuration, `Session`, and construction; start here.
   Each session owns its inbox and question budget.
 - `session.go`: select a role, run or resume, then report the measured outcome.
+- `frontend_events.go`: adapt agent facts into outcome, step, and usage events.
 - `observer.go`: translate low-level Agent observations into existing events,
   attribute nudge replies, and invoke launch observers after event delivery.
 - `diagnostics.go`: open a metadata-only run log, coalesce progress, rotate it,
@@ -31,6 +32,6 @@ Diagnostics failures are best effort. The run owns `diagnosticLog.Close`, called
 after publishers have stopped; closing restores the original frontend sink.
 Keep sensitive text and arguments out of the metadata log.
 
-Run `go test ./internal/harness` and use `-race` for delivery or lifetime changes.
+Run `go test ./internal/agentrun` and use `-race` for delivery or lifetime changes.
 API changes also require CLI, TUI, RPC, roles, and event tests. Follow the updated
 [Go style skill](../../.agents/skills/go-style/SKILL.md).

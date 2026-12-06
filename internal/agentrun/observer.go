@@ -1,4 +1,4 @@
-package harness
+package agentrun
 
 import (
 	"github.com/keshon/gektor/internal/agent"

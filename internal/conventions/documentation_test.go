@@ -190,12 +190,12 @@ func TestDocumentationRejectsMissingSourcePaths(t *testing.T) {
 			t.Errorf("%q rejected: %v", path, missing)
 		}
 	}
-	for _, path := range []string{"internal/harness", "cmd/missing/main.go", "absent.go", "internal/example/*.txt"} {
+	for _, path := range []string{"internal/missing", "cmd/missing/main.go", "absent.go", "internal/example/*.txt"} {
 		if missing := missingDocPaths(root, "`"+path+"`"); len(missing) != 1 {
 			t.Errorf("%q not rejected: %v", path, missing)
 		}
 	}
-	if err := checkPackagePath(root, "harness"); err == nil {
+	if err := checkPackagePath(root, "missing"); err == nil {
 		t.Fatal("missing package accepted by layer rule")
 	}
 	if err := checkPackagePath(root, "example"); err != nil {

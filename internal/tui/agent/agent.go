@@ -19,10 +19,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/mcpmanager"
 	"github.com/keshon/gektor/internal/permission"
@@ -55,7 +55,7 @@ const (
 	unlimitedSteps = config.UnlimitedSteps
 )
 
-type eventMsg harness.Event
+type eventMsg agentrun.Event
 
 type doneMsg struct {
 	answer string
@@ -114,13 +114,13 @@ type Model struct {
 	progressStarted    time.Time
 	evaluation         *evaluationJob
 	gateDraft          string
-	events             chan harness.Event
-	hub                *harness.GateHub
+	events             chan agentrun.Event
+	hub                *agentrun.GateHub
 	cancel             context.CancelFunc
 	// base spawns one context per run: an interrupted run's cancelled
 	// context must never leak into the next turn.
 	base  context.Context
-	sess  *harness.Session
+	sess  *agentrun.Session
 	state runState
 	gate  string
 	steps int
@@ -159,7 +159,7 @@ type Model struct {
 	ws *workspace.Workspace
 	// newSession builds a session for a fresh task (first run and
 	// /new). Follow-ups reuse the running session via Resume.
-	newSession func(task, stateFile string, images []string) (*harness.Session, error)
+	newSession func(task, stateFile string, images []string) (*agentrun.Session, error)
 	// retryRun restarts the last turn on the update loop, taking fresh service
 	// snapshots before starting workers. Set by startRun, gated by runErr.
 	retryRun func()
@@ -323,7 +323,7 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 	events := m.events
 	m.send = func(msg tea.Msg) {
 		select {
-		case events <- harness.Event{Name: "_ui", Fields: map[string]any{"message": msg}}:
+		case events <- agentrun.Event{Name: "_ui", Fields: map[string]any{"message": msg}}:
 		case <-uiCtx.Done():
 		}
 	}
@@ -460,8 +460,8 @@ func (m *Model) Finish(quit bool) (string, error) {
 
 // newModel assembles the terminal state and its production session factory.
 func newModel(uiCtx context.Context, cfg Config) *Model {
-	eventsCh := make(chan harness.Event, 256)
-	hub := harness.NewGateHub(func(name string, fields map[string]any) {
+	eventsCh := make(chan agentrun.Event, 256)
+	hub := agentrun.NewGateHub(func(name string, fields map[string]any) {
 		select {
 		case eventsCh <- gateEvent(name, fields):
 		case <-uiCtx.Done():
@@ -537,8 +537,8 @@ func newModel(uiCtx context.Context, cfg Config) *Model {
 		m.steering = true
 	}
 
-	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
-		return harness.New(harness.Config{
+	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+		return agentrun.New(agentrun.Config{
 			Env:           m.sessionEnv(),
 			Task:          task,
 			Plan:          m.plan,
@@ -564,11 +564,11 @@ func newModel(uiCtx context.Context, cfg Config) *Model {
 	return m
 }
 
-func gateEvent(name string, fields map[string]any) harness.Event {
+func gateEvent(name string, fields map[string]any) agentrun.Event {
 	prompt, _ := fields["prompt"].(string)
 	tool, _ := fields["tool"].(string)
 	resource, _ := fields["resource"].(string)
-	return harness.Event{Name: name, Fields: map[string]any{
+	return agentrun.Event{Name: name, Fields: map[string]any{
 		"kind": fields["kind"], "prompt": prompt, "tool": tool, "resource": resource,
 	}}
 }
@@ -622,7 +622,7 @@ func waitEvents(m *Model) tea.Cmd {
 		if m.base != nil {
 			stopped = m.base.Done()
 		}
-		var ev harness.Event
+		var ev agentrun.Event
 		select {
 		case value, ok := <-m.events:
 			if !ok {

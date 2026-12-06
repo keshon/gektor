@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/harness"
 )
 
 func TestDraftToolsetsBecomeInitialConversationState(t *testing.T) {
@@ -33,7 +33,7 @@ func TestDraftToolsetsBecomeInitialConversationState(t *testing.T) {
 		}
 	}
 	want := m.drafts[""].tools.Capabilities
-	m.newSession = func(task, path string, images []string) (*harness.Session, error) {
+	m.newSession = func(task, path string, images []string) (*agentrun.Session, error) {
 		snapshot, err := conversation.Load(path)
 		if err != nil {
 			t.Fatal(err)

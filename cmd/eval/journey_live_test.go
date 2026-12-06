@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	"github.com/keshon/gektor/internal/workspace"
@@ -164,14 +164,14 @@ func TestLiveJourney(t *testing.T) {
 	env.Model = facts.Model
 	env.MaxSteps = journeyRepairSteps
 	env.WorkflowDir = workflowStoreDir(ws)
-	cfg := harness.Config{
+	cfg := agentrun.Config{
 		Env:           env,
 		Task:          probe.Task,
 		StateFile:     filepath.Join(dir, "repair.state.json"),
 		VerifyCommand: "go test ./...",
 		Verify:        func(ctx context.Context) (string, error) { return RunShellCommand(ctx, "go test ./...", work) },
 	}
-	session, err := harness.New(cfg)
+	session, err := agentrun.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

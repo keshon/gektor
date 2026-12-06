@@ -8,7 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/keshon/gektor/internal/harness"
+	"github.com/keshon/gektor/internal/agentrun"
 )
 
 // A session-restarting command used to push an overlay that drew nothing,
@@ -21,7 +21,7 @@ func restartModel(t *testing.T) *Model {
 	t.Helper()
 	m := sizeModel(t, testModel())
 	m.state = stDone
-	m.sess = &harness.Session{}
+	m.sess = &agentrun.Session{}
 	return m
 }
 

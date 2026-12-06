@@ -6,19 +6,19 @@ import (
 	"io"
 	"strings"
 
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 )
 
-func runAgentCLI(ctx context.Context, o resolvedLaunch, cfg harness.Config, forkHistory []llm.Message, emitter *events.Emitter, noteW io.Writer, note func(string, ...any)) error {
+func runAgentCLI(ctx context.Context, o resolvedLaunch, cfg agentrun.Config, forkHistory []llm.Message, emitter *events.Emitter, noteW io.Writer, note func(string, ...any)) error {
 	cfg.AskPrompt = func(question string) string {
 		return fmt.Sprintf("\n[paused — state saved at %s]\n[resume: gektor -resume %s -answer \"%s\"]\n\n[agent asks] %s", cfg.StateFile, cfg.StateFile, "your answer", question)
 	}
 	observeAgentCLI(&cfg, o, emitter, noteW, note)
-	sess, err := harness.New(cfg)
+	sess, err := agentrun.New(cfg)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func runAgentCLI(ctx context.Context, o resolvedLaunch, cfg harness.Config, fork
 	return err
 }
 
-func observeAgentCLI(cfg *harness.Config, o resolvedLaunch, emitter *events.Emitter, output io.Writer, note func(string, ...any)) {
+func observeAgentCLI(cfg *agentrun.Config, o resolvedLaunch, emitter *events.Emitter, output io.Writer, note func(string, ...any)) {
 	observer := &cliObserver{
 		outputMode: o.outputMode,
 		logMax:     o.logMax,

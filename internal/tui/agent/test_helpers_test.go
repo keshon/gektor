@@ -13,11 +13,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 	"github.com/keshon/gektor/internal/tui/settings"
@@ -32,7 +32,7 @@ func testModel() *Model {
 		chrome:       &screen.Controls{},
 		sessionsRoot: userdirs.Sub("tasks"),
 		events:       make(chan events.Event, 16),
-		hub:          harness.NewGateHub(nil),
+		hub:          agentrun.NewGateHub(nil),
 		cancel:       func() {},
 		started:      time.Now(),
 		styles:       defaultStyles(),
@@ -138,7 +138,7 @@ func openPermissionGate(t *testing.T) (*Model, chan agent.SuspendReply) {
 	return mm, answered
 }
 
-func waitPending(t *testing.T, hub *harness.GateHub) {
+func waitPending(t *testing.T, hub *agentrun.GateHub) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for !hub.HasPending() && time.Now().Before(deadline) {
@@ -237,8 +237,8 @@ func settingsModel(t *testing.T) *Model {
 	}
 	m.wsRoot = ws.Root()
 	m.baseEnv = roles.Env{Client: client, WS: ws, MaxTokens: 100, ContextLimit: 1000}
-	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
-		return harness.New(harness.Config{Env: m.sessionEnv(), Task: task, StateFile: stateFile, Plan: m.plan, Images: images})
+	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
+		return agentrun.New(agentrun.Config{Env: m.sessionEnv(), Task: task, StateFile: stateFile, Plan: m.plan, Images: images})
 	}
 	id, _, err := app.CompileIdentity(app.IdentityOptions{Preset: profile.Identity.PromptPreset, Name: profile.Identity.Name, Persona: profile.Identity.UserPersona, User: profile.Identity.UserName, System: profile.Identity.SystemPrompt, Post: profile.Identity.PostHistory, MaxTokens: profile.Generation.MaxTokens, ContextLimit: profile.Generation.ContextLimit, Temperature: profile.Generation.Temperature})
 	if err != nil {

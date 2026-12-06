@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/app"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/tui/settings"
 )
 
@@ -105,7 +105,7 @@ func TestFailedSessionSwitchRetainsCurrentAgentState(t *testing.T) {
 			m.sessions.Cursor = i
 		}
 	}
-	m.newSession = func(string, string, []string) (*harness.Session, error) {
+	m.newSession = func(string, string, []string) (*agentrun.Session, error) {
 		return nil, errors.New("cannot construct session")
 	}
 

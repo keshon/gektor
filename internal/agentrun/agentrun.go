@@ -1,10 +1,10 @@
-// Package harness is the programmatic way to run the agent: a Session that
-// emits the same events -mode json prints, and answers gates through a
-// Suspender instead of stdin. CLI, TUI and stdio RPC all build on it.
+// Package agentrun runs prepared agent sessions for CLI, TUI and stdio RPC.
+// A Session emits the same events -mode json prints and answers gates through a
+// Suspender instead of stdin. Service composition stays in internal/app.
 //
 // Events retain their Go values in process; wire adapters serialize the same
 // event fields at the JSONL boundary.
-package harness
+package agentrun
 
 import (
 	"context"
@@ -20,7 +20,7 @@ import (
 // not have to import the wire package for one type; events owns it.
 type Event = events.Event
 
-// Config wires one session. Everything the harness needs comes
+// Config wires one session. Everything the session needs comes
 // from Env (client, workspace, tools, policy, budgets); Session adds
 // the task, the event sink, and the gate transport.
 type Config struct {

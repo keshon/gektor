@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/harness"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/roles"
 )
 
@@ -38,12 +38,12 @@ func sessionModel(t *testing.T) (*Model, *[]roles.Env) {
 	t.Helper()
 	m := sizeModel(t, testModel())
 	m.state = stDone
-	m.sess = &harness.Session{}
+	m.sess = &agentrun.Session{}
 	m.limit = 16384
 	var built []roles.Env
-	m.newSession = func(task, stateFile string, images []string) (*harness.Session, error) {
+	m.newSession = func(task, stateFile string, images []string) (*agentrun.Session, error) {
 		built = append(built, m.sessionEnv())
-		return &harness.Session{}, nil
+		return &agentrun.Session{}, nil
 	}
 	return m, &built
 }

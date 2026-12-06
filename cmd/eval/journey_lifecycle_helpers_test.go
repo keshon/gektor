@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 )
 
@@ -26,7 +26,7 @@ type questionCheckpoint struct {
 // interruptJourneyAtQuestion copies the actual pending on-disk checkpoint, then
 // cancels and joins the run. This measures checkpoint recovery, not an OS crash.
 // A missing question or failed checkpoint is an error, never a synthesized pause.
-func interruptJourneyAtQuestion(ctx context.Context, cfg harness.Config, priorHistory []llm.Message, checkpointPath string) (questionCheckpoint, error) {
+func interruptJourneyAtQuestion(ctx context.Context, cfg agentrun.Config, priorHistory []llm.Message, checkpointPath string) (questionCheckpoint, error) {
 	var checkpoint questionCheckpoint
 	source, target, err := journeyStatePaths(cfg, checkpointPath)
 	if err != nil {
@@ -65,7 +65,7 @@ func interruptJourneyAtQuestion(ctx context.Context, cfg harness.Config, priorHi
 		checkpoint = questionCheckpoint{SourceStateFile: source, Path: target, CallID: callID, Question: question, SHA256: digest}
 		return agent.SuspendReply{}, context.Canceled
 	}
-	session, err := harness.New(cfg)
+	session, err := agentrun.New(cfg)
 	if err != nil {
 		return checkpoint, err
 	}
@@ -93,7 +93,7 @@ func interruptJourneyAtQuestion(ctx context.Context, cfg harness.Config, priorHi
 // resumeJourneyQuestion preserves the captured checkpoint and cancelled archive.
 // The caller supplies a separate destination, operator answer, and new task.
 // Model and verification failures are returned with the measured report intact.
-func resumeJourneyQuestion(ctx context.Context, cfg harness.Config, checkpoint questionCheckpoint) (string, agent.RunReport, error) {
+func resumeJourneyQuestion(ctx context.Context, cfg agentrun.Config, checkpoint questionCheckpoint) (string, agent.RunReport, error) {
 	destination, preserved, err := journeyStatePaths(cfg, checkpoint.Path)
 	if err != nil {
 		return "", agent.RunReport{}, err
@@ -124,7 +124,7 @@ func resumeJourneyQuestion(ctx context.Context, cfg harness.Config, checkpoint q
 		return "", agent.RunReport{}, err
 	}
 	cfg.StateFile, cfg.Env.StateDir = destination, ""
-	session, err := harness.New(cfg)
+	session, err := agentrun.New(cfg)
 	if err != nil {
 		return "", agent.RunReport{}, err
 	}
@@ -132,7 +132,7 @@ func resumeJourneyQuestion(ctx context.Context, cfg harness.Config, checkpoint q
 	return answer, session.Report(), err
 }
 
-func journeyStatePaths(cfg harness.Config, checkpointPath string) (string, string, error) {
+func journeyStatePaths(cfg agentrun.Config, checkpointPath string) (string, string, error) {
 	if strings.TrimSpace(cfg.StateFile) == "" || strings.TrimSpace(checkpointPath) == "" {
 		return "", "", fmt.Errorf("journey needs separate run and checkpoint state files")
 	}

@@ -10,7 +10,7 @@ availability, instructions, permissions, and execution limits agree.
 interface. `agent` therefore cannot import `tools` without a cycle, but each
 frontend and evaluation still needs one assembled agent with the same tools,
 stance, policy, and limits. When callers assembled their own roles, they drifted:
-one harness lacked `ask_user` and `delegate_task` while the shipping CLI had both,
+one role lacked `ask_user` and `delegate_task` while the shipping CLI had both,
 so it exercised a different agent than the one users run. `roles` is the single
 task-agent construction owner; `retrospective` remains the separate owner for its
 isolated archive reviewer.

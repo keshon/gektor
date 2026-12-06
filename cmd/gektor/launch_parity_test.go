@@ -12,8 +12,8 @@ import (
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agentrpc"
+	"github.com/keshon/gektor/internal/agentrun"
 	"github.com/keshon/gektor/internal/events"
-	"github.com/keshon/gektor/internal/harness"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
@@ -197,7 +197,7 @@ func TestCLIForkOfPausedQuestionPreservesNewTurn(t *testing.T) {
 	defer ws.Close()
 	client := &forkClient{}
 	image := filepath.Join(ws.Root(), "new.png")
-	cfg := harness.Config{
+	cfg := agentrun.Config{
 		Env:  roles.Env{Client: client, WS: ws, Vision: true},
 		Task: "NEW FORK INSTRUCTION", Images: []string{image}, StateFile: filepath.Join(t.TempDir(), "state.json"),
 		ResumeAnswer: "must not answer the old question",
