@@ -6,6 +6,10 @@ resolves the user's `.gektor/memory` directory and rejects relative home-path
 fallbacks. `Open` creates the directory and an empty store. `OpenExisting` returns
 nil when no store file exists, without creating a directory.
 
+The JSON store does not import `memory.sqlite`. If you need facts from an older
+installation, keep a backup of the database, read it with the older GEKTOR
+version, and re-add the facts you want in the JSON store.
+
 `memory.go` contains scoped reads and expected-revision writes. `storage.go` owns
 the versioned JSON file, project registry and cross-process lock. Writes replace
 the file through a synced temporary file while `internal/filelock` serializes
