@@ -216,8 +216,7 @@ func (m *Model) toolPreferencesRestart() (*ModeChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	snapshot.Preferences = preferences
-	return snapshot, nil
+	return &ModeChange{RetainedSession: snapshot, Preferences: preferences}, nil
 }
 
 func (m *Model) applyExecutablePreference(name string, values map[string]string) error {

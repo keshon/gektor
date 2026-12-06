@@ -14,6 +14,7 @@ import (
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
+	agentui "github.com/keshon/gektor/internal/tui/agent"
 	"github.com/keshon/gektor/internal/workspace"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/components/form"
@@ -58,7 +59,7 @@ func settingsModelWithHistory(t *testing.T, preferences *config.Preferences, ext
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	return m
 }
-func snapshotOf(m *Model) *ModeChange                             { snapshot, _ := m.agent.Snapshot(); return snapshot }
+func snapshotOf(m *Model) agentui.RetainedSession                 { snapshot, _ := m.agent.Snapshot(); return snapshot }
 func stateFileOf(m *Model) string                                 { return filepath.Join(snapshotOf(m).Directory, "state.json") }
 func draftOf(m *Model) string                                     { return snapshotOf(m).Draft }
 func (m *Model) applyForm()                                       { m.syncPresentation(); m.chrome.ApplyForm(); m.settleControls() }

@@ -287,7 +287,7 @@ func TestApplicationHistorySearchUsesSameOpeningPath(t *testing.T) {
 	assignSavedWorkspace(t, path, m.wsRoot)
 	m.sessions = &sessionsState{entries: []sessionEntry{{dir: filepath.Dir(path), title: "title", historyMatch: true, matchMessage: target}}}
 	m.openSelected()
-	if m.modeChange != nil || m.sess == nil || m.transcript.Follow || !strings.Contains(ansi.Strip(m.transcript.Viewport.View()), "UNIQUE_HISTORY_MATCH") {
+	if len(m.TakeRequests()) != 0 || m.sess == nil || m.transcript.Follow || !strings.Contains(ansi.Strip(m.transcript.Viewport.View()), "UNIQUE_HISTORY_MATCH") {
 		t.Fatal("application opening lost match or restarted services")
 	}
 }

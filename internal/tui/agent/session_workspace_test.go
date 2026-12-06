@@ -11,9 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/agent/runner"
-	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
-	"github.com/keshon/gektor/internal/tui/settings"
 )
 
 func TestWorkspaceFilterKeepsGlobalEntries(t *testing.T) {
@@ -75,11 +73,9 @@ func TestWorkspaceSwitchKeepsSourceAndTargetDrafts(t *testing.T) {
 	assignSavedWorkspace(t, filepath.Join(target, "state.json"), t.TempDir())
 	m.drafts = Drafts{filepath.Join(target, "state.json"): {text: "target draft", images: []string{"target.png"}}}
 	m.sessions = &sessionsState{entries: []sessionEntry{{dir: target}}}
-	if m.openSelected() == nil {
-		t.Fatal("no relaunch")
-	}
+	request := openWorkspaceRequest(t, m)
 	next := settingsModel(t)
-	next.drafts = m.modeChange.Drafts
+	next.drafts = request.Session.Drafts
 	next.stateFile = filepath.Join(target, "state.json")
 	next.restoreDraft()
 	if next.input.Value() != "target draft" || next.draftImages[0] != "target.png" {
@@ -134,7 +130,7 @@ func TestUnavailableWorkspaceRecoveryDoesNotFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.sessions = &sessionsState{entries: []sessionEntry{{dir: dir}}}
-	if m.openSelected() != nil || m.modeChange != nil || !strings.Contains(m.sessions.flash, "CTRL+W") {
+	if m.openSelected() != nil || len(m.TakeRequests()) != 0 || !strings.Contains(m.sessions.flash, "CTRL+W") {
 		t.Fatal("missing workspace fell back")
 	}
 }
@@ -172,22 +168,34 @@ func TestOpenSessionRestoresWorkspaceOrReportsMissing(t *testing.T) {
 	if err := snapshot.Save(filepath.Join(dir, "state.json")); err != nil {
 		t.Fatal(err)
 	}
-	m.application = &settings.Application{Preferences: config.Preferences{Workspace: m.wsRoot}}
 	m.sessions = &sessionsState{entries: []sessionEntry{{dir: dir, title: "saved"}}}
-	if cmd := m.openSelected(); cmd == nil {
-		t.Fatal("no workspace relaunch")
+	request := openWorkspaceRequest(t, m)
+	if request.Workspace != root || request.Session.Directory != dir {
+		t.Fatalf("wrong workspace request: %+v", request)
 	}
-	if m.modeChange == nil || m.modeChange.Preferences.Workspace != root || m.modeChange.Directory != dir {
-		t.Fatalf("wrong relaunch: %+v", m.modeChange)
-	}
-	m.modeChange = nil
 	snapshot.Workspace = filepath.Join(root, "missing")
 	if err := snapshot.Save(filepath.Join(dir, "state.json")); err != nil {
 		t.Fatal(err)
 	}
-	if cmd := m.openSelected(); cmd != nil || m.modeChange != nil || !strings.Contains(m.sessions.flash, "CTRL+W") {
+	if cmd := m.openSelected(); cmd != nil || len(m.TakeRequests()) != 0 || !strings.Contains(m.sessions.flash, "CTRL+W") {
 		t.Fatal("missing workspace silently restored")
 	}
+}
+
+func openWorkspaceRequest(t *testing.T, m *Model) OpenSessionInWorkspace {
+	t.Helper()
+	if m.openSelected() != nil {
+		t.Fatal("Agent issued its own command for a cross-workspace open")
+	}
+	requests := m.TakeRequests()
+	if len(requests) != 1 {
+		t.Fatalf("want one workspace request, got %v", requests)
+	}
+	request, ok := requests[0].(OpenSessionInWorkspace)
+	if !ok {
+		t.Fatalf("wrong request: %T", requests[0])
+	}
+	return request
 }
 
 func TestWorkspaceReassignmentRequiresConfirmation(t *testing.T) {

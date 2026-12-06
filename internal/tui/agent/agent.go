@@ -96,7 +96,6 @@ type Model struct {
 	// only route to the profile, so a nil value means "not configurable"
 	// rather than "defaulted".
 	config      *app.PreparedProfile
-	modeChange  *ModeChange
 	seedHistory []llm.Message
 
 	nextRuns            []inbox.QueuedInput
@@ -440,11 +439,8 @@ func (m *Model) workerCommand(work tea.Cmd) tea.Cmd {
 	}
 }
 
-// Finish persists local preferences and returns the completed run or relaunch request.
+// Finish persists local preferences and returns the completed run.
 func (m *Model) Finish(quit bool) (string, error) {
-	if m.modeChange != nil {
-		return "", m.modeChange
-	}
 	if err := m.savePreferences(); err != nil {
 		return "", err
 	}

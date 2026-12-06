@@ -59,7 +59,9 @@ responsibilities have matching file names, without requiring identical APIs.
   are not rewritten.
 - Service-changing settings require both screens to be idle. Relaunch preserves
   conversation history and drafts; retained unsaved Workflow work blocks it.
-  Appearance does not require relaunch. Workspace changes remain explicit.
+  Appearance does not require relaunch. When a saved session belongs to another
+  workspace, Agent sends its retained state to the parent. The parent applies
+  relaunch policy and builds the launch payload without reassigning that session.
 - Agent sessions publish through `agent.sessionEventQueue`, an `events.Sink`
   over the existing screen queue. The screen owns its cancellation; closing a
   screen must release blocked publishers without closing a caller-owned queue.

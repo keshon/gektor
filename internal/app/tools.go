@@ -53,7 +53,7 @@ func Toolsets(packages []extension.PackageInfo, sources []*extension.Capability,
 			continue
 		}
 		exposure := extension.Lazy
-		if source.Eager {
+		if source.Eager() {
 			exposure = extension.Eager
 		}
 		name := source.ID

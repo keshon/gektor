@@ -37,7 +37,8 @@ func TestManagedLifecycleIsUniform(t *testing.T) {
 				}
 				defer manager.Close()
 				loads, calls, closes := 0, 0, 0
-				source := &extension.Capability{ID: "service", Description: "Fixture service", Eager: onLoad}
+				source := &extension.Capability{ID: "service", Description: "Fixture service"}
+				source.SetEager(onLoad)
 				if bundled {
 					err = manager.RegisterBundled(source)
 				} else {
@@ -55,7 +56,7 @@ func TestManagedLifecycleIsUniform(t *testing.T) {
 				if _, err = manager.Connect(t.Context(), "service"); err != nil {
 					t.Fatal(err)
 				}
-				if source.Eager != onLoad || calls != 0 || loads != 1 {
+				if source.Eager() != onLoad || calls != 0 || loads != 1 {
 					t.Fatal("connect changed exposure or called a tool")
 				}
 				a := &extension.Capabilities{Registry: agent.NewRegistry(), Sources: manager.Sources()}
@@ -69,7 +70,7 @@ func TestManagedLifecycleIsUniform(t *testing.T) {
 				if err = manager.Disconnect("service"); err != nil {
 					t.Fatal(err)
 				}
-				if source.Eager != onLoad {
+				if source.Eager() != onLoad {
 					t.Fatal("disconnect changed exposure")
 				}
 				resumed := &extension.Capabilities{Registry: agent.NewRegistry(), Sources: manager.Sources()}
@@ -148,6 +149,36 @@ func managedCaseName(bundled, onLoad bool) string {
 	return origin + "/" + loading
 }
 
+func TestBundledExposureCanBeReadDuringConfigure(t *testing.T) {
+	root := t.TempDir()
+	manager, err := New(filepath.Join(root, "mcp"), root, filepath.Join(root, "credentials"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	source := &extension.Capability{ID: "fixture"}
+	if err := manager.RegisterBundled(source); err != nil {
+		t.Fatal(err)
+	}
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		for range 100 {
+			source.Eager()
+		}
+	}()
+	for i := range 100 {
+		err = manager.Configure(Server{ID: source.ID, Enabled: true, OnLoad: i%2 == 1})
+		if err != nil {
+			break
+		}
+	}
+	<-readerDone
+	if err != nil || !source.Eager() {
+		t.Fatal("final exposure was not published", err)
+	}
+}
+
 func TestConnectKeepsStatusReadableAndExposureOnFailure(t *testing.T) {
 	root := t.TempDir()
 	manager, err := New(filepath.Join(root, "mcp"), root, filepath.Join(root, "credentials"), nil)
@@ -156,7 +187,7 @@ func TestConnectKeepsStatusReadableAndExposureOnFailure(t *testing.T) {
 	}
 	defer manager.Close()
 	started, release := make(chan struct{}), make(chan struct{})
-	source := &extension.Capability{ID: "fixture", Eager: true, Load: func(ctx context.Context, _ func(string)) ([]agent.Tool, error) {
+	source := &extension.Capability{ID: "fixture", Load: func(ctx context.Context, _ func(string)) ([]agent.Tool, error) {
 		close(started)
 		select {
 		case <-release:
@@ -165,18 +196,24 @@ func TestConnectKeepsStatusReadableAndExposureOnFailure(t *testing.T) {
 			return nil, ctx.Err()
 		}
 	}}
+	source.SetEager(true)
 	if err = manager.RegisterBundled(source); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() { _, err := manager.Connect(t.Context(), "fixture"); done <- err }()
 	<-started
-	listed := make(chan []Status, 1)
-	go func() { listed <- manager.List() }()
+	readable := make(chan bool, 1)
+	go func() {
+		statuses := manager.List()
+		readable <- source.Eager() && len(statuses) == 1 && statuses[0].State == "connecting"
+	}()
 	select {
-	case statuses := <-listed:
-		if statuses[0].State != "connecting" {
-			t.Fatal(statuses)
+	case ok := <-readable:
+		if !ok {
+			close(release)
+			<-done
+			t.Fatal("status or exposure changed during discovery")
 		}
 	case <-time.After(time.Second):
 		close(release)
@@ -188,7 +225,7 @@ func TestConnectKeepsStatusReadableAndExposureOnFailure(t *testing.T) {
 		t.Fatal("missing connection failure")
 	}
 	status := manager.List()[0]
-	if !source.Eager || !status.OnLoad || status.State != "failed" || status.Error == "" {
+	if !source.Eager() || !status.OnLoad || status.State != "failed" || status.Error == "" {
 		t.Fatal("failure changed exposure or lost diagnostic", status)
 	}
 }

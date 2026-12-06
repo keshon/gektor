@@ -63,7 +63,11 @@ func (m *Model) removeNext(index int) llm.Message {
 func (m *Model) advanceNextRuns() tea.Cmd {
 	m.nextRunsAfterDialog = false
 	for m.hasQueued() && m.state == stDone {
-		canAdvance := !m.mcpBusy && !m.clipboardBusy && !m.quit && m.modeChange == nil &&
+		switchingWorkspace := slices.ContainsFunc(m.requests, func(msg tea.Msg) bool {
+			_, ok := msg.(OpenSessionInWorkspace)
+			return ok
+		})
+		canAdvance := !m.mcpBusy && !m.clipboardBusy && !m.quit && !switchingWorkspace &&
 			strings.TrimSpace(m.input.Value()) == "" && len(m.draftImages) == 0
 		if !canAdvance {
 			break

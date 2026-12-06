@@ -7,20 +7,21 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
-// ModeChange carries preferences and retained Agent input into a new launch.
-// It is returned as an error to the application's relaunch loop.
-type ModeChange struct {
-	Preferences       config.Preferences
-	History           []llm.Message
-	Draft             string
-	Images            []string
-	Drafts            Drafts
-	Directory         string
-	KeepAct           bool
-	ReassignWorkspace bool
+// RetainedSession holds the conversation and input needed to reopen Agent.
+type RetainedSession struct {
+	History   []llm.Message
+	Draft     string
+	Images    []string
+	Drafts    Drafts
+	Directory string
+	KeepAct   bool
 }
 
-func (m *ModeChange) Error() string { return "application settings changed" }
+// OpenSessionInWorkspace asks the application to open a saved session in its workspace.
+type OpenSessionInWorkspace struct {
+	Workspace string
+	Session   RetainedSession
+}
 
 func (m *Model) sessionDirectory() string {
 	if m.stateFile == "" {

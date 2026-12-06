@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	mediaapps "github.com/keshon/gektor/internal/capabilities/media/apps"
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/tui/agent"
 	"github.com/keshon/gektor/internal/tui/settings"
 )
@@ -26,7 +27,13 @@ type Config struct {
 type Application = settings.Application
 
 // ModeChange carries settings and retained conversation state into a new launch.
-type ModeChange = agent.ModeChange
+type ModeChange struct {
+	agent.RetainedSession
+	Preferences       config.Preferences
+	ReassignWorkspace bool
+}
+
+func (m *ModeChange) Error() string { return "application settings changed" }
 
 // Drafts retains unsent input across application relaunches.
 type Drafts = agent.Drafts

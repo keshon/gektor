@@ -96,17 +96,18 @@ func (*nativeInterfaceProbe) Question(json.RawMessage) string          { return 
 
 func TestOnLoadAdaptersFailWithoutBlockingUnrelatedTools(t *testing.T) {
 	loads := 0
-	source := &Capability{ID: "offline", Eager: true, Load: func(context.Context, func(string)) ([]agent.Tool, error) {
+	source := &Capability{ID: "offline", Load: func(context.Context, func(string)) ([]agent.Tool, error) {
 		loads++
 		return nil, errors.New("fixture unavailable")
 	}}
+	source.SetEager(true)
 	catalog := &Capabilities{Registry: agent.NewRegistry(), Sources: []*Capability{source},
 		Native: []*NativePackage{{ID: "native_probe", Version: "1", Exposure: Eager, Tools: []agent.Tool{&nativeInterfaceProbe{}}}},
 	}
 	if err := catalog.Prepare(t.Context()); err != nil {
 		t.Fatal("optional failure blocked preparation", err)
 	}
-	if !source.Eager || !catalog.Registry.Has("native_probe_tool") || len(catalog.Save()) != 1 {
+	if !source.Eager() || !catalog.Registry.Has("native_probe_tool") || len(catalog.Save()) != 1 {
 		t.Fatal("loading policy or unrelated tools changed")
 	}
 	state, _, detail := source.ConnectionStatus()
@@ -124,9 +125,10 @@ func TestOnLoadAdaptersFailWithoutBlockingUnrelatedTools(t *testing.T) {
 
 func TestOnLoadAndDemandPublishAtConversationPreparation(t *testing.T) {
 	for _, eager := range []bool{false, true} {
-		source := &Capability{ID: "fixture", Eager: eager, Load: func(context.Context, func(string)) ([]agent.Tool, error) {
+		source := &Capability{ID: "fixture", Load: func(context.Context, func(string)) ([]agent.Tool, error) {
 			return []agent.Tool{toolweb.Check{}}, nil
 		}}
+		source.SetEager(eager)
 		catalog := &Capabilities{Registry: agent.NewRegistry(), Sources: []*Capability{source}}
 		if err := catalog.Prepare(t.Context()); err != nil {
 			t.Fatal(err)
@@ -140,10 +142,11 @@ func TestOnLoadAndDemandPublishAtConversationPreparation(t *testing.T) {
 
 func TestUnloadPersistsAcrossResumeWithoutDisconnecting(t *testing.T) {
 	loads, closes := 0, 0
-	source := &Capability{ID: "remote", Eager: true, Load: func(context.Context, func(string)) ([]agent.Tool, error) {
+	source := &Capability{ID: "remote", Load: func(context.Context, func(string)) ([]agent.Tool, error) {
 		loads++
 		return []agent.Tool{&nativeInterfaceProbe{}}, nil
 	}, Close: func() { closes++ }}
+	source.SetEager(true)
 	first := &Capabilities{Registry: agent.NewRegistry(), Sources: []*Capability{source}}
 	if err := first.Prepare(t.Context()); err != nil {
 		t.Fatal(err)

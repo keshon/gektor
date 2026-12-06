@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/keshon/gektor/internal/tui/agent"
 	toolsui "github.com/keshon/gektor/internal/tui/tools"
 	"github.com/keshon/gektor/internal/tui/workflow"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
@@ -69,6 +70,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case screen.ApplicationCommand:
 			requests = append(requests, m.runAction(request.Command))
+		case agent.OpenSessionInWorkspace:
+			requests = append(requests, m.openSessionInWorkspace(request))
 		case screen.QuitRequest:
 			_, next := m.requestQuit()
 			requests = append(requests, next)

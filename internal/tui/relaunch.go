@@ -9,6 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/conversation"
+	"github.com/keshon/gektor/internal/tui/agent"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -120,11 +122,28 @@ func (m *Model) requestProfileChange(profile config.Profile) error {
 	if m.launch.Env.WS != nil {
 		workspaceRoot = m.launch.Env.WS.Root()
 	}
-	snapshot.ReassignWorkspace = !sameWorkspace(p.Workspace, workspaceRoot)
-	snapshot.Preferences = p
-	m.modeChange = snapshot
+	m.modeChange = &ModeChange{
+		RetainedSession:   snapshot,
+		Preferences:       p,
+		ReassignWorkspace: !sameWorkspace(p.Workspace, workspaceRoot),
+	}
 	m.commands = append(m.commands, tea.Quit)
 	return nil
+}
+
+func (m *Model) openSessionInWorkspace(request agent.OpenSessionInWorkspace) tea.Cmd {
+	if m.application == nil {
+		m.chrome.Open("Open saved session", []string{"Reopen with -resume " + filepath.Join(request.Session.Directory, conversation.SnapshotFile)})
+		return nil
+	}
+	if m.workflows != nil && (m.workflows.State().Busy || m.workflows.Dirty()) {
+		m.chrome.Open("Open saved session", []string{"Finish active workflow work and save or discard the retained workflow before switching workspaces."})
+		return nil
+	}
+	preferences := m.application.Preferences
+	preferences.Workspace = request.Workspace
+	m.modeChange = &ModeChange{RetainedSession: request.Session, Preferences: preferences}
+	return tea.Quit
 }
 
 func sameWorkspace(a, b string) bool {

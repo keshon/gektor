@@ -245,7 +245,7 @@ func TestBundledMCPUsesSharedSettingsWithoutRawCommand(t *testing.T) {
 	if err = m.applySubmission(m.chrome.DialogID(), map[string]string{"enabled": "on", "loading": "on load", "cursor": "off"}); err != nil {
 		t.Fatal(err)
 	}
-	if !source.Eager || manager.List()[0].Connected {
+	if !source.Eager() || manager.List()[0].Connected {
 		t.Fatal("settings failed or connected implicitly")
 	}
 	prefs, err := config.LoadPreferences(m.application.PreferencePath)

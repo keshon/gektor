@@ -54,14 +54,14 @@ func (m *Model) Refresh() tea.Cmd {
 
 func (m *Model) request(msg tea.Msg) tea.Cmd { m.requests = append(m.requests, msg); return nil }
 
-// TakeRequests transfers navigation and quit intents to the application once.
+// TakeRequests transfers intents to the application once.
 func (m *Model) TakeRequests() []tea.Msg { requests := m.requests; m.requests = nil; return requests }
 
 // Snapshot captures the retained conversation and unsent input for a settings
 // relaunch. History is read before the caller writes a replacement profile.
 // On a history read failure, the returned snapshot still contains unsent input.
-func (m *Model) Snapshot() (*ModeChange, error) {
-	snapshot := &ModeChange{
+func (m *Model) Snapshot() (RetainedSession, error) {
+	snapshot := RetainedSession{
 		Draft:     m.input.Value(),
 		Images:    append([]string(nil), m.draftImages...),
 		Drafts:    m.relaunchDrafts(),

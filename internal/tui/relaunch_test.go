@@ -3,15 +3,84 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
+
+func TestSessionBrowserWorkspaceRelaunch(t *testing.T) {
+	for _, dirty := range []bool{false, true} {
+		name := "clean"
+		if dirty {
+			name = "retained workflow"
+		}
+		t.Run(name, func(t *testing.T) {
+			m := settingsModel(t)
+			if dirty {
+				m.openWorkflows()
+				seedWorkflow(t, m, workflowRecipe())
+				m.showAgent()
+				if !m.workflows.Dirty() {
+					t.Fatal("fixture did not retain a dirty workflow")
+				}
+			}
+			root := t.TempDir()
+			dir := filepath.Join(m.profile.Directory, "foreign-session")
+			snapshot := conversation.New([]llm.Message{{Role: llm.RoleUser, Content: "foreign-session"}})
+			snapshot.Workspace = root
+			if err := snapshot.Save(filepath.Join(dir, conversation.SnapshotFile)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "pinned"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, load := m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+			if !m.agent.Status().BrowserOpen || load == nil {
+				t.Fatal("session browser did not open and scan")
+			}
+			var execute func(tea.Cmd)
+			execute = func(cmd tea.Cmd) {
+				if msg := cmd(); msg != nil {
+					if batch, ok := msg.(tea.BatchMsg); ok {
+						for _, child := range batch {
+							execute(child)
+						}
+					} else {
+						m.Update(msg)
+					}
+				}
+			}
+			execute(load)
+			if !strings.Contains(m.View().Content, "foreign-session") {
+				t.Fatal("saved session did not appear in the browser")
+			}
+			_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if dirty {
+				if m.modeChange != nil || !m.workflows.Dirty() || m.chrome.DialogInfo().Title != "Open saved session" || draftOf(m) != "unfinished draft" {
+					t.Fatalf("workspace switch: change=%#v dirty=%v dialog=%+v draft=%q", m.modeChange, m.workflows.Dirty(), m.chrome.DialogInfo(), draftOf(m))
+				}
+				return
+			}
+			change := m.modeChange
+			if change == nil || change.Preferences.Workspace != root || change.Directory != dir || change.ReassignWorkspace || len(change.History) != 1 || change.History[0].Content != "foreign-session" {
+				t.Fatalf("wrong relaunch: %#v; workspace=%q directory=%q", change, root, dir)
+			}
+			if cmd == nil {
+				t.Fatal("no quit command for relaunch")
+			}
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Fatal("relaunch did not quit the old program")
+			}
+		})
+	}
+}
 
 type settingsClient struct {
 	llm.Client

@@ -156,7 +156,7 @@ func (m *Manager) install(s Server) error {
 		maps.Equal(previous.HeaderRefs, s.HeaderRefs) && maps.Equal(previous.EnvRefs, s.EnvRefs)
 	if sameAdapter {
 		old.SetAvailable(s.Enabled)
-		old.Eager = s.OnLoad
+		old.SetEager(s.OnLoad)
 		m.servers[s.ID] = s
 		return nil
 	}
@@ -168,7 +168,7 @@ func (m *Manager) install(s Server) error {
 	pack.CredentialDirectory = m.credentials.Directory
 	pack.Binding = pin
 	list, _ := toolextension.BuildCapabilities(toolextension.CapabilityConfig{Packs: []toolextension.CapabilityPack{pack}}, m.workspace)
-	list[0].Eager = s.OnLoad
+	list[0].SetEager(s.OnLoad)
 	list[0].SetAvailable(s.Enabled)
 	m.servers[s.ID] = s
 	m.sources[s.ID] = list[0]
@@ -192,7 +192,7 @@ func (m *Manager) RegisterBundled(source *toolextension.Capability) error {
 			return fmt.Errorf("already configured MCP ID %q", source.ID)
 		}
 	}
-	m.servers[source.ID] = Server{ID: source.ID, Description: source.Description, Enabled: true, OnLoad: source.Eager}
+	m.servers[source.ID] = Server{ID: source.ID, Description: source.Description, Enabled: true, OnLoad: source.Eager()}
 	m.sources[source.ID] = source
 	m.bundled[source.ID] = true
 	return nil
@@ -214,7 +214,7 @@ func (m *Manager) Configure(settings Server) error {
 	}
 	m.servers[id] = server
 	m.sources[id].SetAvailable(settings.Enabled)
-	m.sources[id].Eager = settings.OnLoad
+	m.sources[id].SetEager(settings.OnLoad)
 	m.mu.Unlock()
 	return nil
 }

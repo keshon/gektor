@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"github.com/keshon/gektor/internal/agent"
 )
@@ -16,7 +17,6 @@ import (
 type Capability struct {
 	Binding MCPBinding
 	// MainOnly excludes this source from child discovery, activation and restore.
-	Eager                                          bool
 	MainOnly                                       bool
 	Close                                          func()
 	ID, Version, Description, Instructions, Source string
@@ -25,6 +25,7 @@ type Capability struct {
 	ToolPolicies                                   map[string]ToolPolicy
 	Load                                           func(context.Context, func(string)) ([]agent.Tool, error)
 
+	eager       atomic.Bool
 	mu          sync.Mutex // guards tools and lastError; serializes adapter load and close
 	searchNames []string
 	tools       []agent.Tool
@@ -32,6 +33,11 @@ type Capability struct {
 	lastError   string
 	unavailable bool
 }
+
+// Eager reports launch exposure without waiting for adapter discovery.
+func (c *Capability) Eager() bool { return c.eager.Load() }
+
+func (c *Capability) SetEager(eager bool) { c.eager.Store(eager) }
 
 func (c *Capability) load(ctx context.Context, note func(string)) (result []agent.Tool, loadErr error) {
 	c.mu.Lock()

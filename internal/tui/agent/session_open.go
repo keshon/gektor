@@ -43,22 +43,12 @@ func (m *Model) openSelected() tea.Cmd {
 	}
 
 	if !sameWorkspace(root, m.wsRoot) {
-		if m.application == nil {
-			s.flash = "Reopen with -resume " + stateFile
-			return nil
-		}
-
-		p := m.application.Preferences
-		p.Workspace = root
-		m.modeChange = &ModeChange{
-			Preferences: p,
-			History:     snapshot.History,
-			Drafts:      m.relaunchDrafts(),
-			Directory:   cur.dir,
-			KeepAct:     !m.plan,
-		}
-
-		return tea.Quit
+		return m.request(OpenSessionInWorkspace{Workspace: root, Session: RetainedSession{
+			History:   snapshot.History,
+			Drafts:    m.relaunchDrafts(),
+			Directory: cur.dir,
+			KeepAct:   !m.plan,
+		}})
 	}
 
 	cmd, err := m.activateSavedSession(cur, snapshot)

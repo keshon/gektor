@@ -112,11 +112,11 @@ func (m *Model) openSpendSettings() {
 
 		var snapshot *ModeChange
 		if restart {
-			snapshot, err = m.agent.Snapshot()
+			retained, err := m.agent.Snapshot()
 			if err != nil {
 				return fmt.Errorf("retaining the session: %w", err)
 			}
-			snapshot.Preferences = m.application.Preferences
+			snapshot = &ModeChange{RetainedSession: retained, Preferences: m.application.Preferences}
 		}
 		ctx, cancel := context.WithTimeout(m.base, 2*time.Second)
 		defer cancel()

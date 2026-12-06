@@ -51,7 +51,7 @@ func (c *Capabilities) Prepare(ctx context.Context) error {
 	}
 
 	for _, source := range c.Sources {
-		if source.Eager && !c.unloaded(source.ID) && (!c.Subagent || !source.MainOnly) {
+		if source.Eager() && !c.unloaded(source.ID) && (!c.Subagent || !source.MainOnly) {
 			_, err := c.Enable(ctx, source.ID, nil)
 			if err != nil {
 				if ctx.Err() != nil {

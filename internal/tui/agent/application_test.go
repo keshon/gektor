@@ -77,7 +77,7 @@ func TestSessionScanRestoresPlanMode(t *testing.T) {
 	m.sessions = &sessionsState{entries: entries}
 	m.state = stDone
 	m.openSelected()
-	if m.stateFile != filepath.Join(dir, "state.json") || m.sess == nil || m.modeChange != nil {
+	if m.stateFile != filepath.Join(dir, "state.json") || m.sess == nil || len(m.TakeRequests()) != 0 {
 		t.Fatal("saved session failed to restore")
 	}
 }
@@ -145,7 +145,7 @@ func TestOpeningAConversationIgnoresItsOldSettingsFile(t *testing.T) {
 	m.sessions = &sessionsState{entries: []sessionEntry{entry}}
 	m.state = stDone
 	m.openSelected()
-	if m.sess == nil || m.modeChange != nil {
+	if m.sess == nil || len(m.TakeRequests()) != 0 {
 		t.Fatal("opening the conversation failed outright")
 	}
 	got := m.application.Preferences
