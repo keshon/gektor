@@ -88,7 +88,7 @@ func newClient(baseURL, model string, d dialect) *Client {
 		dialect: d,
 		// Long: a full context on a local model can take minutes to
 		// process before a single token is generated.
-		http: &http.Client{Timeout: 120 * time.Minute, Transport: httptransport.Transport()},
+		http: &http.Client{Timeout: 120 * time.Minute, Transport: httptransport.TrustedTransport()},
 	}
 }
 

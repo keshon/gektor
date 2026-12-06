@@ -77,8 +77,9 @@ func proxySelector() func(*url.URL) (*url.URL, error) {
 	}
 }
 
-// Transport applies proxy settings to operator-configured service endpoints.
-func Transport() http.RoundTripper {
+// TrustedTransport applies proxy settings to operator-configured service
+// endpoints. It does not validate destinations or resolved addresses.
+func TrustedTransport() http.RoundTripper {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return http.DefaultTransport

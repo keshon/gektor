@@ -1,6 +1,6 @@
 // Package httptransport routes HTTP requests through the configured proxy.
 // NetworkClient checks destinations and connects through proxies using locally
-// validated IP addresses. Transport serves operator-configured endpoints.
+// validated IP addresses. TrustedTransport serves operator-configured endpoints.
 package httptransport
 
 import (
