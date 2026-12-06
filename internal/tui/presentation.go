@@ -28,6 +28,10 @@ func (m *Model) syncPresentation() {
 		}
 	} else {
 		props = m.agent.Presentation()
+		if m.application != nil {
+			profile := m.currentLaunchProfileLabel()
+			props.Identity = profile + screen.Separator() + props.Identity
+		}
 	}
 	const compactDialogHeight = 18
 	if m.chrome.DialogInfo().Kind != screen.NoDialog && (m.chrome.DialogID() == m.toolsDialog || props.Area.Height < compactDialogHeight) {
@@ -52,8 +56,8 @@ func (m *Model) syncPresentation() {
 			if _, _, ok := m.preferences.SavedKeyProvider(); ok {
 				m.chrome.Props.Actions = append(m.chrome.Props.Actions, screen.Action{Key: tea.KeyF6, Name: "F6", Label: "API key", Short: "Key", Enabled: true})
 			}
-			if ws.Section == "profiles" {
-				m.chrome.Props.Actions = append(m.chrome.Props.Actions, screen.Action{Key: 'd', Mod: tea.ModCtrl, Name: "Ctrl+D", Label: "Save copy", Short: "Copy", Enabled: true})
+			if ws.Section == "model" {
+				m.chrome.Props.Actions = append(m.chrome.Props.Actions, screen.Action{Key: 'd', Mod: tea.ModCtrl, Name: "Ctrl+D", Label: "Save as profile", Short: "Save profile", Enabled: true})
 			}
 		}
 	}
@@ -63,6 +67,7 @@ func (m *Model) menus(localMenus []screen.Menu) []screen.Menu {
 	app := screen.Menu{ID: "app", Label: "GEKTOR", Items: []screen.MenuItem{
 		{Text: "Agent", Command: "screen:agent", Enabled: idle, Checked: !m.workflowActive()},
 		{Text: "Workflows", Command: "screen:workflows", Enabled: idle, Checked: m.workflowActive()}, {},
+		{Text: "Launch profiles…", Command: "launch-profiles", Enabled: idle && m.application != nil, Shortcut: "Ctrl+L"},
 		{Text: "Change workspace…", Command: "workspace", Enabled: idle && m.launch.Application != nil}, {},
 		{Text: "Quit", Command: "quit", Enabled: true, Shortcut: "Ctrl+Q"},
 	}}

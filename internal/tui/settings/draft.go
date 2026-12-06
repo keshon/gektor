@@ -17,9 +17,8 @@ type page struct {
 // Draft owns a profile and copies of each visited page. Failed resolution never
 // mutates the base profile or consumes the user's edits.
 type Draft struct {
-	base   config.Profile
-	loaded bool
-	pages  map[string]page
+	base  config.Profile
+	pages map[string]page
 }
 
 func New(profile config.Profile) *Draft {
@@ -27,13 +26,6 @@ func New(profile config.Profile) *Draft {
 }
 
 func (d *Draft) Base() config.Profile { return d.base.Clone() }
-
-// Load stages another profile; Apply remains a separate application decision.
-func (d *Draft) Load(profile config.Profile) {
-	d.base = profile.Clone()
-	d.loaded = true
-	d.pages = make(map[string]page)
-}
 
 // Visit records a page's baseline once and restores any edits on later visits.
 func (d *Draft) Visit(section string, defaults []form.Field) []form.Field {
@@ -69,9 +61,6 @@ func (d *Draft) ChangedSections() []string {
 
 // Dirty also accounts for an active editor without storing it during rendering.
 func (d *Draft) Dirty(active string, fields []form.Field) bool {
-	if d.loaded {
-		return true
-	}
 	for section, p := range d.pages {
 		current := p.current
 		if section == active {
@@ -89,7 +78,7 @@ func (d *Draft) Dirty(active string, fields []form.Field) bool {
 func (d *Draft) Resolve() (config.Profile, error) {
 	p := d.Base()
 	for _, section := range d.ChangedSections() {
-		if section == "workspace" || section == "profiles" || section == "network" {
+		if section == "workspace" || section == "network" {
 			continue
 		}
 		values := make(map[string]string)

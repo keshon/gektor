@@ -29,6 +29,7 @@ type savedText struct {
 type savedSummary struct {
 	ID, Dir, Title        string
 	Workspace             string
+	LaunchProfile         string
 	Pinned                bool
 	Msgs                  int
 	Updated               time.Time
@@ -92,6 +93,7 @@ func scanSavedSessions(root string, previous map[string]cachedSession, search bo
 						history := snapshot.History
 						e := &current.savedSummary
 						e.Workspace = snapshot.Workspace
+						e.LaunchProfile = snapshot.LaunchProfile
 						e.Status, e.Msgs = "Saved", len(history)
 						if search {
 							e.Search = conversationText(history)

@@ -131,7 +131,7 @@ func CustomProfilePath(directory, source string) (string, error) {
 		sourceDirectory := filepath.Dir(absolute)
 		name := filepath.Base(absolute)
 		extension := filepath.Ext(absolute)
-		managed := strings.EqualFold(sourceDirectory, root) && strings.HasPrefix(name, "custom-") && strings.EqualFold(extension, ".json")
+		managed := strings.EqualFold(sourceDirectory, root) && IsAutomaticLaunchProfile(name) && strings.EqualFold(extension, ".json")
 		if managed {
 			return absolute, nil
 		}

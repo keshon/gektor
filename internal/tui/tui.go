@@ -29,8 +29,14 @@ type Application = settings.Application
 // ModeChange carries settings and retained conversation state into a new launch.
 type ModeChange struct {
 	agent.RetainedSession
-	Preferences       config.Preferences
-	ReassignWorkspace bool
+	Preferences         config.Preferences
+	ReassignWorkspace   bool
+	UseSessionProfile   bool
+	AttachProfile       bool
+	UseDefaultProfile   bool
+	SkipPreferencesSave bool
+	NewTask             string
+	NewTaskImages       []string
 }
 
 func (m *ModeChange) Error() string { return "application settings changed" }
@@ -68,6 +74,9 @@ func Run(ctx context.Context, cfg Config) (string, error) {
 	}
 
 	if app.modeChange != nil {
+		if app.application != nil && app.application.SessionProfile {
+			app.modeChange.UseSessionProfile = true
+		}
 		return "", app.modeChange
 	}
 

@@ -43,11 +43,7 @@ func (m *Model) settingsCommands() []tea.Cmd {
 	if !ok {
 		return nil
 	}
-	command := request.Command()
-	if m.preferences != nil && m.preferencesDialog == m.chrome.DialogID() && request.Field == "load-profile" {
-		command = settings.ProfileDetail(request)
-	}
-	return []tea.Cmd{command}
+	return []tea.Cmd{request.Command()}
 }
 
 func (m *Model) acceptSettings(msg tea.Msg) {
@@ -73,7 +69,7 @@ func (m *Model) applicationMenus(idle bool) []screen.Menu {
 		{},
 		section("model"), section("generation"),
 		{},
-		section("workspace"), section("profiles"),
+		section("workspace"),
 		{},
 		section("you"), section("prompts"),
 	}}
@@ -96,6 +92,34 @@ func (m *Model) applicationMenus(idle bool) []screen.Menu {
 func (m *Model) dispatchControl(event screen.Event) []tea.Cmd {
 	var commands []tea.Cmd
 
+	if event.ID == m.launchProfilesDialog && m.launchProfilesDialog != (screen.DialogID{}) {
+		switch event.Kind {
+		case screen.TableAction:
+			if m.chrome.DialogID() == event.ID {
+				m.launchProfileAction(event)
+			}
+		case screen.Closed, screen.Replaced:
+			m.launchProfilesDialog, m.profileTarget = screen.DialogID{}, nil
+		}
+	}
+	if event.ID == m.profileCreateDialog && m.profileCreateDialog != (screen.DialogID{}) {
+		switch event.Kind {
+		case screen.Closed:
+			m.profileCreateDialog = screen.DialogID{}
+			m.chrome.ResumeID(m.launchProfilesDialog)
+		case screen.Replaced:
+			m.profileCreateDialog = screen.DialogID{}
+		}
+	}
+	if event.ID == m.profileDetailsDialog && m.profileDetailsDialog != (screen.DialogID{}) {
+		switch event.Kind {
+		case screen.Closed:
+			m.profileDetailsDialog = screen.DialogID{}
+			m.chrome.ResumeID(m.launchProfilesDialog)
+		case screen.Replaced:
+			m.profileDetailsDialog, m.launchProfilesDialog, m.profileTarget = screen.DialogID{}, screen.DialogID{}, nil
+		}
+	}
 	if event.ID == m.providerKeyDialog && m.providerKeyDialog != (screen.DialogID{}) {
 		switch event.Kind {
 		case screen.SecretApply:

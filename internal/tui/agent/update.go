@@ -288,6 +288,12 @@ func (m *Model) width(msg tea.WindowSizeMsg) {
 	// Render (or re-render): blocks appended before the first resize
 	// never reached the viewport, and reflow follows later resizes.
 	m.refreshContent()
+	if m.initialHistoryBlock != nil {
+		row := m.transcript.PartOffset(*m.initialHistoryBlock)
+		m.transcript.Follow = false
+		m.transcript.Viewport.SetYOffset(row)
+		m.initialHistoryBlock = nil
+	}
 }
 
 // fitInput sizes the answer box to its content: one row for short

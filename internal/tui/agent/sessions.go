@@ -25,20 +25,21 @@ const (
 )
 
 type sessionEntry struct {
-	pinned       bool
-	workspace    string
-	id           string
-	title        string
-	dir          string
-	msgs         int
-	updated      time.Time
-	status       string
-	mode         string
-	preview      string
-	search       []sessionText
-	matchText    string
-	matchMessage int
-	historyMatch bool
+	pinned        bool
+	workspace     string
+	launchProfile string
+	id            string
+	title         string
+	dir           string
+	msgs          int
+	updated       time.Time
+	status        string
+	mode          string
+	preview       string
+	search        []sessionText
+	matchText     string
+	matchMessage  int
+	historyMatch  bool
 }
 
 type sessionsState struct {

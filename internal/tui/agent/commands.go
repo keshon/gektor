@@ -77,6 +77,7 @@ func commands() []command {
 		{name: "/memory", arg: "[query]", immediate: true, summary: "Manage local memories; undo removes last save"},
 		{name: "/theme", arg: "name", choices: config.ThemeNames(), immediate: true, summary: "Switch theme"},
 		{name: "/settings", immediate: true, summary: "Open settings"},
+		{name: "/profile", immediate: true, summary: "Switch launch profiles"},
 		{name: "/tools", immediate: true, summary: "Inspect toolsets and executable preferences"},
 		{name: "/status", immediate: true, summary: "Show current run facts"},
 		{name: "/retry", summary: "Retry the last failed turn"},
@@ -191,6 +192,14 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "new":
 		task := strings.TrimSpace(arg)
+		if m.usesSessionProfile() {
+			clean, images, err := splitAttachments(m.ws, task)
+			if err != nil {
+				m.appendBlock(errorBlock(err.Error()))
+				return m, nil
+			}
+			return m, m.request(NewSessionWithDefault{Task: clean, TaskImages: images, Session: RetainedSession{Drafts: m.relaunchDrafts(), KeepAct: !m.plan}})
+		}
 		if task == "" {
 			m.newTask()
 			return m, m.input.Focus()
@@ -324,6 +333,8 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 		return m, m.request(screen.ApplicationCommand{Command: "tools"})
 	case "settings":
 		return m, m.request(screen.ApplicationCommand{Command: "settings"})
+	case "profile":
+		return m, m.request(screen.ApplicationCommand{Command: "launch-profiles"})
 	case "spend", "spend-sync":
 		return m, m.request(screen.ApplicationCommand{Command: "/" + name})
 	case "mode":

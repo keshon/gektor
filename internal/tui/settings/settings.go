@@ -3,8 +3,6 @@ package settings
 
 import (
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 
@@ -13,25 +11,23 @@ import (
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/popup"
-	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
 type EditSession struct {
-	Draft               *Draft
-	Section, LoadedPath string
-	PersistCurrent      bool
-	AccountLabel        string
-	SavedKey            bool
+	Draft          *Draft
+	Section        string
+	PersistCurrent bool
+	AccountLabel   string
+	SavedKey       bool
 }
 
 // Model owns staged preference policy and copied page values. Controls own the
 // editor, focus, picker and scrolling; no widget pointer crosses this boundary.
 type Model struct {
 	fieldform.Presentation
-	Fields                        []form.Field
-	EditSession                   *EditSession
-	previousKind, selectedProfile string
-	loadError                     error
+	Fields       []form.Field
+	EditSession  *EditSession
+	previousKind string
 }
 
 // Prepare supplies application choices and visibility without retaining effects
@@ -103,24 +99,11 @@ func (f *Model) Prepare(snapshot fieldform.Snapshot) fieldform.Presentation {
 		if field.Key == "app-workspace" {
 			f.FileFields[field.Key] = fieldform.FilePicker{Root: field.Value, Directory: true}
 		}
-		if field.Key == "load-profile" {
-			if _, ok := f.FileFields[field.Key]; !ok {
-				executable, err := os.Executable()
-				if err != nil {
-					f.Error = "Locating profiles: " + err.Error()
-					continue
-				}
-				f.FileFields[field.Key] = fieldform.FilePicker{Root: filepath.Join(filepath.Dir(executable), "profiles"), Extensions: []string{".json"}, Recursive: true}
-			}
-			if f.EditSession != nil && field.Value != "" && field.Value != f.selectedProfile {
-				f.stageProfile(field.Value)
-			}
-		}
 	}
 	if f.EditSession != nil {
 		f.Hint = Hint(f.EditSession.Section)
 		f.Note = f.note()
-		f.DisablePrimary = !f.Dirty() || f.loadError != nil
+		f.DisablePrimary = !f.Dirty()
 		f.Shortcuts = []popup.Shortcut{{Key: "Esc", Action: "cancel"}, {Key: "Ctrl+S", Action: "apply"}, {Key: "Tab", Action: "controls"}}
 		if _, _, ok := f.SavedKeyProvider(); ok {
 			f.Shortcuts = append([]popup.Shortcut{{Key: "F6", Action: "API key"}}, f.Shortcuts...)
@@ -146,7 +129,7 @@ func (f *Model) Shortcut(key string) (fieldform.Intent, bool) {
 	}
 	switch key {
 	case "ctrl+d":
-		if f.EditSession.Section == "profiles" {
+		if f.EditSession.Section == "model" {
 			return fieldform.Intent{Action: fieldform.SaveCopy}, true
 		}
 	}
@@ -231,7 +214,7 @@ func (f *Model) providerKind() string {
 }
 
 func (f *Model) StorePage() {
-	f.EditSession.Draft.Store(f.EditSession.Section, f.Fields)
+	f.EditSession.Draft.Store(f.EditSession.Section, f.settingsFields())
 }
 
 func (f *Model) Dirty() bool {
@@ -239,8 +222,19 @@ func (f *Model) Dirty() bool {
 		return true
 	}
 
-	return f.EditSession.PersistCurrent || f.EditSession.SavedKey || f.EditSession.Draft.Dirty(f.EditSession.Section, f.Fields)
+	return f.EditSession.PersistCurrent || f.EditSession.SavedKey || f.EditSession.Draft.Dirty(f.EditSession.Section, f.settingsFields())
 }
+
+// The name field is an action input, not a connection setting.
+func (f *Model) settingsFields() []form.Field {
+	if f.EditSession.Section != "model" || len(f.Fields) == 0 || f.Fields[len(f.Fields)-1].Key != "profile-name" {
+		return f.Fields
+	}
+	fields := append([]form.Field(nil), f.Fields...)
+	fields[len(fields)-1].Value = ""
+	return fields
+}
+
 func (f *Model) note() string {
 	descriptor, lookupErr := providers.Lookup(f.providerKind())
 	if lookupErr == nil && descriptor.Auth == providers.ChatGPTAccount {
@@ -259,8 +253,6 @@ func (f *Model) note() string {
 		return ""
 	case f.EditSession.Section == "generation":
 		return "Temperature: default uses " + strconv.FormatFloat(DefaultTemperature, 'g', -1, 64)
-	case f.EditSession.Section == "profiles":
-		return "Ctrl+D saves a copy" + screen.Separator() + "Apply selects this profile for subsequent requests and launches"
 	case f.EditSession.PersistCurrent:
 		return "Apply saves the current launch settings"
 	case f.Dirty():
@@ -268,20 +260,4 @@ func (f *Model) note() string {
 	default:
 		return ""
 	}
-}
-
-func (f *Model) stageProfile(path string) {
-	f.selectedProfile = path
-	loaded, err := config.Load(path)
-	f.loadError = err
-	if err != nil {
-		f.Error = err.Error()
-		f.FieldErrors = map[string]string{"load-profile": err.Error()}
-		return
-	}
-
-	f.FieldErrors = nil
-	f.EditSession.LoadedPath = path
-	f.EditSession.Draft.Load(loaded)
-	f.Error = "Profile loaded. Apply to use it."
 }

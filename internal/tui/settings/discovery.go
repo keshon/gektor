@@ -3,8 +3,6 @@ package settings
 import (
 	"fmt"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/providers"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
@@ -36,11 +34,4 @@ func (f *Model) Provider(request fieldform.DiscoveryRequest) (config.Provider, e
 		}
 	}
 	return profile.Provider, nil
-}
-
-// ProfileDetail decodes a copied profile selection outside the update loop.
-func ProfileDetail(request fieldform.DetailRequest) tea.Cmd {
-	return func() tea.Msg {
-		return fieldform.DetailMsg{ID: request.ID, Path: request.Path, Text: CatalogDetail("load-profile", request.Path)}
-	}
 }

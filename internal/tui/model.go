@@ -29,25 +29,29 @@ const (
 // Model owns application navigation, shared controls, and the lifetime of its
 // Agent and Workflow screens. It never reaches into either screen's private state.
 type Model struct {
-	tools               *toolsui.Model
-	toolsets            []app.Toolset
-	toolsTable          screen.TableID
-	toolsDialog         screen.DialogID
-	toolsPage           toolPage
-	mediaSelection      string
-	sshSelection        string
-	toolSessionAttached bool
-	toolLoadCancel      context.CancelFunc
-	toolLoadDone        chan struct{}
-	sshSecret           *toolsui.SSHSettings
-	providerKeyDialog   screen.DialogID
-	providerKeyKind     string
-	providerKeyURL      string
-	form                pendingForm
-	preferences         *settings.Model
-	preferencesDialog   screen.DialogID
-	settingsDiscovery   *settingsDiscovery
-	actionsDialog       screen.DialogID
+	tools                *toolsui.Model
+	toolsets             []app.Toolset
+	toolsTable           screen.TableID
+	toolsDialog          screen.DialogID
+	toolsPage            toolPage
+	mediaSelection       string
+	sshSelection         string
+	toolSessionAttached  bool
+	toolLoadCancel       context.CancelFunc
+	toolLoadDone         chan struct{}
+	sshSecret            *toolsui.SSHSettings
+	providerKeyDialog    screen.DialogID
+	profileDetailsDialog screen.DialogID
+	profileCreateDialog  screen.DialogID
+	providerKeyKind      string
+	providerKeyURL       string
+	form                 pendingForm
+	preferences          *settings.Model
+	preferencesDialog    screen.DialogID
+	settingsDiscovery    *settingsDiscovery
+	actionsDialog        screen.DialogID
+	launchProfilesDialog screen.DialogID
+	profileTarget        *agentui.OpenSavedSession
 
 	profile           *app.PreparedProfile
 	application       *settings.Application

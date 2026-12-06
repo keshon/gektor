@@ -137,6 +137,27 @@ func TestSearchHistoryMatchOpensAtMessage(t *testing.T) {
 	}
 }
 
+func TestRelaunchedHistoryMatchOpensAtMessage(t *testing.T) {
+	history := userHistory("Unrelated title")
+	for i := 0; i < 80; i++ {
+		history = append(history, llm.Message{Role: llm.RoleAssistant, Content: fmt.Sprintf("Earlier message %d", i)})
+	}
+	match := len(history)
+	history = append(history, llm.Message{Role: llm.RoleUser, Content: "Find this unique phrase"})
+	for i := 0; i < 80; i++ {
+		history = append(history, llm.Message{Role: llm.RoleAssistant, Content: fmt.Sprintf("Later message %d", i)})
+	}
+	m, err := New(t.Context(), Config{SessionsRoot: t.TempDir(), SeedHistory: history, MatchMessage: &match})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	m.testUpdate(tea.WindowSizeMsg{Width: 120, Height: 30})
+	if m.transcript.Follow || !strings.Contains(ansi.Strip(m.transcript.Viewport.View()), "Find this unique phrase") {
+		t.Fatal("relaunch did not reveal the history match")
+	}
+}
+
 func TestSessionRenameAndDeleteKeepModalOpen(t *testing.T) {
 	m := testModel()
 	m.state = stDone

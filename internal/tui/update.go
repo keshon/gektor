@@ -70,8 +70,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case screen.ApplicationCommand:
 			requests = append(requests, m.runAction(request.Command))
-		case agent.OpenSessionInWorkspace:
-			requests = append(requests, m.openSessionInWorkspace(request))
+		case agent.OpenSavedSession:
+			requests = append(requests, m.openSavedSession(request))
+		case agent.NewSessionWithDefault:
+			requests = append(requests, m.newSessionWithDefault(request))
 		case screen.QuitRequest:
 			_, next := m.requestQuit()
 			requests = append(requests, next)
@@ -139,6 +141,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (next tea.Model, cmd tea.Cmd) {
 		}
 		return m, m.chrome.InfoKey(msg)
 	}
+	if msg.String() == "ctrl+l" {
+		return m, m.runAction("launch-profiles")
+	}
 	if m.chrome.Header.Focused {
 		return m, m.runAction(m.chrome.HeaderKey(msg))
 	}
@@ -201,6 +206,11 @@ func (m *Model) runAction(command string) tea.Cmd {
 	if command == "tools" || command == "/tools" {
 		m.chrome.CloseHeader()
 		m.openTools()
+		return nil
+	}
+	if command == "launch-profiles" {
+		m.chrome.CloseHeader()
+		m.openLaunchProfiles(nil, "")
 		return nil
 	}
 	if m.applicationAction(command) {

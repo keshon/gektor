@@ -24,6 +24,7 @@ type Row struct {
 	ID     string
 	Cells  []string
 	Detail string
+	Search string // Additional searchable text, not shown in the row.
 }
 
 type Action struct {
@@ -39,11 +40,12 @@ type Props struct {
 	Width, Height      int
 	PreferredWidth     int
 	// List shows compact cards with a detail row and direct shortcut actions.
-	List    bool
-	Columns []Column
-	Actions []Action
-	Styles  form.Styles
-	Surface popup.Styles
+	List           bool
+	SelectedDetail bool // Show the highlighted row's detail below searchable rows.
+	Columns        []Column
+	Actions        []Action
+	Styles         form.Styles
+	Surface        popup.Styles
 }
 
 type Model struct {
@@ -72,7 +74,7 @@ func (m *Model) filtered() []Row {
 	rows := []Row{}
 
 	for _, row := range m.Rows {
-		if strings.Contains(strings.ToLower(strings.Join(row.Cells, " ")), query) {
+		if strings.Contains(strings.ToLower(strings.Join(row.Cells, " ")+" "+row.Search), query) {
 			rows = append(rows, row)
 		}
 	}

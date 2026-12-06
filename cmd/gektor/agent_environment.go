@@ -55,6 +55,7 @@ func tuiConfiguration(launch launchRequest, o resolvedLaunch, cfg runner.Config,
 		StartScreen: o.tuiScreen,
 		AgentConfig: tui.AgentConfig{
 			SeedHistory:      launch.history,
+			MatchMessage:     launch.matchMessage,
 			InitialDraft:     launch.draft,
 			InitialImages:    launch.images,
 			Drafts:           launch.drafts,

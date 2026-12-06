@@ -122,8 +122,7 @@ func (m *Model) footerKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyF3:
 		return m.toggleThinking()
 	case tea.KeyF4:
-		m.newTask()
-		return m, m.input.Focus()
+		return m.command("/new")
 	case tea.KeyF5:
 		gated := m.state == stPermission || m.state == stAsk
 		free := !gated && m.chrome.DialogInfo().Kind == screen.NoDialog && m.sessions == nil && !m.chrome.Header.Focused

@@ -16,6 +16,43 @@ import (
 	"github.com/keshon/gektor/internal/llm/chatcompletions"
 )
 
+func TestCheckpointKeepsSavedProfileAttachment(t *testing.T) {
+	history := []llm.Message{{Role: llm.RoleUser, Content: "task"}}
+	for _, tc := range []struct {
+		name, saved, want string
+		create            bool
+	}{
+		{name: "new session", want: "active.json"},
+		{name: "unattached session", create: true},
+		{name: "attached session", saved: "saved.json", want: "saved.json", create: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), conversation.SnapshotFile)
+			if tc.create {
+				snapshot := conversation.New(history)
+				snapshot.LaunchProfile = tc.saved
+				err := snapshot.Save(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			a := New(Config{StateFile: path, LaunchProfile: "active.json"})
+			_, err := a.restoreHistory(history)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = a.persistState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := conversation.Load(path)
+			if err != nil || snapshot.LaunchProfile != tc.want {
+				t.Fatalf("saved profile = %q, want %q: %v", snapshot.LaunchProfile, tc.want, err)
+			}
+		})
+	}
+}
+
 func TestCheckpointsRecoverEvidenceAcrossCompactionAndResume(t *testing.T) {
 	const fabricated = `{"goal":"old goal","decisions":[],"completed":["all tests pass"],"remaining":["blocked on credentials"],"evidence":["invented proof"]}`
 	c := &repeatSeqClient{}

@@ -11,7 +11,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/config"
-	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -127,11 +126,9 @@ func TestSettingsLibrariesPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m.editSettings("profiles")
-	focusSetting(m, "load-profile")
-	m.chrome.OpenFormPicker(m.chrome.DialogID())
-	p := formSnapshot(m).Picker
-	m.Update(fieldform.ScanMsg{ID: p.ID, Items: []string{filepath.Join(dir, "custom.json")}})
+	savePickerProfile(t, m, "Coding")
+	savePickerProfile(t, m, "Local")
+	m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	write("profile-picker")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m.editSettings("prompts")

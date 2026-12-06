@@ -231,8 +231,15 @@ func (m *Controls) FormRows() ([]string, []form.Hit, int, int) {
 func (m *Controls) TableProps() table.Props {
 	d := m.dialog.Table
 	_, _, width, height := m.Area()
-	return table.Props{Title: m.dialog.Title, Description: d.Description, EmptyMessage: d.EmptyMessage, Width: width, Height: height, DefaultAction: "details", PreferredWidth: m.dialogWidth(width), List: d.List,
-		Columns: d.Columns, Actions: d.Actions, Surface: m.popupSurface(),
+	primary := "details"
+	for _, action := range d.Actions {
+		if action.Key == "enter" {
+			primary = action.ID
+			break
+		}
+	}
+	return table.Props{Title: m.dialog.Title, Description: d.Description, EmptyMessage: d.EmptyMessage, Width: width, Height: height, DefaultAction: primary, PreferredWidth: m.dialogWidth(width), List: d.List,
+		Columns: d.Columns, Actions: d.Actions, SelectedDetail: d.SelectedDetail, Surface: m.popupSurface(),
 		Styles: m.FormButtonStyles()}
 }
 

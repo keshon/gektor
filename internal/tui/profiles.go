@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -21,41 +20,52 @@ func (m *Model) saveSettingsCopy() {
 		m.chrome.FormFeedback(m.preferencesDialog, err.Error())
 		return
 	}
-	name := "custom"
+	name := ""
 	for _, field := range m.preferences.Fields {
 		if field.Key == "profile-name" {
 			name = strings.TrimSpace(field.Value)
 		}
 	}
-	if name == "" || strings.ContainsAny(name, "/\\:") || name == "." || name == ".." {
-		m.chrome.FormFeedback(m.preferencesDialog, "Use a profile name without directory separators")
-		return
-	}
-	if !strings.HasSuffix(strings.ToLower(name), ".json") {
-		name += ".json"
-	}
-	exe, _ := os.Executable()
-	root := filepath.Join(filepath.Dir(exe), "profiles")
-	path := filepath.Join(root, name)
-	if err := config.SaveCopy(p, path); err != nil {
+	name, err = m.saveNamedProfile(name, p)
+	if err != nil {
 		m.chrome.FormFeedback(m.preferencesDialog, err.Error())
 		return
 	}
-	m.chrome.FormFeedback(m.preferencesDialog, "Saved copy: "+path)
+	m.chrome.FormFeedback(m.preferencesDialog, "Saved profile: "+name)
 }
 
-func (m *Model) saveCustomSettings(profile config.Profile) error {
+func (m *Model) saveNamedProfile(name string, profile config.Profile) (string, error) {
+	name = strings.TrimSpace(name)
+	if strings.HasSuffix(strings.ToLower(name), ".json") {
+		name = name[:len(name)-len(".json")]
+	}
+	file := name + ".json"
+	if name == "" || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") || !filepath.IsLocal(file) || strings.ContainsAny(name, `/\:<>"|?*`) || config.IsAutomaticLaunchProfile(file) {
+		return "", fmt.Errorf("enter a profile name without path or filename characters")
+	}
+	if m.application == nil || m.application.PreferencePath == "" {
+		return "", fmt.Errorf("launch profile storage is unavailable")
+	}
+	root := config.CustomLaunchProfileDirectory(m.application.PreferencePath)
+	path := filepath.Join(root, file)
+	profile.EditedFrom = ""
+	err := config.SaveCopy(profile, path)
+	if err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func (m *Model) saveCustomSettings(profile config.Profile) (string, error) {
 	dir, source, ok := m.customProfileTarget()
 	if !ok {
-		return nil
+		return "", nil
 	}
 	path, err := config.SaveCustom(profile, dir, source)
 	if err != nil {
-		return fmt.Errorf("save custom profile: %w", err)
+		return "", fmt.Errorf("save custom profile: %w", err)
 	}
-	ws := m.preferences.EditSession
-	ws.LoadedPath = path
-	return nil
+	return path, nil
 }
 
 // customProfileTarget reports where a changed form should be saved: the
@@ -67,7 +77,7 @@ func (m *Model) customProfileTarget() (dir, source string, ok bool) {
 	ws := m.preferences.EditSession
 	changed := ws.PersistCurrent
 	for _, section := range ws.Draft.ChangedSections() {
-		if section != "profiles" && section != "workspace" {
+		if section != "workspace" && section != "network" {
 			changed = true
 			break
 		}
@@ -75,13 +85,9 @@ func (m *Model) customProfileTarget() (dir, source string, ok bool) {
 	if !changed {
 		return "", "", false
 	}
-	root := filepath.Dir(m.application.PreferencePath)
-	if filepath.Base(root) == "var" {
-		root = filepath.Dir(root)
-	}
 	source = m.application.Preferences.ProfilePath
-	if ws.LoadedPath != "" {
-		source = ws.LoadedPath
+	if !m.workflowActive() && (m.application.SessionProfile || m.launch.Env.LaunchProfile != "" && m.agent.HasSession()) {
+		source = "" // session edits must not overwrite the shared profile
 	}
-	return filepath.Join(root, "profiles", "custom"), source, true
+	return config.CustomLaunchProfileDirectory(m.application.PreferencePath), source, true
 }

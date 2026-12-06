@@ -29,12 +29,16 @@ type launchRequest struct {
 	profile           *config.Profile
 	options           *launchOptions
 	history           []llm.Message
+	matchMessage      *int
 	draft             string
 	images            []string
+	taskImages        []string
 	drafts            tui.Drafts
 	directory         string
 	common            bool
 	reassignWorkspace bool
+	sessionProfile    bool
+	attachProfile     bool
 }
 
 func runApplication(args []string) error {
@@ -96,13 +100,11 @@ func runApplication(args []string) error {
 		if !errors.As(err, &change) {
 			return err
 		}
-		prefs = change.Preferences
-		if err := config.SavePreferences(path, prefs); err != nil {
+		request, err = prepareRelaunch(path, o, change)
+		if err != nil {
 			return err
 		}
-		applyNetwork(prefs)
-		next := relaunchOptions(o.launchOptions, prefs, change.KeepAct)
-		request = launchRequest{options: &next, preferences: prefs, preferencePath: path, profile: prefs.Profile, history: change.History, draft: change.Draft, images: change.Images, drafts: change.Drafts, directory: change.Directory, reassignWorkspace: change.ReassignWorkspace, common: true}
+		applyNetwork(request.preferences)
 	}
 }
 
@@ -110,7 +112,7 @@ func runApplication(args []string) error {
 // carrying a conversation and its tools into a different workspace.
 func recoverTUIWorkspace(request launchRequest) (launchRequest, error) {
 	options := *request.options
-	explicitSession := options.resume != "" || options.fork != ""
+	explicitSession := options.resume != "" || options.fork != "" || request.sessionProfile && request.directory != ""
 	if options.explicitFlags["workspace"] || explicitSession || request.preferences.Workspace == "" {
 		return request, nil
 	}
@@ -166,6 +168,9 @@ func initialTUILaunch(options launchOptions, p config.Preferences, path string) 
 	}
 	if !options.explicitFlags["profile"] {
 		options.profilePath, request.profile = p.ProfilePath, p.Profile
+		if config.ManagedLaunchProfile(p.ProfilePath, path) {
+			request.profile = nil // named defaults follow the current profile file
+		}
 		if request.profile == nil && options.profilePath == "" {
 			profile := config.DefaultProfile()
 			request.profile = &profile

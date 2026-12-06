@@ -11,7 +11,6 @@ import (
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
-	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -119,39 +118,6 @@ func TestApplyUneditedLaunchOverridePersistsCurrentProtocol(t *testing.T) {
 	file, err := config.Load(reloaded.ProfilePath)
 	if err != nil || file.Provider.Kind != "llama" {
 		t.Fatal("profile file disagrees with application settings", err)
-	}
-}
-
-// A profile loaded from disk has nothing to diff but must still be
-// committed, or loading a setup would silently do nothing.
-func TestLoadedProfileIsCommittedOnApply(t *testing.T) {
-	m := settingsModel(t)
-	root := t.TempDir()
-	p := m.profile.Profile.Clone()
-	p.Identity.UserName = "Alex"
-	path := filepath.Join(root, "custom.json")
-	if err := config.SaveCopy(p, path); err != nil {
-		t.Fatal(err)
-	}
-	m.editSettings("profiles")
-	focusSetting(m, "load-profile")
-	m.chrome.OpenFormPicker(m.chrome.DialogID())
-	picker := formSnapshot(m).Picker
-	m.Update(fieldform.ScanMsg{ID: picker.ID, Items: []string{path}})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m.editSettings("generation")
-	m.applyForm()
-	if m.chrome.DialogInfo().Kind != screen.NoDialog {
-		t.Fatalf("apply refused: %q", formSnapshot(m).Error)
-	}
-	if m.modeChange == nil {
-		t.Fatal("apply did not queue a restart")
-	}
-	if got := m.modeChange.Preferences.Profile.Identity.UserName; got != "Alex" {
-		t.Fatalf("loaded profile was not committed: %q", got)
-	}
-	if m.modeChange.Preferences.ProfilePath != path {
-		t.Fatalf("restart would not reload the loaded file: %q", m.modeChange.Preferences.ProfilePath)
 	}
 }
 

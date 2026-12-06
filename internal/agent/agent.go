@@ -66,11 +66,12 @@ type Config struct {
 
 	// Services.
 	// Changes owns a baseline per run and must not be shared by concurrent agents.
-	Changes   ChangeObserver
-	Inbox     *inbox.Inbox
-	Browser   BrowserSelection
-	Workspace string
-	StateFile string
+	Changes       ChangeObserver
+	Inbox         *inbox.Inbox
+	Browser       BrowserSelection
+	Workspace     string
+	LaunchProfile string
+	StateFile     string
 	// ToolContext adds adapter metadata after output binding, before run deadlines.
 	ToolContext   func(context.Context) context.Context
 	Outputs       OutputStore

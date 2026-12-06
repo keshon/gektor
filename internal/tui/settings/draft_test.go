@@ -91,16 +91,3 @@ func TestFailedResolutionCanBeCorrectedWithoutChangingBase(t *testing.T) {
 		t.Fatalf("corrected edit did not resolve: %+v %v", resolved.Generation, err)
 	}
 }
-
-func TestLoadingProfileDiscardsPriorPageEditsAndCopiesOwnership(t *testing.T) {
-	d := New(profile())
-	d.Visit("you", []form.Field{{Key: "user", Value: "User"}})
-	d.Store("you", []form.Field{{Key: "user", Value: "obsolete edit"}})
-	p := profile()
-	p.Identity.UserName = "Loaded"
-	d.Load(p)
-	p.Identity.UserName = "external mutation"
-	if !d.Dirty("", nil) || len(d.ChangedSections()) != 0 || d.Base().Identity.UserName != "Loaded" {
-		t.Fatal("loaded profile was not isolated from caller or previous pages")
-	}
-}

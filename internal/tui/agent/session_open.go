@@ -42,13 +42,17 @@ func (m *Model) openSelected() tea.Cmd {
 		return nil
 	}
 
-	if !sameWorkspace(root, m.wsRoot) {
-		return m.request(OpenSessionInWorkspace{Workspace: root, Session: RetainedSession{
+	if !sameWorkspace(root, m.wsRoot) || snapshot.LaunchProfile != "" || m.usesSessionProfile() {
+		retained := RetainedSession{
 			History:   snapshot.History,
 			Drafts:    m.relaunchDrafts(),
 			Directory: cur.dir,
 			KeepAct:   !m.plan,
-		}})
+		}
+		if cur.historyMatch {
+			retained.MatchMessage = &cur.matchMessage
+		}
+		return m.request(OpenSavedSession{Workspace: root, LaunchProfile: snapshot.LaunchProfile, Session: retained})
 	}
 
 	cmd, err := m.activateSavedSession(cur, snapshot)

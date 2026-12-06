@@ -112,12 +112,13 @@ func (m *Controls) PresentDialog(d Dialog) {
 			state.model.Select(d.Table.Selected)
 		}
 		m.dialog.Table = &tableState{
-			model:        state.model,
-			Columns:      slices.Clone(d.Table.Columns),
-			Description:  d.Table.Description,
-			Actions:      slices.Clone(d.Table.Actions),
-			List:         d.Table.List,
-			EmptyMessage: d.Table.EmptyMessage,
+			model:          state.model,
+			Columns:        slices.Clone(d.Table.Columns),
+			Description:    d.Table.Description,
+			Actions:        slices.Clone(d.Table.Actions),
+			List:           d.Table.List,
+			SelectedDetail: d.Table.SelectedDetail,
+			EmptyMessage:   d.Table.EmptyMessage,
 		}
 	}
 }

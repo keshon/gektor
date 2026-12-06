@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/workspace"
 	"github.com/keshon/gektor/pkg/tui/components/popup"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -199,7 +200,7 @@ func (m *Model) helpSections() []helpSection {
 
 func (m *Model) profileSource() string {
 	if m.application != nil && m.application.Preferences.ProfilePath != "" {
-		return filepath.Base(m.application.Preferences.ProfilePath)
+		return config.LaunchProfileLabel(m.application.Preferences.ProfilePath)
 	}
 	return "Not saved"
 }

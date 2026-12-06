@@ -131,20 +131,21 @@ type Model struct {
 	maxStepsOverride int
 	// baseEnv is the launch environment before the slash-command
 	// overrides; sessionEnv layers those on per session.
-	mcp          *mcpmanager.Manager
-	mcpBusy      bool
-	mcpTable     screen.TableID
-	baseEnv      roles.Env
-	started      time.Time
-	elapsed      time.Duration
-	spinnerFrame int
-	caretHidden  bool
-	ready        bool
-	answer       string
-	runErr       error
-	runFailedAt  time.Time
-	styles       styles
-	quit         bool
+	mcp                 *mcpmanager.Manager
+	mcpBusy             bool
+	mcpTable            screen.TableID
+	baseEnv             roles.Env
+	started             time.Time
+	elapsed             time.Duration
+	spinnerFrame        int
+	caretHidden         bool
+	ready               bool
+	initialHistoryBlock *int
+	answer              string
+	runErr              error
+	runFailedAt         time.Time
+	styles              styles
+	quit                bool
 	// interrupted marks a run stopped by esc rather than completion;
 	// its doneMsg renders neutrally instead of as an error.
 	interrupted bool
@@ -273,6 +274,7 @@ type Config struct {
 	Application      *settings.Application
 	PreparedProfile  *app.PreparedProfile
 	SeedHistory      []llm.Message
+	MatchMessage     *int
 	InitialDraft     string
 	InitialImages    []string
 	Drafts           Drafts
@@ -366,7 +368,12 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 			m.stateFile = filepath.Join(cfg.SessionDirectory, conversation.SnapshotFile)
 		}
 
-		m.transcript.blocks = renderHistory(cfg.SeedHistory)
+		blocks, boundary := renderHistoryAt(cfg.SeedHistory)
+		m.transcript.blocks = blocks
+		if cfg.MatchMessage != nil && len(blocks) > 0 {
+			target := historyMatchBlock(blocks, boundary, *cfg.MatchMessage)
+			m.initialHistoryBlock = &target
+		}
 		if snapshot, err := conversation.Load(m.stateFile); err == nil {
 			m.appendSavedRun(snapshot)
 		}

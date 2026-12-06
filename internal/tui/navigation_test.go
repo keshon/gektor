@@ -58,7 +58,7 @@ func TestMenuStructureAndActionOwnership(t *testing.T) {
 			owners[item.Command] = menu.ID
 		}
 	}
-	for command, owner := range map[string]string{"workspace": "app", "quit": "app", "appearance": "settings", "permissions-info": "execution", "prompt-info": "help"} {
+	for command, owner := range map[string]string{"workspace": "app", "quit": "app", "launch-profiles": "app", "appearance": "settings", "permissions-info": "execution", "prompt-info": "help"} {
 		// This fixture has no model configuration.
 		if command == "prompt-info" && m.profile == nil {
 			continue
@@ -84,8 +84,9 @@ func TestGlobalDropdownNavigationAndSettings(t *testing.T) {
 	if m.chrome.Header.Menu != "app" {
 		t.Fatal(m.chrome.Header)
 	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	for range 2 {
+		m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	}
 	if m.chrome.Header.Menu != "execution" {
 		t.Fatal("left/right failed to switch dropdown")
 	}

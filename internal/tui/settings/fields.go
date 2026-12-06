@@ -39,9 +39,6 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 	case "workspace":
 		p := preferences
 		add("app-workspace", "Workspace", p.Workspace, false)
-	case "profiles":
-		add("load-profile", "Load setup from profile", "", false)
-		add("profile-name", "Save current setup as (Ctrl+D)", "custom", false)
 	case "you":
 		add("user", "Your name", identity.UserName, false)
 		add("share-user-name", "Share name with Agent", strconv.FormatBool(identity.ShareUserName), false)
@@ -74,6 +71,7 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 		mode, env := authenticationFields(profile.Provider)
 		add("auth", "Authentication", string(mode), false)
 		add("key-env", "API key environment variable", env, false)
+		add("profile-name", "Save as profile (Ctrl+D)", "", false)
 	case "network":
 		network := preferences.Network
 		add("network-type", "Proxy type", network.Type, false)

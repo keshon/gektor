@@ -282,7 +282,7 @@ func TestSettingsModalIsNotTwoColumns(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.editSettings("generation")
 	view := ansi.Strip(m.View().Content)
-	for _, other := range []string{"Workspace", "Profiles", "Prompts"} {
+	for _, other := range []string{"Workspace", "Launch profiles", "Prompts"} {
 		if strings.Contains(view, other) {
 			t.Fatalf("the section modal still lists other sections (%q):\n%s", other, view)
 		}

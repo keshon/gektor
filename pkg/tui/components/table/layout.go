@@ -74,7 +74,9 @@ func (m Model) Layout(p Props) Layout {
 			labels = append(labels, column.Label)
 		}
 
-		l.Rows = append(l.Rows, p.Styles.Muted.Render("  "+columns(labels, p.Columns, inner-4)))
+		if !p.SelectedDetail {
+			l.Rows = append(l.Rows, p.Styles.Muted.Render("  "+columns(labels, p.Columns, inner-4)))
+		}
 	}
 
 	// Frame edges, footer divider/hint and action rows stay outside scrolling.
@@ -83,7 +85,17 @@ func (m Model) Layout(p Props) Layout {
 		footerRows, rowHeight, trailingGap = 1, 3, 1
 	}
 
-	l.Capacity = max((p.Height-2-len(l.Rows)-footerRows-len(buttonRows)+trailingGap)/rowHeight, 1)
+	rows := m.filtered()
+	var detail []string
+	if p.SelectedDetail && len(rows) > 0 {
+		selected := rows[min(max(m.Cursor, 0), len(rows)-1)]
+		for _, line := range strings.Split(selected.Detail, "\n") {
+			detail = append(detail, cell.Wrap(line, inner)...)
+		}
+		room := max(p.Height-2-len(l.Rows)-footerRows-len(buttonRows)-3, 0)
+		detail = detail[:min(len(detail), room)]
+	}
+	l.Capacity = max((p.Height-2-len(l.Rows)-footerRows-len(buttonRows)-len(detail)+trailingGap)/rowHeight, 1)
 	if len(l.Rows)+l.Capacity*rowHeight-trailingGap+footerRows+len(buttonRows)+2 > p.Height {
 		l.Actions = []Action{{
 			ID:      "close",
@@ -100,7 +112,6 @@ func (m Model) Layout(p Props) Layout {
 		buttonRows, buttonHits = m.actionRows(l.Actions, inner, p)
 	} else {
 		l.BodyTop = len(l.Rows)
-		rows := m.filtered()
 		m.Clamp(len(rows), l.Capacity)
 		body := []string{}
 
@@ -150,6 +161,9 @@ func (m Model) Layout(p Props) Layout {
 		l.BodyHeight = len(body)
 		l.Scroll = popup.ScrollTrack{X: inner - 1, Y: l.BodyTop, Height: len(body), Total: max(len(rows)*rowHeight-trailingGap, 0), Offset: m.Offset * rowHeight}
 		l.Rows = append(l.Rows, popup.ScrollRows(body, inner, l.Scroll.Offset, l.Scroll.Total, p.Surface.Normal)...)
+		for _, line := range detail {
+			l.Rows = append(l.Rows, p.Styles.Muted.Render(cell.Line(line, inner)))
+		}
 	}
 
 	shortcuts := []popup.Shortcut{{Key: "Esc", Action: "close"}, {Key: "/", Action: "filter"}, {Key: "Tab", Action: "controls"}, {Key: "F11", Action: "expand"}}

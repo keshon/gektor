@@ -6,54 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/keshon/gektor/internal/config"
-	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 )
-
-// Loading a profile stages it; it does not apply. The running session
-// keeps its own profile until Apply, and then the restart carries the
-// loaded values and the same session directory.
-func TestLoadedProfileStagedUntilApply(t *testing.T) {
-	m := settingsModel(t)
-	m.application.Preferences.ProfilePath = "old.json"
-	root := t.TempDir()
-	p := m.profile.Profile.Clone()
-	p.Identity.UserName = "Alex"
-	p.Generation.Temperature = .8
-	path := filepath.Join(root, "custom.json")
-	if err := config.SaveCopy(p, path); err != nil {
-		t.Fatal(err)
-	}
-	id := stateFileOf(m)
-	m.editSettings("profiles")
-	focusSetting(m, "load-profile")
-	m.chrome.OpenFormPicker(m.chrome.DialogID())
-	picker := formSnapshot(m).Picker
-	m.Update(fieldform.ScanMsg{ID: picker.ID, Items: []string{path}})
-	m.chrome.FormKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.profile.Profile.Identity.UserName != "User" {
-		t.Fatal("load applied without Apply")
-	}
-	m.editSettings("generation")
-	if formSnapshot(m).EditorValue != "0.8" {
-		t.Fatal("loaded settings not shown")
-	}
-	m.applyForm()
-	if m.chrome.DialogInfo().Kind != screen.NoDialog {
-		t.Fatalf("apply refused: %q", formSnapshot(m).Error)
-	}
-	if m.modeChange == nil || stateFileOf(m) != id {
-		t.Fatal("profile load lost the session")
-	}
-	if got := m.modeChange.Preferences.Profile.Identity.UserName; got != "Alex" {
-		t.Fatalf("loaded profile was not applied: %q", got)
-	}
-	if m.modeChange.Preferences.ProfilePath != path {
-		t.Fatalf("loaded source was not carried: %q", m.modeChange.Preferences.ProfilePath)
-	}
-}
 
 // A built-in profile must never be written to. Apply saves a copy under
 // profiles/custom and hands that path to the restart, then reuses it for

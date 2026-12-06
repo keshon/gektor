@@ -78,20 +78,20 @@ func TestSettingsCancelAllCategories(t *testing.T) {
 
 func TestPickerSearchBackAndStaleScan(t *testing.T) {
 	m := settingsModel(t)
-	m.editSettings("profiles")
+	m.editSettings("workspace")
 	for i, f := range formSnapshot(m).Fields {
-		if f.Key == "load-profile" {
+		if f.Key == "app-workspace" {
 			m.focusForm(i)
 			break
 		}
 	}
 	m.chrome.OpenFormPicker(m.chrome.DialogID())
 	p := formSnapshot(m).Picker
-	m.Update(fieldform.ScanMsg{ID: p.ID, Items: []string{"C:/profiles/qwen.json", "C:/profiles/chronos.json"}})
+	m.Update(fieldform.ScanMsg{ID: p.ID, Items: []string{"C:/work/qwen", "C:/work/chronos"}})
 	m.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
 	m.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 	if len(formSnapshot(m).Picker.Filtered) != 1 || !strings.Contains(formSnapshot(m).Picker.Filtered[0], "chronos") {
-		t.Fatal("search did not narrow profiles")
+		t.Fatal("search did not narrow workspace directories")
 	}
 	previous := formSnapshot(m).EditorValue
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})

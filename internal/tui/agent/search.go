@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/popup"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -119,6 +120,10 @@ func (m *Model) searchView() string {
 		if !e.updated.IsZero() {
 			days := max(int(time.Since(e.updated).Hours()/24), 0)
 			metadata = fmt.Sprintf("%s"+screen.Separator()+"%dd ago", e.updated.Local().Format("2006-01-02 15:04"), days)
+		}
+		if e.launchProfile != "" {
+			name := config.LaunchProfileLabel(e.launchProfile)
+			metadata = cellLine(name, 30) + screen.Separator() + metadata
 		}
 		metadata += fmt.Sprintf(screen.Separator()+"%d messages", e.msgs)
 		muted := style

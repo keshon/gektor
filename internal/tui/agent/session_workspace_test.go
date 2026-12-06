@@ -182,7 +182,7 @@ func TestOpenSessionRestoresWorkspaceOrReportsMissing(t *testing.T) {
 	}
 }
 
-func openWorkspaceRequest(t *testing.T, m *Model) OpenSessionInWorkspace {
+func openWorkspaceRequest(t *testing.T, m *Model) OpenSavedSession {
 	t.Helper()
 	if m.openSelected() != nil {
 		t.Fatal("Agent issued its own command for a cross-workspace open")
@@ -191,7 +191,7 @@ func openWorkspaceRequest(t *testing.T, m *Model) OpenSessionInWorkspace {
 	if len(requests) != 1 {
 		t.Fatalf("want one workspace request, got %v", requests)
 	}
-	request, ok := requests[0].(OpenSessionInWorkspace)
+	request, ok := requests[0].(OpenSavedSession)
 	if !ok {
 		t.Fatalf("wrong request: %T", requests[0])
 	}

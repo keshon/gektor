@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/providers"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -17,13 +16,6 @@ func CatalogDetail(key, path string) string {
 			return "Custom" + screen.Separator() + "Uses your base prompt without adding a response-style preset."
 		}
 		return preset.Name + "" + screen.Separator() + "" + preset.Instruction
-	}
-	if key == "load-profile" {
-		p, err := config.Load(path)
-		if err != nil {
-			return "Unavailable profile: " + err.Error()
-		}
-		return p.Provider.Kind + "" + screen.Separator() + "" + p.Provider.Model + "" + screen.Separator() + "" + path
 	}
 	return path
 }
@@ -104,10 +96,8 @@ func Hint(section string) string {
 		return "Applies to the next Agent turn and future launches. Existing messages remain unchanged."
 	case "workspace":
 		return "Changes the working directory for subsequent operations. The conversation and draft are preserved."
-	case "profiles":
-		return "Selects the model and Agent configuration for subsequent requests and future launches. Existing messages and recipes remain unchanged."
 	case "model":
-		return "Connection used by Agent and Workflow AI drafting. Applies to subsequent requests and future launches. Recipe node settings remain unchanged."
+		return "Edit the Agent and Workflow AI connection. Ctrl+D saves a named profile without switching. Recipe node settings remain unchanged."
 	case "generation":
 		return "Request limits used by Agent and Workflow AI drafting. Applies to subsequent requests and future launches. Recipe node settings remain unchanged."
 	}
@@ -143,7 +133,7 @@ func SuggestedBackendURL(endpoint, previous, next string) string {
 type Category struct{ ID, Label string }
 
 func categories() []Category {
-	return []Category{{"model", "Model connection"}, {"generation", "Response settings"}, {"profiles", "Launch profiles"}, {"workspace", "Workspace"}, {"you", "Identity and persona"}, {"prompts", "Agent instructions"}, {"network", "Network"}}
+	return []Category{{"model", "Model connection"}, {"generation", "Response settings"}, {"workspace", "Workspace"}, {"you", "Identity and persona"}, {"prompts", "Agent instructions"}, {"network", "Network"}}
 }
 func SectionTitle(id string) string {
 	for _, category := range categories() {

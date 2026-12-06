@@ -38,6 +38,7 @@ type Env struct {
 	ContextEstimated  bool
 	Policy            permission.Policy
 	BackendKind       string
+	LaunchProfile     string
 
 	// Vision reports that the backend can process pictures, so read_file
 	// may attach an image instead of returning binary metadata. It comes

@@ -179,6 +179,7 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 	}
 
 	cfg.StateFile = stateFile
+	cfg.Env.LaunchProfile = launchProfileAttachment(o, launch.preferencePath)
 	if o.serve {
 		return serveAgentLaunch(ctx, o, cfg)
 	}
@@ -191,7 +192,7 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 
 	// All terminal modes share the configured environment and saved history.
 	if o.tui {
-		cfg.Images = images
+		cfg.Images = append(images, launch.taskImages...)
 		tuiCfg := tuiConfiguration(launch, o, cfg, forkHistory)
 		tuiCfg.MCP, tuiCfg.AccountLabel = managedMCP, accountLabel
 		return runAgentTUI(ctx, launch, o, tuiCfg, note)
@@ -400,8 +401,15 @@ func runAgentTUI(ctx context.Context, launch launchRequest, o resolvedLaunch, cf
 		return fmt.Errorf("save session workspace: %w", err)
 	}
 	services := prepared
-	app := applicationControl(launch, profile, o.profilePath, o.workspace)
-	cfg.Application, cfg.PreparedProfile, cfg.History = app, &services, history
+	application := applicationControl(launch, profile, o.profilePath, o.workspace)
+	application.SessionProfile = o.sessionProfile
+	if launch.attachProfile && launch.directory != "" {
+		err = attachLaunchProfile(launch.directory, cfg.Env.LaunchProfile)
+		if err != nil {
+			return err
+		}
+	}
+	cfg.Application, cfg.PreparedProfile, cfg.History = application, &services, history
 	answer, err := tui.Run(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("agent failed: %w", err)

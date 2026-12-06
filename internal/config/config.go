@@ -13,6 +13,7 @@ type Profile struct {
 	Provider   Provider   `json:"provider"`
 	Generation Generation `json:"generation"`
 	Identity   *Identity  `json:"identity,omitempty"`
+	EditedFrom string     `json:"edited_from,omitempty"` // Display name of the profile an automatic setup was based on.
 }
 
 // Network describes an outbound proxy GEKTOR may route traffic through. It is

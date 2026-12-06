@@ -12,7 +12,7 @@ import (
 )
 
 func TestFieldNamesDoNotSelectApplicationBehavior(t *testing.T) {
-	for _, key := range []string{"model", "kind", "theme", "app-workspace", "load-profile", "reasoning-effort"} {
+	for _, key := range []string{"model", "kind", "theme", "app-workspace", "profile-name", "reasoning-effort"} {
 		f := NewModel([]form.Field{{Key: key, Label: "Plain field", Value: "typed value"}}, textarea.New())
 		f.Focus(0, nil)
 		intent, cmd := f.UpdateKey(tea.KeyPressMsg{Code: tea.KeyEnter}, Props{})

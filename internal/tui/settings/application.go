@@ -13,6 +13,7 @@ type Application struct {
 	Preferences    config.Preferences
 	PreferencePath string
 	Temporary      bool
+	SessionProfile bool
 }
 
 func (a *Application) SaveBrowserCursor(enabled bool) error {
@@ -41,14 +42,22 @@ func (a *Application) Save(profile *config.Profile, mode string, appearance conf
 		clone := profile.Clone()
 		p.Profile = &clone
 	}
-	data, err := json.Marshal(p)
+	saved := p
+	if a.SessionProfile {
+		defaults, err := config.LoadPreferences(a.PreferencePath)
+		if err != nil {
+			return err
+		}
+		saved.ProfilePath, saved.Profile = defaults.ProfilePath, defaults.Profile
+	}
+	data, err := json.Marshal(saved)
 	if err != nil {
 		return err
 	}
 	if a.saved == string(data) {
 		return nil
 	}
-	if err := config.SavePreferences(a.PreferencePath, p); err != nil {
+	if err := config.SavePreferences(a.PreferencePath, saved); err != nil {
 		return err
 	}
 	a.saved = string(data)

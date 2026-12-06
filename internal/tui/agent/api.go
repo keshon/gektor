@@ -57,6 +57,13 @@ func (m *Model) request(msg tea.Msg) tea.Cmd { m.requests = append(m.requests, m
 // TakeRequests transfers intents to the application once.
 func (m *Model) TakeRequests() []tea.Msg { requests := m.requests; m.requests = nil; return requests }
 
+// HasSession distinguishes an existing conversation from the empty composer.
+func (m *Model) HasSession() bool { return m.stateFile != "" }
+
+func (m *Model) usesSessionProfile() bool {
+	return m.application != nil && m.application.SessionProfile
+}
+
 // Snapshot captures the retained conversation and unsent input for a settings
 // relaunch. History is read before the caller writes a replacement profile.
 // On a history read failure, the returned snapshot still contains unsent input.

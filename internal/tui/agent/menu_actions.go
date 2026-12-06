@@ -67,8 +67,8 @@ func (m *Model) activateMenuAction(command string) (tea.Model, tea.Cmd) {
 		return m, m.request(screen.Navigate{Screen: "workflow"})
 	case "about":
 		return m.command("/about")
-	case "workspace":
-		m.request(screen.ApplicationCommand{Command: "workspace"})
+	case "workspace", "launch-profiles":
+		m.request(screen.ApplicationCommand{Command: command})
 		return m, nil
 	case "prompt-info":
 		m.inspectAgentInstructions()

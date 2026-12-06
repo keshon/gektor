@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"charm.land/bubbles/v2/textarea"
@@ -11,31 +9,6 @@ import (
 	"github.com/keshon/gektor/internal/config"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 )
-
-func TestInvalidProfileKeepsApplyDisabledAndPreservesStagedValues(t *testing.T) {
-	p := profile()
-	_, fields := PageFields(p, "profiles", config.Preferences{})
-	m := newTestForm(fields, textarea.New())
-	m.EditSession = &EditSession{Draft: New(p), Section: "profiles"}
-	m.EditSession.Draft.Visit("profiles", fields)
-	path := filepath.Join(t.TempDir(), "broken.json")
-	err := os.WriteFile(path, []byte("invalid JSON"), 0600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range m.Fields {
-		if m.Fields[i].Key == "load-profile" {
-			m.Fields[i].Value = path
-		}
-	}
-	m.Prepare()
-	if !m.DisablePrimary || m.FieldErrors["load-profile"] == "" || m.EditSession.LoadedPath != "" {
-		t.Fatal("invalid profile was accepted or lacked field feedback")
-	}
-	if m.EditSession.Draft.Base().Provider != p.Provider {
-		t.Fatal("invalid profile replaced staged configuration")
-	}
-}
 
 func TestScreenEmitsApplicationIntentsWithoutChangingProfile(t *testing.T) {
 	p := profile()

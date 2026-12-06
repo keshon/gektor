@@ -59,9 +59,6 @@ func (m *Model) requestProfileChange(profile config.Profile) error {
 			}
 		}
 	}
-	if formOpen && m.preferences != nil && m.preferences.EditSession != nil && m.preferences.EditSession.LoadedPath != "" {
-		p.ProfilePath = m.preferences.EditSession.LoadedPath
-	}
 	if formOpen && m.preferences != nil && m.preferences.EditSession != nil {
 		if fields, ok := m.preferences.EditSession.Draft.Fields("network"); ok {
 			network := config.Network{}
@@ -106,44 +103,100 @@ func (m *Model) requestProfileChange(profile config.Profile) error {
 			SystemPrompt: config.DefaultSystemPrompt,
 		}
 	}
+	if config.NamedLaunchProfile(p.ProfilePath, m.application.PreferencePath) {
+		profile.EditedFrom = config.LaunchProfileLabel(p.ProfilePath)
+	}
 	p.Profile = &profile
 	// Read history before saving a profile so a failed relaunch leaves no new files.
 	snapshot, err := m.agent.Snapshot()
 	if err != nil {
 		return err
 	}
-	if err := m.saveCustomSettings(profile); err != nil {
+	custom, err := m.saveCustomSettings(profile)
+	if err != nil {
 		return err
 	}
-	if formOpen && m.preferences != nil && m.preferences.EditSession != nil && m.preferences.EditSession.LoadedPath != "" {
-		p.ProfilePath = m.preferences.EditSession.LoadedPath
+	if custom != "" {
+		p.ProfilePath = custom
 	}
 	workspaceRoot := ""
 	if m.launch.Env.WS != nil {
 		workspaceRoot = m.launch.Env.WS.Root()
 	}
+	profileChanged := p.ProfilePath != m.application.Preferences.ProfilePath
+	attach := profileChanged && !m.workflowActive() && snapshot.Directory != "" && config.ManagedLaunchProfile(p.ProfilePath, m.application.PreferencePath)
 	m.modeChange = &ModeChange{
 		RetainedSession:   snapshot,
 		Preferences:       p,
 		ReassignWorkspace: !sameWorkspace(p.Workspace, workspaceRoot),
+		UseSessionProfile: attach || m.application.SessionProfile,
+		AttachProfile:     attach,
 	}
 	m.commands = append(m.commands, tea.Quit)
 	return nil
 }
 
-func (m *Model) openSessionInWorkspace(request agent.OpenSessionInWorkspace) tea.Cmd {
+func (m *Model) openSavedSession(request agent.OpenSavedSession) tea.Cmd {
 	if m.application == nil {
 		m.chrome.Open("Open saved session", []string{"Reopen with -resume " + filepath.Join(request.Session.Directory, conversation.SnapshotFile)})
 		return nil
 	}
-	if m.workflows != nil && (m.workflows.State().Busy || m.workflows.Dirty()) {
-		m.chrome.Open("Open saved session", []string{"Finish active workflow work and save or discard the retained workflow before switching workspaces."})
+	if err := m.canRelaunchSession(); err != nil {
+		m.chrome.Open("Open saved session", []string{err.Error()})
 		return nil
 	}
 	preferences := m.application.Preferences
 	preferences.Workspace = request.Workspace
-	m.modeChange = &ModeChange{RetainedSession: request.Session, Preferences: preferences}
+	change := &ModeChange{
+		RetainedSession:     request.Session,
+		Preferences:         preferences,
+		SkipPreferencesSave: sameWorkspace(request.Workspace, m.application.Preferences.Workspace),
+	}
+	if request.LaunchProfile != "" {
+		profile, err := config.LoadLaunchProfile(request.LaunchProfile, m.application.PreferencePath)
+		if err == nil {
+			err = checkLaunchProfileAuthentication(profile)
+		}
+		if err != nil {
+			m.openLaunchProfiles(&request, err.Error()+". Select a replacement to open this session.")
+			return nil
+		}
+		change.Preferences.ProfilePath, change.Preferences.Profile = request.LaunchProfile, &profile
+		change.UseSessionProfile = true
+	} else if m.application.SessionProfile {
+		change.UseDefaultProfile = true
+	}
+	m.modeChange = change
 	return tea.Quit
+}
+
+func (m *Model) newSessionWithDefault(request agent.NewSessionWithDefault) tea.Cmd {
+	if err := m.canRelaunchSession(); err != nil {
+		m.chrome.Open("New session", []string{err.Error()})
+		return nil
+	}
+	m.modeChange = &ModeChange{
+		RetainedSession:     request.Session,
+		Preferences:         m.application.Preferences,
+		UseDefaultProfile:   true,
+		SkipPreferencesSave: true,
+		NewTask:             request.Task,
+		NewTaskImages:       request.TaskImages,
+	}
+	return tea.Quit
+}
+
+func (m *Model) canRelaunchSession() error {
+	if m.application == nil {
+		return fmt.Errorf("application settings are unavailable for this launch")
+	}
+	if !m.toolsIdle() {
+		return fmt.Errorf("finish active work before changing the launch")
+	}
+	if m.workflows != nil && m.workflows.Dirty() {
+		return fmt.Errorf("save or discard the retained workflow before changing the launch")
+	}
+	return nil
 }
 
 func sameWorkspace(a, b string) bool {

@@ -16,9 +16,20 @@ conversations remain unchanged.
 
 Run > Plan or Act selects execution mode; Act enables tool calls under the
 existing permission gates. GEKTOR > Change workspace chooses the workspace.
-Settings > Launch profiles loads or saves setups; Settings > Model connection
-selects the connection and model. GEKTOR also switches between Agent and Workflows.
-Enter opens shared pickers.
+Choose **GEKTOR → Launch profiles…**, press **Ctrl+L**, or type **`/profile`** to
+open the searchable list of named launch profiles. **Enter** switches the current
+Agent session (or draft); **D** sets the default for new sessions without
+switching the current one. The selection shows the provider and model filename
+or ID; press **I** for the full model path or identifier. Press **N** to create
+a named profile from the current setup or a bundled template. Automatic session
+setups and bundled templates are not switcher entries.
+
+**Settings > Model connection** edits the connection and model. Use its
+**Save as profile** field and **Ctrl+D** to save a reusable name without switching.
+A launch profile is the launch configuration, not the response-style prompt
+preset. Opening a saved session uses its attached setup and offers a replacement
+if it is unavailable. With `-resume`, an explicit `-profile` overrides the session
+for that launch only.
 
 Applying settings restarts the launch rather than reconfiguring in place, so the
 new profile is composed into fresh services. The composer draft and the session
@@ -213,7 +224,6 @@ history. The `/compact` command remains a direct action.
 |---|---|
 | Model connection | Connection and model selection |
 | Response settings | Response limits and sampling settings supported by that connection |
-| Launch profiles | Load or save a group of settings |
 | Identity and persona | Your displayed name and persona |
 | Agent instructions | Response style and base instructions |
 

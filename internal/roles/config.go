@@ -103,6 +103,7 @@ func (e Env) executionConfig(system, stateFile string) agent.Config {
 // Parent runs consume operator input and report directly to the frontend.
 // Children attach only their separate event route in observeSubagent.
 func (e Env) configureParent(cfg *agent.Config, label string) {
+	cfg.LaunchProfile = e.LaunchProfile
 	cfg.Inbox = e.Inbox
 	cfg.OnInput = e.OnInput
 	cfg.Notifications = e.Procs

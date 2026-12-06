@@ -182,6 +182,7 @@ func parseLaunchOptions(args []string) (launchOptions, error) {
 type resolvedLaunch struct {
 	launchOptions
 	selectedProfile config.Profile
+	sessionProfile  bool
 }
 
 func resolveLaunch(launch launchRequest) (resolvedLaunch, error) {
@@ -195,7 +196,12 @@ func resolveLaunch(launch launchRequest) (resolvedLaunch, error) {
 			return resolvedLaunch{}, err
 		}
 	}
-	o := resolvedLaunch{launchOptions: options}
+	profile, scoped, err := resolveSavedLaunchProfile(&options, launch)
+	if err != nil {
+		return resolvedLaunch{}, err
+	}
+	launch.profile = profile
+	o := resolvedLaunch{launchOptions: options, sessionProfile: scoped}
 	if !o.explicitFlags["browser-cursor"] {
 		o.browserCursor = !launch.preferences.HideBrowserCursor
 	}

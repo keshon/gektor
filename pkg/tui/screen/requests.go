@@ -40,14 +40,15 @@ type Dialog struct {
 // Selected requests a visible row by identity; empty preserves the selection.
 // A state from another Controls instance never shares navigation.
 type Table struct {
-	State        TableID
-	Rows         []table.Row
-	Selected     string
-	Columns      []table.Column
-	Description  string
-	Actions      []table.Action
-	List         bool
-	EmptyMessage string
+	State          TableID
+	Rows           []table.Row
+	Selected       string
+	Columns        []table.Column
+	Description    string
+	Actions        []table.Action
+	List           bool
+	SelectedDetail bool
+	EmptyMessage   string
 }
 
 // Action describes a screen shortcut rendered and dispatched by the shell.

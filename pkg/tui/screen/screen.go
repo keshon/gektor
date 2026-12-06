@@ -94,7 +94,7 @@ type formState struct {
 // tableState keeps presentation and stable-ID actions together for an overlay.
 type tableState struct {
 	model                     *table.Model
-	List                      bool
+	List, SelectedDetail      bool
 	Columns                   []table.Column
 	Description, EmptyMessage string
 	Actions                   []table.Action

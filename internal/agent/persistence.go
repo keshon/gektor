@@ -55,11 +55,20 @@ func (a *Agent) persistState() error {
 
 func (a *Agent) restoreHistory(history []llm.Message) ([]llm.Message, error) {
 	a.snapshot = conversation.New(history)
+	a.snapshot.LaunchProfile = a.cfg.LaunchProfile
 	if a.cfg.StateFile != "" {
 		s, err := conversation.Load(a.cfg.StateFile)
-		if err == nil && (sameHistory(history, s.History) || sameHistory(history, s.Context())) {
-			a.snapshot = s
-		} else if err != nil && !os.IsNotExist(err) {
+		if err == nil {
+			a.snapshot.LaunchProfile = s.LaunchProfile
+			if sameHistory(history, s.History) || sameHistory(history, s.Context()) {
+				a.snapshot = s
+			}
+			// A draft can save tool selections before it has a conversation.
+			// Established sessions change attachment only by explicit selection.
+			if len(s.History) == 0 && s.LaunchProfile == "" {
+				a.snapshot.LaunchProfile = a.cfg.LaunchProfile
+			}
+		} else if !os.IsNotExist(err) {
 			return nil, err
 		}
 	}
