@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"github.com/keshon/gektor/internal/inbox"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/keshon/gektor/internal/agent/runner"
+	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/table"
@@ -61,6 +61,7 @@ func (m *Model) removeNext(index int) llm.Message {
 
 // Run local commands in order until one needs UI input or starts another turn.
 func (m *Model) advanceNextRuns() tea.Cmd {
+	m.nextRunsAfterDialog = false
 	for m.hasQueued() && m.state == stDone {
 		canAdvance := !m.mcpBusy && !m.clipboardBusy && !m.quit && m.modeChange == nil &&
 			strings.TrimSpace(m.input.Value()) == "" && len(m.draftImages) == 0
@@ -68,12 +69,24 @@ func (m *Model) advanceNextRuns() tea.Cmd {
 			break
 		}
 
-		stateFile, dialog := m.stateFile, m.chrome.DialogID()
+		if m.chrome.DialogInfo().Kind != screen.NoDialog {
+			m.nextRunsAfterDialog = true
+			return nil
+		}
+
+		stateFile := m.stateFile
 		next := m.removeNext(0)
 		m.input.SetValue(next.Content)
 		m.draftImages = next.Images
 		_, cmd := m.followUp()
-		if cmd != nil || m.stateFile != stateFile || m.chrome.DialogID() != dialog {
+		if m.stateFile != stateFile {
+			return cmd
+		}
+		if m.chrome.DialogInfo().Kind != screen.NoDialog {
+			m.nextRunsAfterDialog = m.hasQueued() && m.state == stDone
+			return cmd
+		}
+		if cmd != nil {
 			return cmd
 		}
 	}

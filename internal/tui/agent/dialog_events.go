@@ -118,6 +118,9 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 
 		case next.mcp:
 			m.queueMCP("list", next.id)
+
+		case m.nextRunsAfterDialog && m.chrome.DialogInfo().Kind == screen.NoDialog:
+			return m.advanceNextRuns()
 		}
 	}
 	return nil

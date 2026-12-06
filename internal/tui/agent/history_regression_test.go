@@ -157,6 +157,36 @@ func TestSteerAndLaterAcrossRealSessionRuns(t *testing.T) {
 	}
 }
 
+func TestNextRunQueueResumesAfterQueuedDialogCloses(t *testing.T) {
+	m := runningModel(t)
+	m.enqueueNext("/usage", nil)
+	m.enqueueNext("/budget 123", nil)
+	m.testUpdate(doneMsg{})
+	if m.chrome.DialogInfo().Title != "Session usage" || !m.hasQueued() || m.usageSnapshot().Limit != 0 {
+		t.Fatal("queue should wait with the usage dialog open")
+	}
+	m.chrome.Close()
+	m.syncControls()
+	if m.hasQueued() || m.usageSnapshot().Limit != 123 {
+		t.Fatal("queue did not continue after closing the usage dialog")
+	}
+}
+
+func TestNextRunQueueDoesNotResumeAfterUnsuccessfulRun(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		m := runningModel(t)
+		m.interrupted = interrupted
+		m.enqueueNext("/budget 123", nil)
+		m.openUsage()
+		m.testUpdate(doneMsg{err: errors.New("run did not finish")})
+		m.chrome.Close()
+		m.syncControls()
+		if !m.hasQueued() || m.usageSnapshot().Limit != 0 {
+			t.Fatalf("closing dialog drained the queue after an unsuccessful run (interrupted=%t)", interrupted)
+		}
+	}
+}
+
 func TestRetryUsesCheckpointAfterSuccessfulToolAndBackendFailure(t *testing.T) {
 	ws, err := workspace.New(t.TempDir())
 	if ws != nil {

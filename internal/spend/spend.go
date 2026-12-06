@@ -178,23 +178,28 @@ func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 
 func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
 	var id int64
-	limitErr := fmt.Errorf("spend limit for %s: request not sent; check the entered total, limit, and uncertain usage in /usage or `gektor spend status %s`", m.id, m.id)
 	err := m.mutate(ctx, func(state *ledgerFile) error {
 		bounds, totals := state.Accounts[m.id].totals(m.budgetKey())
 		started := microTime(now)
 		if !started.After(bounds.Cutoff) {
-			return limitErr
+			return m.blocked("request time is not after the reconciliation cutoff")
 		}
 		if m.capped() {
-			admitted := bounds.Baseline != nil &&
-				bounds.Cutoff.UnixMicro() >= m.account.SyncAfter &&
-				*bounds.Baseline+totals.Delta < m.limit &&
-				totals.Pending == 0 &&
-				totals.Unpriced == 0 &&
-				totals.Estimated == 0 &&
-				(m.account.Soft429 || totals.Uncertain429 == 0)
-			if !admitted {
-				return limitErr
+			switch {
+			case bounds.Baseline == nil:
+				return m.blocked("enter a starting amount in /spend")
+			case bounds.Cutoff.UnixMicro() < m.account.SyncAfter:
+				return m.blocked("enter a fresh amount in /spend after re-enabling tracking")
+			case *bounds.Baseline+totals.Delta >= m.limit:
+				return m.blocked("threshold reached")
+			case totals.Pending > 0:
+				return m.blocked("another request is in flight or was interrupted before final accounting")
+			case totals.Unpriced > 0:
+				return m.blocked("reconcile unpriced calls")
+			case totals.Estimated > 0:
+				return m.blocked("reconcile calls with uncertain token counts")
+			case !m.account.Soft429 && totals.Uncertain429 > 0:
+				return m.blocked("reconcile rate-limited responses with incomplete usage")
 			}
 		}
 
@@ -208,6 +213,10 @@ func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
 		return nil
 	})
 	return id, err
+}
+
+func (m *Meter) blocked(reason string) error {
+	return fmt.Errorf("spend limit for %s: request not sent; %s. See /usage or `gektor spend status %s`", m.id, reason, m.id)
 }
 
 func (m *Meter) Call(ctx context.Context, model string, call func(context.Context) (llm.ChatResponse, error)) (llm.ChatResponse, error) {

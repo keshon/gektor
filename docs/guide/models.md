@@ -95,9 +95,8 @@ Use `/usage` to see the dashboard baseline and local estimate. The modern
 composer shows the estimate when there is space. Spending outside this meter
 only appears after reconciliation; sync again after turning tracking back on.
 
-If upgrading from a monthly budget, reconcile a fresh total for the whole
-budget. Old monthly baselines are not carried over; existing open-ended
-baselines and all logged calls are retained.
+Spend tracking uses `ledger.json`. No data is imported from SQLite. To start
+tracking with a cap, enter a fresh total or balance from your provider dashboard.
 
 ### Alternative: CLI and JSON
 

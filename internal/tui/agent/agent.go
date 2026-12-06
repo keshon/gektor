@@ -99,12 +99,14 @@ type Model struct {
 	modeChange  *ModeChange
 	seedHistory []llm.Message
 
+	nextRuns            []inbox.QueuedInput
+	nextRunID           uint64
+	nextRunsAfterDialog bool
+
 	transcript         transcriptState
 	input              composer.Model
 	suggestions        completion.State
 	gatePopup          gate.State
-	nextRuns           []inbox.QueuedInput
-	nextRunID          uint64
 	suspendedInputEdit *inputQueueEdit
 	draftImages        []string
 	clipboardBusy      bool

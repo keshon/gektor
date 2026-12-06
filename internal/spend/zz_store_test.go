@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -450,7 +451,7 @@ func TestLedgerIsOneReadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatalf("ledger mode is %o", info.Mode().Perm())
 	}
 	_, err = os.Stat(filepath.Join(filepath.Dir(path), "ledger.sqlite"))
@@ -466,6 +467,29 @@ func TestLedgerIsOneReadableFile(t *testing.T) {
 		if file.Name() != filepath.Base(path) && file.Name() != filelock.Name {
 			t.Fatalf("unexpected ledger storage entry: %s", file.Name())
 		}
+	}
+}
+
+func TestSpendRejectionExplainsMissingBaselineAndPendingCall(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	m := openTest(t, path, "personal", Account{Endpoint: openAI, LimitUSD: "20"})
+	now := time.Now()
+	_, err := m.begin(t.Context(), now)
+	if err == nil || !strings.Contains(err.Error(), "enter a starting amount in /spend") {
+		t.Fatalf("expected starting amount guidance: %v", err)
+	}
+
+	err = m.Sync(t.Context(), "3", now.Add(-time.Second), now, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.begin(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.begin(t.Context(), now)
+	if err == nil || !strings.Contains(err.Error(), "in flight or was interrupted") {
+		t.Fatalf("expected pending-request guidance in rejection: %v", err)
 	}
 }
 
