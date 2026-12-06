@@ -214,9 +214,10 @@ task directory; it does not create a Git checkout.
 
 ## Tool composition
 
-`internal/tools/packages_builtin.go` defines native package membership, per-agent
-instances, activation instructions and Plan eligibility. Base and ReadOnly select
-from those same entries.
+`internal/tools/packages_builtin.go` defines native package membership,
+activation instructions and Plan eligibility. `internal/tools/entries_builtin.go`
+and `internal/tools/workflow_tools.go` construct per-agent instances; Base and
+ReadOnly select from the same entries.
 Composition fills defaults and wires native permissions locally. Roles supply
 the workflow service composed by `internal/app`; the tool catalog adapts that
 service without constructing its registry or model connections. Standalone

@@ -37,58 +37,40 @@ type Dependencies struct {
 func Compose(d Dependencies, catalog *toolextension.Capabilities, overrides map[string]toolextension.Exposure) (*agent.Registry, error) {
 	definitions := builtinPackages(d)
 
-	for id, exposure := range overrides {
-		optional := false
-
-		for _, definition := range definitions {
-			if definition.id == id && definition.exposure != toolextension.Always {
-				optional = true
-				break
-			}
-		}
-
-		if !optional || (exposure != toolextension.Eager && exposure != toolextension.Lazy) {
-			return nil, fmt.Errorf("unsupported native exposure %q: %d", id, exposure)
-		}
+	err := validateOverrides(definitions, overrides)
+	if err != nil {
+		return nil, err
 	}
 
-	if err := catalog.Validate(); err != nil {
+	err = catalog.Validate()
+	if err != nil {
 		return nil, err
 	}
 
 	var baseline, all []agent.Tool
 
-	for _, p := range definitions {
-		var list []agent.Tool
-		var readOnly []string
-
-		for _, entry := range p.entries {
-			t := entry.tool
-			list = append(list, t)
-			if entry.readOnly {
-				readOnly = append(readOnly, t.Name())
-			}
-		}
-
+	for _, definition := range definitions {
+		list := definition.tools()
 		all = append(all, list...)
-		if p.exposure == toolextension.Always {
+
+		if definition.exposure == toolextension.Always {
 			baseline = append(baseline, list...)
 			continue
 		}
 
-		exposure := p.exposure
-		if value, ok := overrides[p.id]; ok {
+		exposure := definition.exposure
+		if value, ok := overrides[definition.id]; ok {
 			exposure = value
 		}
 
 		catalog.Native = append(catalog.Native, &toolextension.NativePackage{
-			ID:           p.id,
-			Description:  p.description,
-			Instructions: p.instructions,
+			ID:           definition.id,
+			Description:  definition.description,
+			Instructions: definition.instructions,
 			Version:      "1",
 			Exposure:     exposure,
 			Tools:        list,
-			ReadOnly:     readOnly,
+			ReadOnly:     toolNames(definition.readOnlyTools()),
 		})
 	}
 
@@ -100,11 +82,27 @@ func Compose(d Dependencies, catalog *toolextension.Capabilities, overrides map[
 		}
 	}
 
-	if err := agent.NewRegistry(all...).Err(); err != nil {
+	err = agent.NewRegistry(all...).Err()
+	if err != nil {
 		return nil, err
 	}
 
 	return agent.NewRegistry(append(baseline, d.Extra...)...), nil
+}
+
+func validateOverrides(definitions []builtinPackage, overrides map[string]toolextension.Exposure) error {
+	optional := make(map[string]bool, len(definitions))
+	for _, definition := range definitions {
+		optional[definition.id] = definition.exposure != toolextension.Always
+	}
+
+	for id, exposure := range overrides {
+		if !optional[id] || (exposure != toolextension.Eager && exposure != toolextension.Lazy) {
+			return fmt.Errorf("unsupported native exposure %q: %d", id, exposure)
+		}
+	}
+
+	return nil
 }
 
 // Base returns the standard tool set shared by the main agent and
@@ -139,16 +137,17 @@ func ReadOnly(ws *workspace.Workspace, procs *toolbackground.Processes, vision b
 func nativeTools(d Dependencies, readOnly bool) []agent.Tool {
 	var list []agent.Tool
 
-	for _, p := range builtinPackages(d) {
-		if p.exposure == toolextension.Lazy {
+	for _, definition := range builtinPackages(d) {
+		if definition.exposure == toolextension.Lazy {
 			continue
 		}
 
-		for _, entry := range p.entries {
-			if !readOnly || entry.readOnly {
-				list = append(list, entry.tool)
-			}
+		if readOnly {
+			list = append(list, definition.readOnlyTools()...)
+			continue
 		}
+
+		list = append(list, definition.tools()...)
 	}
 
 	if readOnly {
@@ -165,11 +164,8 @@ func Packages() []toolextension.PackageInfo {
 	definitions := builtinPackages(Dependencies{})
 	packages := make([]toolextension.PackageInfo, 0, len(definitions))
 	for _, definition := range definitions {
-		p := toolextension.PackageInfo{ID: definition.id, Description: definition.description, Exposure: definition.exposure}
-		for _, entry := range definition.entries {
-			p.Tools = append(p.Tools, entry.tool.Name())
-		}
-		packages = append(packages, p)
+		packages = append(packages, definition.info())
 	}
+
 	return packages
 }

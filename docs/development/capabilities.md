@@ -19,7 +19,9 @@ are separate facts.
 
 ## Native composition
 
-`internal/tools/packages_builtin.go` keeps native pack declarations together.
+`internal/tools/packages_builtin.go` keeps native pack declarations together;
+`internal/tools/entries_builtin.go` and `internal/tools/workflow_tools.go`
+construct their tool instances.
 `prepareBuiltin` supplies defaults on a copy of the caller's inputs. Feature
 entry functions construct services and permission callbacks beside their tools;
 `operationEntries` collects those entries without duplicating operation policy.

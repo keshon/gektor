@@ -85,6 +85,25 @@ func composed(t *testing.T, exposure toolextension.Exposure) *toolextension.Capa
 	return c
 }
 
+func TestComposeRejectsUnsupportedExposures(t *testing.T) {
+	cases := []struct {
+		name      string
+		overrides map[string]toolextension.Exposure
+	}{
+		{"always package", map[string]toolextension.Exposure{"core": toolextension.Lazy}},
+		{"unknown package", map[string]toolextension.Exposure{"missing": toolextension.Lazy}},
+		{"invalid exposure", map[string]toolextension.Exposure{NativeWeb: toolextension.Always}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Compose(Dependencies{}, &toolextension.Capabilities{}, tc.overrides)
+			if err == nil {
+				t.Fatal("unsupported exposure accepted")
+			}
+		})
+	}
+}
+
 func TestCompositionKeepsNativeInterfacesAndSessionState(t *testing.T) {
 	a, b := composed(t, toolextension.Eager), composed(t, toolextension.Eager)
 	if a.Registry.Checklist() == nil || a.Registry.Checklist() == b.Registry.Checklist() {

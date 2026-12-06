@@ -28,15 +28,9 @@ type WorkspacePaths struct{ WS *workspace.Workspace }
 // access. In particular, an absolute spelling cannot bypass a relative rule,
 // and a move must be authorized for its destination as well as its source.
 func (p WorkspacePaths) Resources(tool string, args json.RawMessage) ([]string, error) {
-	if tool == socialcontract.AgentName {
-		operation := socialcontract.Operation{}
-		return operation.Resources(args)
-	}
-	for _, kind := range socialcontract.PageKinds() {
-		operation := socialcontract.PageOperation{Kind: kind}
-		if tool == operation.AgentName() {
-			return operation.Resources(args)
-		}
+	paths, found, err := socialResources(tool, args)
+	if found {
+		return paths, err
 	}
 
 	ws := p.WS
@@ -44,23 +38,98 @@ func (p WorkspacePaths) Resources(tool string, args json.RawMessage) ([]string, 
 		return nil, nil
 	}
 
+	paths, found, err = capabilityResources(tool, args, ws)
+	if found {
+		return paths, err
+	}
+
+	if tool == "image_view" {
+		return imageViewResources(ws, args)
+	}
+
+	kind, isImage := imageOperationKind(tool)
+	if isImage {
+		operation := toolimages.NewOperation(ws, kind)
+		paths, err = operation.Resources(args)
+		if err != nil {
+			return nil, err
+		}
+
+		return relativeResources(ws, tool, paths, true)
+	}
+
+	paths, err = nativeResources(tool, args)
+	if err != nil {
+		return nil, err
+	}
+
+	return relativeResources(ws, tool, paths, false)
+}
+
+func socialResources(tool string, args json.RawMessage) ([]string, bool, error) {
+	if tool == socialcontract.AgentName {
+		operation := socialcontract.Operation{}
+		paths, err := operation.Resources(args)
+		return paths, true, err
+	}
+
+	for _, kind := range socialcontract.PageKinds() {
+		operation := socialcontract.PageOperation{Kind: kind}
+		if tool == operation.AgentName() {
+			paths, err := operation.Resources(args)
+			return paths, true, err
+		}
+	}
+
+	return nil, false, nil
+}
+
+func capabilityResources(tool string, args json.RawMessage, ws *workspace.Workspace) ([]string, bool, error) {
 	// Capability contracts own both membership and canonical resource extraction.
 	switch {
 	case slices.Contains(mediacontract.Names(), tool):
 		operation := mediacontract.Operation{Service: &media.Service{WS: ws}, Kind: tool}
-		return operation.Resources(args)
+		paths, err := operation.Resources(args)
+		return paths, true, err
 	case slices.Contains(doccontract.Names(), tool):
 		operation := doccontract.Operation{Service: documents.Service{WS: ws}, Kind: tool}
-		return operation.Resources(args)
+		paths, err := operation.Resources(args)
+		return paths, true, err
 	case slices.Contains(filecontract.Names(), tool):
 		operation := filecontract.Operation{Service: files.Service{WS: ws}, Kind: tool}
-		return operation.Resources(args)
+		paths, err := operation.Resources(args)
+		return paths, true, err
 	}
 
-	imageKind, hasImagePrefix := strings.CutPrefix(tool, "image_")
-	imageOperation := hasImagePrefix && slices.Contains(imagecontract.Names(), imageKind)
-	var in struct{ Path, From, To string }
-	var paths []string
+	return nil, false, nil
+}
+
+func imageOperationKind(tool string) (string, bool) {
+	kind, hasPrefix := strings.CutPrefix(tool, "image_")
+	if !hasPrefix || !slices.Contains(imagecontract.Names(), kind) {
+		return "", false
+	}
+
+	return kind, true
+}
+
+func imageViewResources(ws *workspace.Workspace, args json.RawMessage) ([]string, error) {
+	var in struct {
+		Path string `json:"path"`
+	}
+	err := json.Unmarshal(args, &in)
+	if err != nil {
+		return nil, err
+	}
+
+	if llm.IsAttachment(in.Path) {
+		return []string{in.Path}, nil
+	}
+
+	return relativeResources(ws, "image_view", []string{in.Path}, false)
+}
+
+func nativeResources(tool string, args json.RawMessage) ([]string, error) {
 	switch tool {
 	case "workflow_schema":
 		var in struct {
@@ -82,65 +151,50 @@ func (p WorkspacePaths) Resources(tool string, args json.RawMessage) ([]string, 
 			return nil, err
 		}
 		return []string{in.ID}, nil
+	case "workflow_schedule":
+		return workflow.ScheduleResources(args)
+	case "workflow_run", "workflow_validate":
+		return workflow.Resources(args)
+	}
+
+	var in struct{ Path, From, To string }
+	switch tool {
 	case "read_file", "write_file", "patch_file", "list_files", "grep_files", "git", "git_add":
 		err := json.Unmarshal(args, &in)
 		if err != nil {
 			return nil, err
 		}
-		paths = []string{in.Path}
+		return []string{in.Path}, nil
 	case "move_file":
 		err := json.Unmarshal(args, &in)
 		if err != nil {
 			return nil, err
 		}
-		paths = []string{in.From, in.To}
-	case "image_view":
-		err := json.Unmarshal(args, &in)
-		if err != nil {
-			return nil, err
-		}
-		if llm.IsAttachment(in.Path) {
-			return []string{in.Path}, nil
-		}
-		paths = []string{in.Path}
-	case "workflow_schedule":
-		var err error
-		paths, err = workflow.ScheduleResources(args)
-		if err != nil {
-			return nil, err
-		}
-	case "workflow_run", "workflow_validate":
-		var err error
-		paths, err = workflow.Resources(args)
-		if err != nil {
-			return nil, err
-		}
-	default:
-		if !imageOperation {
-			return nil, nil
-		}
-		operation := toolimages.NewOperation(ws, imageKind)
-		var err error
-		paths, err = operation.Resources(args)
-		if err != nil {
-			return nil, err
-		}
+		return []string{in.From, in.To}, nil
 	}
 
+	return nil, nil
+}
+
+func relativeResources(ws *workspace.Workspace, tool string, paths []string, skipAttachments bool) ([]string, error) {
 	for i, path := range paths {
-		if imageOperation && llm.IsAttachment(path) {
+		// Image attachments are references, not workspace paths.
+		if skipAttachments && llm.IsAttachment(path) {
 			continue
 		}
+		// Reads and listings authorize reference-scope paths by absolute form.
 		if (tool == "read_file" || tool == "list_files") && ws.ReadScope(path) != ws {
 			paths[i] = filepath.ToSlash(filepath.Clean(path))
 			continue
 		}
-		rel, err := ws.Relative(path)
+
+		relative, err := ws.Relative(path)
 		if err != nil {
 			return nil, err
 		}
-		paths[i] = filepath.ToSlash(rel)
+		paths[i] = filepath.ToSlash(relative)
 	}
+
 	return paths, nil
 }
 
