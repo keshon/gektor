@@ -203,7 +203,7 @@ func (a *Agent) fitCheckpoint(projection []llm.Message, budget int) ([]llm.Messa
 
 // Rebuild protected user instructions from the original archive, including
 // sessions compacted by older releases. Attached file snapshots stay available
-// through read_history and do not crowd out the operator's instructions.
+// through history_read and do not crowd out the operator's instructions.
 func retainArchivedInstructions(snapshot conversation.Snapshot, projection []llm.Message) ([]llm.Message, error) {
 	if len(projection) < 3 {
 		return projection, nil

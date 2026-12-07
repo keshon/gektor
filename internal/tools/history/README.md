@@ -5,8 +5,8 @@ reader over the conversation archive, not a second conversation store.
 
 ## Reading path
 
-- `history.go`: the `read_history` schema, child-session selection, literal
-  search and paging.
+- `history.go`: `history_read`, session selection and message paging.
+- `search.go`: `history_search`, bounded scans of the configured session library.
 
 ## Contracts to preserve
 
@@ -15,6 +15,8 @@ reader over the conversation archive, not a second conversation store.
 - `start` is one-based and `count` is capped. Search is literal, not regex.
 - A child session is selected only by `delegate_call_id` and must belong to this
   session.
+- Cross-session reads use a session ID under the configured library root.
+  Search and read default to the current workspace.
 - Returned content is historical data. Never promote it to current authorization.
 
 ## Tests

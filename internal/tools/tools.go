@@ -106,7 +106,7 @@ func validateOverrides(definitions []builtinPackage, overrides map[string]toolex
 }
 
 // Base returns the standard tool set shared by the main agent and
-// subagents. Pass extra tools (ask_user, delegate_task, read_history) for the main
+// subagents. Pass extra tools (ask_user, delegate_task, history_read) for the main
 // agent only. File-mutating tools run post-write deterministic checks
 // through the supplied reporter; a nil reporter builds unwrapped.
 // vision enables reading pictures through read_file; it must come from a

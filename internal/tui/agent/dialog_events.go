@@ -11,6 +11,7 @@ type dialogReturn struct {
 	processes, permissions screen.TableID
 	queue                  *inputQueue
 	mcp                    bool
+	memory                 bool
 	id                     string
 }
 
@@ -52,6 +53,9 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 			return nil
 		}
 		switch {
+		case m.sessions != nil && dialog == m.sessions.actions && event.Action == "select":
+			return m.sessionAction(event.Row)
+
 		case dialog == m.memories.list:
 			m.memoryTableAction(event.Action, event.Row)
 			return nil
@@ -76,6 +80,9 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 	case screen.Closed, screen.Replaced, screen.Suspended:
 		if m.sessions != nil && m.sessions.confirmation == dialog {
 			m.sessions.confirmation = screen.DialogID{}
+		}
+		if m.sessions != nil && m.sessions.actions == dialog {
+			m.sessions.actions = screen.DialogID{}
 		}
 
 		next := m.returnDialogs[dialog]
@@ -106,6 +113,8 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 			return nil
 		}
 		switch {
+		case next.memory:
+			m.showMemory("")
 
 		case next.queue != nil:
 			m.pendingCommands = append(m.pendingCommands, func() tea.Msg { return inputQueueReturn{next.queue} })

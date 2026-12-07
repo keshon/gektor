@@ -146,7 +146,7 @@ func toolSummary(text string) (name, action, target string) {
 		action, target = "Enable capability", value("id")
 	case "load_skill":
 		action, target = "Load skill", strings.TrimSpace(value("id")+" "+value("resource"))
-	case "read_history":
+	case "history_read":
 		action, target = "Read history", "from "+argument("start")
 		if argument("start") == "" {
 			target = "from 1"

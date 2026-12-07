@@ -139,7 +139,7 @@ func TestDelegateEnforcesRequestedBudgetAndWarnsBeforeExhaustion(t *testing.T) {
 			return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: fmt.Sprint(calls), Name: "read_file", Arguments: args}}}}, nil
 		}
 		if calls == 6 {
-			return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "inspect", Name: "read_history", Arguments: json.RawMessage(`{"delegate_call_id":"child","query":"missing-"}`)}}}}, nil
+			return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "inspect", Name: "history_read", Arguments: json.RawMessage(`{"delegate_call_id":"child","query":"missing-"}`)}}}}, nil
 		}
 		return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "Child stopped; work is incomplete."}}, nil
 	})

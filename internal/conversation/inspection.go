@@ -32,7 +32,7 @@ type PromptSection struct {
 	End   int    `json:"end"`
 }
 
-// MessageRange uses inclusive, one-based archive IDs, as read_history does.
+// MessageRange uses inclusive, one-based archive IDs, as history_read does.
 type MessageRange struct {
 	Start int `json:"start"`
 	End   int `json:"end"`

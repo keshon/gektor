@@ -525,6 +525,7 @@ func newModel(uiCtx context.Context, cfg Config) *Model {
 	m.input = newInput()
 
 	env := cfg.Env
+	env.HistoryRoot = m.sessionsRoot
 	env.Gate = permission.LogGate(cfg.AuditPath, "tui", m.contextGate(hub, cfg.Env.WS))
 	m.baseEnv = env
 	m.mcp = cfg.MCP

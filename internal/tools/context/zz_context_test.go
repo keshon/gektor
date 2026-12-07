@@ -20,7 +20,7 @@ type inspectionClient struct {
 
 func TestHistorySearchDoesNotMatchItsOwnUnsentCall(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
-	client := &inspectionClient{calls: []llm.ToolCall{{ID: "search", Name: "read_history", Arguments: json.RawMessage(`{"query":"only-in-this-search-call"}`)}}}
+	client := &inspectionClient{calls: []llm.ToolCall{{ID: "search", Name: "history_read", Arguments: json.RawMessage(`{"query":"only-in-this-search-call"}`)}}}
 	var result agent.ToolResult
 	a := agent.New(agent.Config{Client: client, Tools: agent.NewRegistry(toolhistory.Tool{Path: path}), System: "system", StateFile: path, OnResult: func(r agent.ToolResult) { result = r }})
 	if _, err := a.Run(t.Context(), "Find an absent record"); err != nil {
@@ -87,7 +87,7 @@ func TestInspectContextUsesCallingRequestAndPagesInstructions(t *testing.T) {
 			t.Fatal(id, results[id])
 		}
 	}
-	if strings.Contains(results["tools"].Output, "read_history") || !reg.Has("read_history") {
+	if strings.Contains(results["tools"].Output, "history_read") || !reg.Has("history_read") {
 		t.Fatal("tool list was reconstructed after activation", results["tools"])
 	}
 	var first, tail struct {

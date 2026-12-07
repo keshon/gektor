@@ -61,6 +61,7 @@ type sessionsState struct {
 	marked       map[string]bool
 	deleteOnly   bool
 	confirmation screen.DialogID
+	actions      screen.DialogID
 	// root is the tasks dir scanned at open; mutations re-scan it so
 	// the list always reflects disk, never a stale copy.
 	root string

@@ -93,12 +93,13 @@ Two read-only tools answer different questions:
 
 | Tool | Use it for |
 |---|---|
-| `read_history` | Earlier user requests, decisions, messages and tool results in the saved archive |
+| `history_read` | Earlier user requests, decisions, messages and tool results in the saved archive |
+| `history_search` | Literal text matches from other saved sessions in the current workspace |
 | `inspect_context` | Which archive records are included in the calling model request, its instructions, advertised tools and recorded system prompt versions |
 
 ### Read earlier messages
 
-For example, `read_history` with `{"query":"queue","count":3}` finds matching
+For example, `history_read` with `{"query":"queue","count":3}` finds matching
 records. Each result has a stable, one-based message ID. Open an original with
 `{"start":42,"count":1}`. To continue a search, keep `query` and pass `next_start`
 as `start`. For a long message, keep its ID and pass `offset` from `next_offset`
@@ -109,6 +110,12 @@ Queries allow up to 256 characters. `count` defaults to 8 and allows at most 10
 messages. During an agent call, reading its own session stops before the calling
 response, so the search call cannot become its own match. Child archive reads
 use the child's saved history.
+
+For other saved sessions, call `history_search` with a query. It searches the
+current workspace by default. Use `scope: "all"` when you ask to include other
+workspaces. Open a match with `history_read` using its `session_id` and message
+ID as `start`, and keep the same scope. Continue a bounded search by passing
+`next_session_id` and `next_start` as `session_id` and `start`.
 
 ### Inspect the current request
 
@@ -144,7 +151,7 @@ not duplicated on every step.
 
 Search stays within the current saved session, or its own child archive selected
 with `delegate_call_id`. A delegate gets its own archive. Cross-session search
-is not provided. Without a saved archive, `read_history` reports that limitation;
+is not provided. Without a saved archive, `history_read` reports that limitation;
 `inspect_context` still works during an agent tool call.
 
 ## Remembering facts and preferences
@@ -162,9 +169,10 @@ project memories apply only to the opened workspace. Changing branches or runnin
 commands in a subdirectory does not change the project. Separate checkouts and
 worktrees remain separate even when they share a Git remote.
 
-`/memory` opens the memory list; `/memory query` filters it. The list shows scope
-and whether an entry is selected for the next request. Open an entry to edit it,
-move it between user and project scope, or delete it. `/memory undo` removes the
+`/memory` opens the memory list. Press `/` to filter it, or open it with
+`/memory search <query>`. The selected row shows its scope and recall status.
+Press Enter for details or use **More** to edit or delete the selected memory.
+You can change scope when editing. `/memory undo` removes the
 latest newly saved entry from this app instance if it has not changed. Saving an
 exact duplicate does not create a second entry.
 

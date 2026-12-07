@@ -221,6 +221,7 @@ func (s *sessionsState) footerActions() []sessionFooterAction {
 	return []sessionFooterAction{
 		{label: sessionDeleteLabel, key: tea.KeyPressMsg{Code: tea.KeyDelete}},
 		{label: mark, key: tea.KeyPressMsg{Code: tea.KeyInsert}},
+		{label: "More [Alt+M]", key: tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt}},
 		{label: "All [+]", key: tea.KeyPressMsg{Code: tea.KeyKpPlus}},
 		{label: "Clear [-]", key: tea.KeyPressMsg{Code: tea.KeyKpMinus}},
 	}

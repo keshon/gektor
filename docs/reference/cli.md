@@ -194,7 +194,7 @@ are labelled separately. An exhausted delegate remains a failed tool call even
 if it changed files. The parent decides what to do next; the harness does not
 automatically restart the child.
 
-The parent can inspect full child messages with `read_history` and the report's
+The parent can inspect full child messages with `history_read` and the report's
 `delegate_call_id`. This selects a child of the current session, not an arbitrary
 filesystem path. Normal history paging and search still apply.
 

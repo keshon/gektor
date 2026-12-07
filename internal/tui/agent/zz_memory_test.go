@@ -8,9 +8,38 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/memory"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
+
+func TestMemoryFilterAndSelectionSurviveDetails(t *testing.T) {
+	isolateMemory(t)
+	defer screen.SetModern(false)
+	for _, style := range []string{"commander", "modern"} {
+		t.Run(style, func(t *testing.T) {
+			m := sizeModelTo(t, memoryModel(t.TempDir()), 60, 24)
+			m.applyAppearance(config.Appearance{Style: style})
+			m.command("/memorize Keep the parser simple")
+			m.command("/memorize Use pnpm")
+			m.command("/memory search pnpm")
+
+			before := m.chrome.TableSnapshot(m.chrome.DialogID())
+			if before.Filter != "pnpm" || before.Selected == "" {
+				t.Fatalf("initial filter or selection missing: %+v", before)
+			}
+			m.testKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if m.chrome.DialogID() != m.memories.detail {
+				t.Fatal("Enter did not open memory details")
+			}
+			m.testKey(tea.KeyPressMsg{Code: tea.KeyEscape})
+			after := m.chrome.TableSnapshot(m.chrome.DialogID())
+			if after.Filter != before.Filter || after.Selected != before.Selected {
+				t.Fatalf("list lost its position: filter %q, selection %q", after.Filter, after.Selected)
+			}
+		})
+	}
+}
 
 func isolateMemory(t *testing.T) {
 	t.Helper()

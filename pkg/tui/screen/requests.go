@@ -43,6 +43,7 @@ type Table struct {
 	State          TableID
 	Rows           []table.Row
 	Selected       string
+	Filter         string // An initial filter. Empty preserves the table's current filter.
 	Columns        []table.Column
 	Description    string
 	Actions        []table.Action

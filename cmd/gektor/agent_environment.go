@@ -10,6 +10,7 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
 	"github.com/keshon/gektor/internal/tui"
+	"github.com/keshon/gektor/internal/userdirs"
 )
 
 func inspectLaunchBackend(ctx context.Context, client *app.Backend, o resolvedLaunch, emitter *events.Emitter, note func(string, ...any)) (llm.ModelFacts, error) {
@@ -45,6 +46,7 @@ func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, 
 	env.MaxSteps, env.DelegateSteps, env.DelegateMaxSteps = o.maxSteps, o.delegateSteps, o.delegateMaxSteps
 	env.RunTimeout, env.Policy = o.runTimeout, buildPolicy(o.allow, o.deny)
 	env.BackendKind = o.backendKind
+	env.HistoryRoot = userdirs.Sub("tasks")
 	env.Stream = o.stream || o.tui
 	env.Rules = contentcheck.Secrets()
 	return runner.Config{Env: env, Task: o.task, Plan: o.plan, WorkflowRecipe: o.workflowRecipe, Verify: verificationCommand(o.verifyCmd, o.workspace), VerifyCommand: o.verifyCmd, ResumeAnswer: o.answer}, nil

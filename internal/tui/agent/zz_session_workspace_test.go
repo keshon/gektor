@@ -12,7 +12,27 @@ import (
 
 	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
+	"github.com/keshon/gektor/pkg/tui/screen"
 )
+
+func TestSessionActionsReturnToFilteredBrowser(t *testing.T) {
+	m := sizeModelTo(t, testModel(), 80, 24)
+	m.state = stDone
+	m.sessions = &sessionsState{
+		filter: newSearchInput(30), entries: []sessionEntry{{id: "a", dir: "a"}},
+		marked: map[string]bool{},
+	}
+	m.sessions.filter.SetValue("existing filter")
+	m.testKey(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
+	dialog := m.sessions.actions
+	if dialog == (screen.DialogID{}) || m.chrome.DialogID() != dialog {
+		t.Fatal("More did not open the shared actions dialog")
+	}
+	m.HandleControl(screen.Event{Kind: screen.TableAction, ID: dialog, Action: "select", Row: "mark-all"})
+	if m.chrome.DialogInfo().Kind != screen.NoDialog || m.sessions.filter.Value() != "existing filter" || !m.sessions.marked["a"] {
+		t.Fatal("mark all did not return to the same filtered browser")
+	}
+}
 
 func TestWorkspaceFilterKeepsGlobalEntries(t *testing.T) {
 	root, other := t.TempDir(), t.TempDir()

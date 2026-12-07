@@ -108,6 +108,9 @@ func (m *Controls) PresentDialog(d Dialog) {
 		if d.Table.Rows != nil {
 			state.model.SetRows(copyTableRows(d.Table.Rows))
 		}
+		if d.Table.Filter != "" {
+			state.model.Search.SetValue(d.Table.Filter)
+		}
 		if d.Table.Selected != "" {
 			state.model.Select(d.Table.Selected)
 		}

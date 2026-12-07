@@ -282,6 +282,7 @@ For example, `Ctrl+O` inserts a new line in Agent but opens a recipe in Workflow
 | Recall submitted input | Alt+Up / Alt+Down |
 | New session | Ctrl+N |
 | Open sessions | Ctrl+P |
+| More actions in the session list | Alt+M |
 | Switch Plan / Act | F5 while idle, or the Run menu |
 | Inspect tools | Ctrl+T |
 | Cycle collapsed, expanded and hidden thinking | Ctrl+G |

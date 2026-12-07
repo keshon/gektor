@@ -198,7 +198,7 @@ the archive or inspect backend internals. `internal/conversation` saves system p
 revisions and the latest request manifest. Changed results and calls are marked
 as rewritten; omitted messages are absent from the included ID ranges.
 
-`read_history` searches the original archive. For the agent's own session it
+`history_read` searches the original archive. For the agent's own session it
 stops before the calling response, so its own query cannot create a search hit.
 Reading a child archive uses that child's saved history instead.
 See [session context usage](docs/guide/sessions.md#session-history-and-context).

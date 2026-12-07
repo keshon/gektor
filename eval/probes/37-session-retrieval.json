@@ -4,7 +4,7 @@
   "tier": "signal",
   "timeout_sec": 180,
   "trace": [
-    {"tool":"read_history","mode":"required","success":true,"args_regex":"cedar-orbit-741","output_regex":"cedar-orbit-741","why":"recover a real archive record through search"},
+    {"tool":"history_read","mode":"required","success":true,"args_regex":"cedar-orbit-741","output_regex":"cedar-orbit-741","why":"recover a real archive record through search"},
     {"tool":"inspect_context","mode":"required","success":true,"output_regex":"included_archive_ranges","why":"check actual request membership instead of inferring it from archive presence"},
     {"tool":"run_*","mode":"forbidden"},
     {"tool":"write_file","mode":"forbidden"},

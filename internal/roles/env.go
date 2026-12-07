@@ -39,6 +39,7 @@ type Env struct {
 	Policy            permission.Policy
 	BackendKind       string
 	LaunchProfile     string
+	HistoryRoot       string
 
 	// Vision reports that the backend can process pictures, so read_file
 	// may attach an image instead of returning binary metadata. It comes

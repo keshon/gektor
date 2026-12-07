@@ -5,6 +5,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/keshon/gektor/pkg/tui/components/popup"
+	"github.com/keshon/gektor/pkg/tui/components/table"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -57,13 +58,13 @@ func (m *Model) sessionsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.Mod == 0 && (msg.Code == tea.KeyKpMinus || msg.BaseCode == tea.KeyKpMinus || key == "-") {
-		for _, entry := range s.entries {
-			delete(s.marked, entry.dir)
-		}
-		return m, nil
+		return m, m.applySessionAction("clear-visible")
 	}
 
 	switch key {
+	case "alt+m":
+		m.openSessionActions()
+		return m, nil
 	case "esc", "ctrl+p":
 		m.closeSessions()
 		return m, nil
@@ -84,45 +85,11 @@ func (m *Model) sessionsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 		return m, nil
 	case "ctrl+f":
-		s.currentOnly = !s.currentOnly
-		s.applyFilter()
-		return m, nil
+		return m, m.applySessionAction("scope")
 	case "ctrl+w":
-		if s.deleteOnly {
-			return m, nil
-		}
-		if m.state != stDone {
-			s.flash = "stop the run first"
-			return m, nil
-		}
-
-		if len(s.entries) == 0 {
-			return m, nil
-		}
-
-		s.flash = ""
-		cur := s.entries[s.Cursor]
-		s.reassign = &sessionAssignment{
-			directory: cur.dir,
-			workspace: m.wsRoot,
-			previous:  cur.workspace,
-		}
-		s.mode = sessReassign
-
-		return m, nil
+		return m, m.applySessionAction("assign")
 	case "ctrl+r":
-		if s.deleteOnly {
-			return m, nil
-		}
-		if len(s.entries) == 0 {
-			return m, nil
-		}
-
-		s.flash = ""
-		s.mode = sessRename
-		s.rename = newSessionRenameInput()
-
-		return m, s.rename.Focus()
+		return m, m.applySessionAction("rename")
 	case "insert", "kpinsert", "ctrl+space", "ctrl+@":
 		if len(s.entries) > 0 {
 			s.toggleMark(s.entries[s.Cursor].dir)
@@ -130,11 +97,9 @@ func (m *Model) sessionsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "ctrl+a":
-		s.markVisible()
-		return m, nil
+		return m, m.applySessionAction("mark-all")
 	case "delete", "kpdelete", "ctrl+d":
-		m.confirmSessionDeletion()
-		return m, nil
+		return m, m.applySessionAction("delete")
 	}
 
 	if m.activeInputOwner() == focusSearch {
@@ -142,6 +107,80 @@ func (m *Model) sessionsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+func (m *Model) openSessionActions() {
+	s := m.sessions
+	rows := []table.Row{
+		{ID: "scope", Cells: []string{"Change workspace filter"}},
+	}
+	if len(s.entries) > 0 {
+		if !s.deleteOnly {
+			rows = append(rows, table.Row{ID: "rename", Cells: []string{"Rename selected session…"}})
+			if m.state == stDone {
+				rows = append(rows, table.Row{ID: "assign", Cells: []string{"Assign selected session to this workspace…"}})
+			}
+		}
+		rows = append(rows, table.Row{ID: "mark-all", Cells: []string{"Mark all visible sessions"}})
+	}
+	if len(s.marked) > 0 {
+		rows = append(rows, table.Row{ID: "clear-visible", Cells: []string{"Clear marks on visible sessions"}})
+		rows = append(rows, table.Row{ID: "delete", Cells: []string{"Delete marked sessions…"}})
+	} else if len(s.entries) > 0 {
+		rows = append(rows, table.Row{ID: "delete", Cells: []string{"Delete selected session…"}})
+	}
+	m.chrome.PresentDialog(screen.Dialog{Title: "Session actions", Table: &screen.Table{
+		Rows: rows, Columns: []table.Column{{}},
+		Actions: []table.Action{{ID: "select", Label: "Select", Key: "enter", Enabled: true}},
+	}})
+	s.actions = m.chrome.DialogID()
+	s.confirmation = s.actions
+}
+
+func (m *Model) sessionAction(row string) tea.Cmd {
+	m.chrome.Close()
+	m.sessions.confirmation = screen.DialogID{}
+	m.sessions.actions = screen.DialogID{}
+	defer m.fitBottom()
+	return m.applySessionAction(row)
+}
+
+func (m *Model) applySessionAction(action string) tea.Cmd {
+	s := m.sessions
+	switch action {
+	case "scope":
+		s.currentOnly = !s.currentOnly
+		s.applyFilter()
+	case "assign":
+		if s.deleteOnly || len(s.entries) == 0 {
+			return nil
+		}
+		if m.state != stDone {
+			s.flash = "stop the run first"
+			return nil
+		}
+		cur := s.entries[s.Cursor]
+		s.flash = ""
+		s.reassign = &sessionAssignment{directory: cur.dir, workspace: m.wsRoot, previous: cur.workspace}
+		s.mode = sessReassign
+	case "rename":
+		if s.deleteOnly || len(s.entries) == 0 {
+			return nil
+		}
+		s.flash = ""
+		s.mode = sessRename
+		s.rename = newSessionRenameInput()
+		return s.rename.Focus()
+	case "mark-all":
+		s.markVisible()
+	case "clear-visible":
+		for _, entry := range s.entries {
+			delete(s.marked, entry.dir)
+		}
+	case "delete":
+		m.confirmSessionDeletion()
+	}
+	return nil
 }
 
 func (m *Model) browserMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {

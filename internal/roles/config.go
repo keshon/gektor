@@ -33,7 +33,11 @@ func (e Env) conversationConfig(label, stateFile string,
 		},
 	}}
 	extra = append(extra, e.MCPTools...)
-	extra = append(extra, toolhistory.Tool{Path: e.statePath(stateFile)})
+	historyPath := e.statePath(stateFile)
+	extra = append(extra, toolhistory.Tool{Path: historyPath, Root: e.HistoryRoot, Workspace: e.WS.Root()})
+	if e.HistoryRoot != "" {
+		extra = append(extra, toolhistory.Search{Root: e.HistoryRoot, Workspace: e.WS.Root(), CurrentPath: historyPath})
+	}
 	if ask != nil {
 		extra = append(extra, toolaskuser.Tool{AskFn: ask})
 	}

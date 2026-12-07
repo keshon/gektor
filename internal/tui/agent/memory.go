@@ -15,7 +15,7 @@ import (
 
 type memoryView struct {
 	list, detail screen.DialogID
-	query        string
+	table        screen.TableID
 	workspace    string
 	directory    string
 	entries      []memory.Entry
@@ -130,10 +130,19 @@ func (m *Model) memoryCommand(arg string) {
 		m.reconnectMemory(memoryText(rest))
 		return
 	}
+	if first == "search" {
+		arg = rest
+	}
 	m.openMemory(memoryText(arg))
 }
 
 func (m *Model) openMemory(query string) {
+	m.memories.list = screen.DialogID{}
+	m.memories.table = m.chrome.NewTable()
+	m.showMemory(query)
+}
+
+func (m *Model) showMemory(filter string) {
 	store, err := openMemoryStore(m.baseEnv.MemoryDir, false)
 	if err != nil {
 		m.chrome.Open("Cannot read memory", []string{err.Error()})
@@ -142,7 +151,7 @@ func (m *Model) openMemory(query string) {
 	entries := []memory.Entry{}
 	snapshot := memory.Snapshot{}
 	if store != nil {
-		entries, err = store.List(m.memoryContext(), m.memoryWorkspace(), query)
+		entries, err = store.List(m.memoryContext(), m.memoryWorkspace(), "")
 		if err == nil {
 			snapshot, err = store.Snapshot(m.memoryContext(), m.memoryWorkspace(), memory.DefaultBudget)
 		}
@@ -161,50 +170,53 @@ func (m *Model) openMemory(query string) {
 		if included[entry.ID] {
 			recall = "Included"
 		}
-		rows = append(rows, table.Row{ID: entry.ID, Cells: []string{memoryScopeLabel(entry), recall, strings.Join(strings.Fields(entry.Text), " ")}})
+		scope := memoryScopeLabel(entry)
+		rows = append(rows, table.Row{
+			ID: entry.ID, Cells: []string{strings.Join(strings.Fields(entry.Text), " ")},
+			Detail: scope + screen.Separator() + recall, Search: scope,
+		})
 	}
-	description := "Local user and current-project memory. Included means selected for the next request; current instructions take precedence."
+	description := "Saved facts and preferences."
 	if snapshot.Omitted > 0 {
 		description += fmt.Sprintf(" %d entries remain stored outside the recall budget.", snapshot.Omitted)
 	}
-	if query != "" {
-		description += " Search: " + query
+	actions := []table.Action{
+		{ID: "memory-details", Label: "Details", Key: "enter", Enabled: len(rows) > 0},
+		{ID: "memory-edit", Label: "Edit…", Key: "e", Enabled: len(rows) > 0 && m.state == stDone, Overflow: true},
+		{ID: "memory-delete", Label: "Delete…", Key: "d", Enabled: len(rows) > 0 && m.state == stDone, Overflow: true},
+		{ID: "memory-refresh", Label: "Refresh", Key: "r", Enabled: true, Overflow: true},
+		{ID: "memory-reconnect", Label: "Reconnect…", Key: "c", Enabled: m.memoryWorkspace() != "" && m.state == stDone, Overflow: true},
 	}
-	m.chrome.PresentDialog(screen.Dialog{Title: "Memory", Table: &screen.Table{
-		Rows: rows, Description: description,
-		Columns:      []table.Column{{Label: "Scope", Width: 24}, {Label: "Recall", Width: 10}, {Label: "Memory"}},
-		EmptyMessage: "No matching memories. Save one with /memorize [user|project] \"text\".",
-		Actions: []table.Action{
-			{ID: "memory-details", Label: "Details", Key: "enter", Enabled: len(rows) > 0},
-			{ID: "memory-search", Label: "Search", Key: "/", Enabled: true},
-			{ID: "memory-refresh", Label: "Refresh", Key: "r", Enabled: true},
-			{ID: "memory-reconnect", Label: "Reconnect…", Key: "c", Enabled: m.memoryWorkspace() != "" && m.state == stDone},
-			{ID: "close", Label: "Close", Key: "esc", Enabled: true},
-		},
-	}})
-	m.memories.list, m.memories.query, m.memories.entries = m.chrome.DialogID(), query, entries
+	if !m.chrome.UpdateTable(m.memories.list, description, rows, actions) {
+		m.chrome.PresentDialog(screen.Dialog{Title: "Memory", PreferredWidth: 84, Table: &screen.Table{
+			State: m.memories.table, Rows: rows, Filter: filter, SelectedDetail: true,
+			Columns: []table.Column{{}}, Description: description, Actions: actions,
+			EmptyMessage: "No saved memories. Use /memorize to save one.",
+		}})
+	}
+	m.memories.list, m.memories.entries = m.chrome.DialogID(), entries
 	m.memories.workspace, m.memories.directory = m.memoryWorkspace(), m.baseEnv.MemoryDir
 }
 
 func (m *Model) memoryTableAction(action, id string) {
 	if m.memories.workspace != m.memoryWorkspace() || m.memories.directory != m.baseEnv.MemoryDir {
-		m.openMemory(m.memories.query)
+		m.openMemory("")
 		return
 	}
 	switch action {
 	case "memory-refresh":
-		m.openMemory(m.memories.query)
-	case "memory-search":
-		m.openForm(screen.Form{Title: "Search memory", ApplyLabel: "Search", Fields: []form.Field{{Key: "query", Label: "Text", Value: m.memories.query}}}, func(values map[string]string) error {
-			m.openMemory(strings.TrimSpace(values["query"]))
-			return nil
-		})
+		m.showMemory("")
 	case "memory-reconnect":
 		m.reconnectMemory("")
-	case "memory-details":
+	case "memory-details", "memory-edit", "memory-delete":
 		for _, entry := range m.memories.entries {
 			if entry.ID == id {
-				m.inspectMemory(entry)
+				if action == "memory-details" {
+					m.inspectMemory(entry)
+				} else {
+					m.memories.selected = entry
+					m.memoryDetailAction(action)
+				}
 				return
 			}
 		}
@@ -256,6 +268,7 @@ func (m *Model) inspectMemory(entry memory.Entry) {
 		actions = append(actions, screen.DialogAction{ID: "memory-edit", Key: 'e', Label: "edit / move"}, screen.DialogAction{ID: "memory-delete", Key: 'd', Label: "delete"})
 	}
 	m.chrome.PresentDialog(screen.Dialog{Title: "Memory details", Lines: lines, Actions: actions})
+	m.rememberReturn(dialogReturn{memory: true})
 	m.memories.detail, m.memories.selected = m.chrome.DialogID(), entry
 	m.memories.workspace, m.memories.directory = m.memoryWorkspace(), m.baseEnv.MemoryDir
 }
@@ -263,7 +276,7 @@ func (m *Model) inspectMemory(entry memory.Entry) {
 func (m *Model) memoryDetailAction(action string) {
 	entry := m.memories.selected
 	if action == "memory-back" {
-		m.openMemory(m.memories.query)
+		m.showMemory("")
 		return
 	}
 	if !m.memoryIdle() {
@@ -295,7 +308,7 @@ func (m *Model) memoryDetailAction(action string) {
 			if err != nil {
 				return err
 			}
-			m.openMemory(m.memories.query)
+			m.showMemory("")
 			return nil
 		})
 	case "memory-delete":
@@ -310,10 +323,13 @@ func (m *Model) memoryDetailAction(action string) {
 			if err != nil {
 				return err
 			}
-			m.openMemory(m.memories.query)
+			m.showMemory("")
 			return nil
 		})
+	default:
+		return
 	}
+	m.rememberReturn(dialogReturn{memory: true})
 }
 
 func (m *Model) deleteMemory(entry memory.Entry) error {
