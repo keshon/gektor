@@ -111,7 +111,7 @@ func (m *Model) searchView() string {
 		}
 		title := e.title
 		if e.pinned {
-			title = "Favorite · " + title
+			title = "Favorite" + screen.Separator() + title
 		}
 		entry := mark + check + " " + highlightSearch(cellLine(title, max(contentWidth-sessionTitleStart, 1)), re, style)
 		rows = append(rows, line(style, entry))

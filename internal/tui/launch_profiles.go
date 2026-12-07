@@ -27,7 +27,7 @@ func modelFilename(model string) string {
 func (m *Model) currentLaunchProfileLabel() string {
 	path := m.application.Preferences.ProfilePath
 	if config.IsAutomaticLaunchProfile(path) && m.profile != nil && m.profile.Profile.EditedFrom != "" {
-		return "Session only · based on " + m.profile.Profile.EditedFrom
+		return "Session only" + screen.Separator() + "based on " + m.profile.Profile.EditedFrom
 	}
 	if m.profile != nil {
 		return m.profile.Profile.LaunchLabel(path)
@@ -68,7 +68,8 @@ func (m *Model) openLaunchProfiles(target *agent.OpenSavedSession, notice string
 		name := profile.LaunchLabel(file)
 		label := name
 		if len(use) > 0 {
-			label += " · " + strings.Join(use, " · ")
+			separator := screen.Separator()
+			label += separator + strings.Join(use, separator)
 		}
 		provider := profile.Provider
 		detail := label + "\nProvider: " + provider.Kind + "\nModel: " + modelFilename(provider.Model)

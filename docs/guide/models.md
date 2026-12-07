@@ -75,28 +75,26 @@ and OpenRouter connections, not for local inference or ChatGPT subscriptions.
 
 1. Stop active runs, wait for charges to appear, and refresh the provider
    dashboard. Open **Settings → API spend…** (`/spend`) and enter **Already
-   spent (USD)** and **Limit (USD)** for the same budget. For example, enter
-   `16.91` and `94` if you have spent $16.91 and want to stop at $94 total.
+   spent (USD)** and **Warn at (USD)** for the same budget. For example, enter
+   `16.91` and `94` if you have spent $16.91 and want a warning at $94 total.
 2. Save. GEKTOR uses the entered amount as the new starting point and adds
    estimates for requests started after saving. The normal TUI restarts with
    the conversation and draft retained; temporary launches need a manual
    restart. Restart any other running instances to apply the new budget.
 3. Alternatively, choose **Balance** mode and enter only the **Current balance
-   (USD)**. The badge shows what is left, counting down to zero. A zero balance
-   blocks the next request; it does not turn the limit off.
+   (USD)**. The badge shows what is left, counting down to zero. Zero shows a warning; it never blocks requests.
 4. Whenever your budget or billing period changes, enter the new amounts yourself
    (`0` if nothing has been spent). There is no automatic calendar reset. Leave
    **Already spent** blank to keep counting from the existing total, or leave
-   **Limit** blank to monitor only. **Track API spend** can turn both logging
-   and the stop threshold off without deleting the ledger. `/spend-sync` is an
+   **Warn at** blank to omit the threshold warning. **Track API spend** turns
+   off monitoring without deleting the ledger. `/spend-sync` is an
    alias for the same form.
 
 Use `/usage` to see the dashboard baseline and local estimate. The modern
 composer shows the estimate when there is space. Spending outside this meter
 only appears after reconciliation; sync again after turning tracking back on.
 
-Spend tracking uses `ledger.json`. No data is imported from SQLite. To start
-tracking with a cap, enter a fresh total or balance from your provider dashboard.
+Spend tracking uses `ledger.json`. No data is imported from SQLite. For a useful estimate, enter a fresh total or balance from your provider dashboard.
 
 ### Alternative: CLI and JSON
 
@@ -104,9 +102,9 @@ tracking with a cap, enter a fresh total or balance from your provider dashboard
    use `.\gektor.exe` if you are in the extracted application folder. The
    command creates `~/.gektor/spend/accounts.json` with an `openai-personal`
    account for `https://api.openai.com/v1`. It never replaces an existing file.
-2. Optionally add `"limit_usd": "20.00"` to the account to stop before the
-   next request once the estimate reaches $20. Omit it for monitoring only.
-   Set `"disabled": true` to turn off tracking and the stop threshold.
+2. Optionally add `"limit_usd": "20.00"` to warn once the estimate reaches $20.
+   Omit it for an estimate without a threshold. Set `"disabled": true` to turn
+   off tracking.
 3. Reconcile the total for **the same account and budget** in the
    dashboard. Enter a current total to start counting from now. For an older
    provider total, optionally pass its inclusive RFC3339 timestamp after the
@@ -152,21 +150,21 @@ charges. This estimates text token charges, not a provider invoice. Missing
 cache detail uses the highest applicable rate for the affected tokens; missing
 usage or an unsupported tariff is shown as unpriced rather than free.
 
-With a limit, a panel sync is required before the first request. Only one request at a time is
-admitted per capped account. Unpriced requests and estimated token counts pause
-further calls until reconciliation, except for provider rate limits. If a 429
-interrupts generation without final usage, GEKTOR preserves partial output and
-can continue from the checkpoint after a short provider cooldown. For longer
-cooldowns or exhausted automatic retries, use `/retry` in the TUI; it waits out
-any remaining cooldown. No spend sync or setting change is needed. The badge still shows
-`+?`, and actual spend can exceed the threshold. An already-reached threshold,
-missing panel sync, and other uncertain charges still block.
+Spend tracking is advisory: a zero balance, a reached warning threshold,
+missing or estimated usage, and ledger errors never block model requests. A
+`+?` means the estimate is incomplete; refresh it with the provider dashboard
+amount in `/spend`. If you need an enforced spending limit, use your provider's
+billing controls where available.
+
+A provider 429 is separate from the local meter. GEKTOR preserves partial
+output and can continue after a short cooldown. For longer cooldowns or
+exhausted automatic retries, use `/retry`; it waits out any remaining cooldown
+without requiring a spend sync.
 
 Missing cache details can still be priced
 at a conservative rate when token totals are measured. If a WebSocket request
-may have reached the provider but its outcome is unknown, capped accounts pause
-before replay. Monitoring-only accounts record the earlier attempt as unpriced
-when a replacement is sent. An already-dispatched request can exceed the threshold. If a crash
+may have reached the provider but its outcome is unknown, the meter records
+the earlier attempt as unpriced when a replacement is sent. If a crash
 leaves a pending entry, stop all runs on that account, check the provider total,
 and repeat `spend sync` with `--recover-pending` and a cutoff covering the
 interrupted request. Do not use that flag while a covered request is running.

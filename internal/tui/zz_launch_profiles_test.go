@@ -12,7 +12,32 @@ import (
 	agentui "github.com/keshon/gektor/internal/tui/agent"
 	"github.com/keshon/gektor/internal/tui/settings"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
+	"github.com/keshon/gektor/pkg/tui/screen"
 )
+
+func TestPrivateProfileHeaderUsesAppearanceSeparator(t *testing.T) {
+	previous := screen.CurrentPalette().Modern
+	defer screen.SetModern(previous)
+	m := settingsModel(t)
+	path, err := config.SaveCustom(m.profile.Profile, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.application.Preferences.ProfilePath = path
+	m.profile.Profile.EditedFrom = "Coding · Local"
+
+	for _, tc := range []struct {
+		modern    bool
+		separator string
+	}{{false, " · "}, {true, " ▪ "}} {
+		screen.SetModern(tc.modern)
+		m.syncPresentation()
+		want := "Session only" + tc.separator + "based on Coding · Local" + tc.separator
+		if got := m.chrome.Props.Identity; !strings.HasPrefix(got, want) {
+			t.Fatalf("modern=%t: identity %q does not start with %q", tc.modern, got, want)
+		}
+	}
+}
 
 func TestLaunchProfilePickerEnterUsesSessionOnly(t *testing.T) {
 	m := settingsModel(t)

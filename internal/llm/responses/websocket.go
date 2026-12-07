@@ -172,8 +172,8 @@ func (r *webSocketRun) send(ctx context.Context, req llm.ChatRequest, body []byt
 		}
 		var rejected webSocketContinuationError
 		knownRejected := errors.As(err, &rejected)
-		if !knownRejected && !llm.CanReplaceUnconfirmedAttempt(ctx) {
-			return out, true, err
+		if !knownRejected {
+			llm.MarkUnconfirmedAttempt(ctx)
 		}
 		if req.OnProgress != nil {
 			progress := llm.RetryProgress(err)

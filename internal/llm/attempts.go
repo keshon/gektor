@@ -10,14 +10,13 @@ type requestAttemptsKey struct{}
 // RequestAttempts records wire attempts within one metered model call.
 // The transport reports synchronously on the call's context.
 type RequestAttempts struct {
-	allowUnconfirmedReplay bool
-	started                time.Time
-	unconfirmed            time.Time
-	replaced               []time.Time
+	started     time.Time
+	unconfirmed time.Time
+	replaced    []time.Time
 }
 
-func TrackRequestAttempts(ctx context.Context, allowUnconfirmedReplay bool) (context.Context, *RequestAttempts) {
-	attempts := &RequestAttempts{allowUnconfirmedReplay: allowUnconfirmedReplay}
+func TrackRequestAttempts(ctx context.Context) (context.Context, *RequestAttempts) {
+	attempts := &RequestAttempts{}
 	return context.WithValue(ctx, requestAttemptsKey{}, attempts), attempts
 }
 
@@ -35,18 +34,12 @@ func BeginRequestAttempt(ctx context.Context) {
 	attempts.started = time.Now()
 }
 
-// CanReplaceUnconfirmedAttempt reports whether recovery may resend a request
-// whose provider outcome is unknown. A capped call reserves only one such attempt.
-func CanReplaceUnconfirmedAttempt(ctx context.Context) bool {
+// MarkUnconfirmedAttempt records a request whose provider outcome is unknown.
+func MarkUnconfirmedAttempt(ctx context.Context) {
 	attempts, _ := ctx.Value(requestAttemptsKey{}).(*RequestAttempts)
-	if attempts == nil {
-		return true
+	if attempts != nil {
+		attempts.unconfirmed = attempts.started
 	}
-	if !attempts.allowUnconfirmedReplay {
-		return false
-	}
-	attempts.unconfirmed = attempts.started
-	return true
 }
 
 // Replaced returns the starts of unconfirmed attempts followed by a new send,

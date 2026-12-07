@@ -40,11 +40,12 @@ func (m *Model) setupForm() tea.Cmd {
 
 func (m *Model) addNodeForm() tea.Cmd {
 	names := append(m.registry.Names(), "Schedule trigger")
-	descriptions := map[string]string{"Schedule trigger": "Schedule trigger · Starts the entire recipe"}
+	separator := screen.Separator()
+	descriptions := map[string]string{"Schedule trigger": "Schedule trigger" + separator + "Starts the entire recipe"}
 	for _, name := range m.registry.Names() {
 		node, err := m.registry.Node(name)
 		if err == nil && node.Description != "" {
-			descriptions[name] = name + " · " + node.Description
+			descriptions[name] = name + separator + node.Description
 		}
 	}
 	m.openForm(screen.Form{

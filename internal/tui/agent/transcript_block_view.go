@@ -426,7 +426,7 @@ func presentMessage(body string, b block, props transcriptProps, width int, show
 	if props.labels && b.role != roleReceipt {
 		label := modernRoleLabel(b.role)
 		if heading != "" && heading != label {
-			heading += " ▪ "
+			heading += cell.Separator(props.modern)
 		}
 		if heading != label {
 			heading += label
@@ -434,7 +434,7 @@ func presentMessage(body string, b block, props transcriptProps, width int, show
 	}
 	if b.role == roleThink && !props.labels {
 		if heading != "" {
-			heading += " ▪ "
+			heading += cell.Separator(props.modern)
 		}
 		heading += "Thinking"
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -48,7 +49,6 @@ func Open(path, id string, account Account) (*Meter, error) {
 // Close stays for callers that defer cleanup; the meter keeps no open file.
 func (m *Meter) Close() error      { return nil }
 func (m *Meter) AccountID() string { return m.id }
-func (m *Meter) capped() bool      { return m.limit > 0 || m.account.BalanceMode }
 
 // The zero-time key preserves reconciliations written by earlier releases.
 const legacyBudgetKey int64 = -62135596800000000 // time.Time{}.UnixMicro()
@@ -142,8 +142,11 @@ type Snapshot struct {
 
 func (s Snapshot) Total() int64     { return s.Baseline + s.Delta }
 func (s Snapshot) Remaining() int64 { return max(0, s.Limit-s.Total()) }
-func (s Snapshot) capped() bool     { return s.Limit > 0 || s.BalanceMode }
-func Dollars(amount int64) string   { return fmt.Sprintf("$%.2f", float64(amount)/micro) }
+func (s Snapshot) hasTarget() bool  { return s.Limit > 0 || s.BalanceMode }
+func (s Snapshot) targetReached() bool {
+	return s.hasTarget() && s.Synced && !s.NeedsResync && s.Total() >= s.Limit
+}
+func Dollars(amount int64) string { return fmt.Sprintf("$%.2f", float64(amount)/micro) }
 
 func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 	err := ctx.Err()
@@ -160,6 +163,10 @@ func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
+	return m.snapshot(&state), nil
+}
+
+func (m *Meter) snapshot(state *ledgerFile) Snapshot {
 	s := Snapshot{Account: m.id, Limit: m.limit, BalanceMode: m.account.BalanceMode}
 	bounds, totals := state.Accounts[m.id].totals(m.budgetKey())
 	s.Delta = totals.Delta
@@ -173,35 +180,19 @@ func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 		s.Through = bounds.Cutoff
 	}
 	s.NeedsResync = s.Synced && bounds.Cutoff.UnixMicro() < m.account.SyncAfter
-	return s, nil
+	return s
 }
 
 func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
 	var id int64
 	err := m.mutate(ctx, func(state *ledgerFile) error {
-		bounds, totals := state.Accounts[m.id].totals(m.budgetKey())
 		started := microTime(now)
-		if !started.After(bounds.Cutoff) {
-			return m.blocked("request time is not after the reconciliation cutoff")
-		}
-		if m.capped() {
-			switch {
-			case bounds.Baseline == nil:
-				return m.blocked("enter a starting amount in /spend")
-			case bounds.Cutoff.UnixMicro() < m.account.SyncAfter:
-				return m.blocked("enter a fresh amount in /spend after re-enabling tracking")
-			case *bounds.Baseline+totals.Delta >= m.limit:
-				return m.blocked("threshold reached")
-			case totals.Pending > 0:
-				return m.blocked("another request is in flight or was interrupted before final accounting")
-			case totals.Unpriced > 0:
-				return m.blocked("reconcile unpriced calls")
-			case totals.Estimated > 0:
-				return m.blocked("reconcile calls with uncertain token counts")
-			}
-		}
-
 		account := state.account(m.id)
+		// A newly recorded call cannot already be covered by the dashboard baseline.
+		cutoff := account.bounds(m.budgetKey()).Cutoff
+		if !started.After(cutoff) {
+			started = cutoff.Add(time.Microsecond)
+		}
 		if account.NextCallID == 0 {
 			account.NextCallID = 1
 		}
@@ -213,23 +204,20 @@ func (m *Meter) begin(ctx context.Context, now time.Time) (int64, error) {
 	return id, err
 }
 
-func (m *Meter) blocked(reason string) error {
-	return fmt.Errorf("spend limit for %s: request not sent; %s. See /usage or `gektor spend status %s`", m.id, reason, m.id)
-}
-
 func (m *Meter) Call(ctx context.Context, model string, call func(context.Context) (llm.ChatResponse, error)) (llm.ChatResponse, error) {
-	rate, priced := m.account.rate(model)
-	if !priced && m.capped() {
-		return llm.ChatResponse{}, fmt.Errorf("spend limit for %s: no tariff for %s; request not sent", m.id, model)
-	}
-	id, err := m.begin(ctx, time.Now())
+	const ledgerTimeout = time.Second
+	start, cancelStart := context.WithTimeout(ctx, ledgerTimeout)
+	id, err := m.begin(start, time.Now())
+	cancelStart()
 	if err != nil {
-		return llm.ChatResponse{}, fmt.Errorf("spend: %w", err)
+		slog.Warn("Could not record API spend; the request is not blocked. Check the spend ledger permissions and refresh the estimate from your provider dashboard in /spend.", "account", m.id, "error", err)
+		return call(ctx)
 	}
-	callCtx, attempts := llm.TrackRequestAttempts(ctx, !m.capped())
+	rate, priced := m.account.rate(model)
+	callCtx, attempts := llm.TrackRequestAttempts(ctx)
 	response, callErr := call(callCtx)
 	// Cancellation of inference must not cancel completion of the ledger entry.
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 6*time.Second)
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), ledgerTimeout)
 	defer cancel()
 	amount, partial, unpriced := rate.quote(response.Usage)
 	state := "priced"
@@ -258,7 +246,7 @@ func (m *Meter) Call(ctx context.Context, model string, call func(context.Contex
 	}
 	err = m.finish(finish, id, amount, state, attempts)
 	if err != nil {
-		return response, errors.Join(callErr, fmt.Errorf("spend ledger update failed: %w", err))
+		slog.Warn("Could not save API spend for this request. Check the spend ledger permissions and refresh the estimate from your provider dashboard in /spend.", "account", m.id, "error", err)
 	}
 	return response, callErr
 }

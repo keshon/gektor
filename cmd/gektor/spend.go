@@ -69,7 +69,7 @@ func runSpend(args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, line := range s.Lines() {
+	for _, line := range s.Lines(" · ") {
 		fmt.Println(line)
 	}
 	return nil
@@ -99,6 +99,6 @@ func initSpend(path string) error {
 	if err != nil {
 		return errors.Join(err, os.Remove(path))
 	}
-	fmt.Printf("Created %s\nOptional: add \"limit_usd\": \"20.00\" to the account, then sync before starting GEKTOR.\n", path)
+	fmt.Printf("Created %s\nOptional: add \"limit_usd\": \"20.00\" for a warning threshold. Sync with your provider dashboard for a useful estimate; tracking never blocks requests.\n", path)
 	return nil
 }

@@ -67,11 +67,11 @@ func (m *Model) openSpendSettings() {
 	}
 	dialog := screen.Form{
 		Title: "API spend",
-		Hint:  "Enter fresh amounts from your provider to start counting from now. No automatic billing reset. A blank limit means no stop threshold.",
+		Hint:  "Enter fresh amounts from your provider. No automatic reset. The estimate and warning threshold never block requests.",
 		Fields: []form.Field{
 			{Key: "mode", Label: "Mode", Value: mode},
 			{Key: "amount", Label: "Already spent (USD)"},
-			{Key: "limit", Label: "Limit (USD)", Value: limit},
+			{Key: "limit", Label: "Warn at (USD)", Value: limit},
 			{Key: "balance", Label: "Current balance (USD)"},
 			{Key: "tracking", Label: "Track API spend", Value: tracking},
 		},

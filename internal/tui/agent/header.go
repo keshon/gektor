@@ -68,7 +68,7 @@ func (m *Model) headerBadges() []screen.Badge {
 		}
 		ctx += kTokens(m.limit)
 		if m.contextWindow > m.limit {
-			ctx += " · " + kTokens(m.contextWindow) + " model"
+			ctx += screen.Separator() + kTokens(m.contextWindow) + " model"
 		}
 	}
 	width := m.transcript.Viewport.Width()
@@ -261,7 +261,7 @@ func (m *Model) badgeItems(menu string) []screen.MenuItem {
 			transport = "Streaming"
 		}
 		if m.usage.transport != "" {
-			transport = m.usage.transport + " · " + transport
+			transport = m.usage.transport + screen.Separator() + transport
 		}
 		rows := []screen.MenuItem{info("Model: " + nonEmpty(m.displayedModel())), info("Backend: " + nonEmpty(m.backendKind)), info("Endpoint: " + nonEmpty(m.backendURL)), info("Transport: " + transport), info(fmt.Sprintf("Context budget: %d tokens", m.limit)), info(fmt.Sprintf("Response budget: %d tokens", m.responseCap))}
 		if m.contextWindow > 0 {

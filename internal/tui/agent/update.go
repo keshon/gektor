@@ -308,7 +308,7 @@ func (m *Model) fitInput() {
 			m.input.Placeholder = "Ask anything…"
 		}
 		if m.state == stRunning {
-			m.input.Placeholder = "Enter to steer · Tab for later"
+			m.input.Placeholder = "Enter to steer" + screen.Separator() + "Tab for later"
 		}
 	}
 }

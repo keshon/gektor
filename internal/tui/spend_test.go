@@ -114,7 +114,7 @@ func TestSpendBalanceModeSavesOneAmount(t *testing.T) {
 	}
 	defer meter.Close()
 	s, err := meter.Snapshot(t.Context())
-	if err != nil || !s.BalanceMode || !s.Synced || s.Badge() != "~$24.55" || m.modeChange == nil {
+	if err != nil || !s.BalanceMode || !s.Synced || s.Badge(" · ") != "~$24.55" || m.modeChange == nil {
 		t.Fatalf("balance mode not saved: %+v, %v", s, err)
 	}
 }

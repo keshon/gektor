@@ -13,8 +13,9 @@ cutoff. `spend.go` stages a replacement baseline under a negative revision;
 `budget.go` publishes it by replacing the account settings, so a failed
 publication leaves the old total active.
 
-A capped account admits one pending call at a time and pauses on unpriced or
-estimated usage. `Sync` moves the baseline and cutoff only when the new cutoff
+The meter is advisory: thresholds and incomplete accounting never gate
+inference. Ledger errors are logged without changing the provider result.
+`Sync` moves the baseline and cutoff only when the new cutoff
 does not cover a pending request; `--recover-pending` is the explicit override.
 Interrupted inference still finishes its ledger entry because cancellation is
 removed from the completion context.

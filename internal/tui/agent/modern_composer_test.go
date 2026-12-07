@@ -97,9 +97,12 @@ func TestModernDraftNoticesShareQueueSpacing(t *testing.T) {
 
 func TestModernQueueKeepsShortcutWhenPreviewIsClipped(t *testing.T) {
 	m := testModel()
+	previous := screen.CurrentPalette().Modern
+	defer screen.SetModern(previous)
+	screen.SetModern(true)
 	label := []string{"Queued 1"}
 	row := ansi.Strip(m.modernQueueRow(label, "A longer queued message", 20))
-	if row != "Queued 1  Alt+Q · A…" {
+	if row != "Queued 1  Alt+Q ▪ A…" {
 		t.Fatalf("unexpected compact queue row: %q", row)
 	}
 	row = ansi.Strip(m.modernQueueRow(label, "A longer queued message", 15))

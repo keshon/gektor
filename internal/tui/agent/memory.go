@@ -81,9 +81,9 @@ func openMemoryStore(dir string, create bool) (*memory.Store, error) {
 
 func memoryScopeLabel(entry memory.Entry) string {
 	if entry.Scope == memory.User {
-		return "User · all projects"
+		return "User" + screen.Separator() + "all projects"
 	}
-	return "Project · " + filepath.Base(entry.ProjectPath)
+	return "Project" + screen.Separator() + filepath.Base(entry.ProjectPath)
 }
 
 func (m *Model) memorize(arg string) {

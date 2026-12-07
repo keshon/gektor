@@ -119,8 +119,13 @@ func TestSaveBudgetReplacesTotalAndKeepsCounting(t *testing.T) {
 		t.Fatalf("old charges carried into the manually reset budget: %+v", s)
 	}
 	addCharge(snapshot(t, meter).Through.Add(time.Second), 20*micro)
-	if _, err := meter.begin(ctx, snapshot(t, meter).Through.Add(2*time.Second)); err == nil {
-		t.Fatal("request admitted after new budget reached its limit")
+	s := snapshot(t, meter)
+	if !s.targetReached() {
+		t.Fatal("new threshold was not reported as reached")
+	}
+	_, err = meter.begin(ctx, s.Through.Add(2*time.Second))
+	if err != nil {
+		t.Fatal("the new threshold blocked a request", err)
 	}
 }
 
@@ -167,7 +172,7 @@ func TestUnpublishedBudgetDoesNotChangeActiveTotal(t *testing.T) {
 	}
 }
 
-func TestBalanceCountsDownAndStopsAtZero(t *testing.T) {
+func TestBalanceCountsDownAndWarnsAtZero(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.json")
@@ -177,25 +182,55 @@ func TestBalanceCountsDownAndStopsAtZero(t *testing.T) {
 		t.Fatal(err)
 	}
 	meter := openSavedBudget(t, config, ledger)
-	account := meter.account
 	start := snapshot(t, meter).Through
-	for i, want := range []string{"~$1.00", "~$0.00 STOP"} {
+	for i, want := range []string{"~$1.00", "~$0.00 · check spend"} {
 		id, err := meter.begin(ctx, start.Add(time.Duration(i+1)*time.Second))
 		if err != nil {
 			t.Fatal(err)
 		}
 		setCall(t, meter, id, micro, "priced")
-		if got := snapshot(t, meter).Badge(); got != want {
+		if got := snapshot(t, meter).Badge(" · "); got != want {
 			t.Fatalf("balance badge %q, want %q", got, want)
 		}
 	}
-	if _, err := meter.begin(ctx, start.Add(3*time.Second)); err == nil {
-		t.Fatal("empty balance allowed a request")
+	if _, err := meter.begin(ctx, start.Add(3*time.Second)); err != nil {
+		t.Fatal("estimated zero balance blocked a request", err)
 	}
-	account.LimitUSD = "0"
-	empty := openTest(t, ledger, "personal", account)
-	if !empty.capped() {
-		t.Fatal("entering zero must not disable the cap")
+}
+
+func TestPositiveBalanceContinuesAfterUnpricedCall(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	config, ledger := filepath.Join(dir, "accounts.json"), filepath.Join(dir, "ledger.json")
+	input := BudgetUpdate{AccountID: "personal", Endpoint: openAI, BalanceMode: true, StartingAmount: "57.51"}
+	err := SaveBudget(ctx, config, ledger, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meter := openSavedBudget(t, config, ledger)
+	const model = "gpt-6.2-sol"
+	withoutUsage := llm.ChatResponse{Message: llm.Message{Content: "response without usage"}}
+	_, err = meter.Call(ctx, model, func(context.Context) (llm.ChatResponse, error) {
+		return withoutUsage, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := snapshot(t, meter)
+	lines := strings.Join(s.Lines(" · "), "\n")
+	if s.Unpriced != 1 || s.Badge(" · ") != "~$57.51+?" || !strings.Contains(lines, "Spend tracking is advisory. It never pauses requests.") || !strings.Contains(lines, "enter the current balance from the provider dashboard") {
+		t.Fatalf("expected an uncertain balance with refresh instructions, got:\n%s", lines)
+	}
+	priced := llm.ChatResponse{Usage: llm.Usage{PromptTokens: 1000, CompletionTokens: 10}}
+	_, err = meter.Call(ctx, model, func(context.Context) (llm.ChatResponse, error) {
+		return priced, nil
+	})
+	if err != nil {
+		t.Fatalf("positive balance blocked the next request: %v", err)
+	}
+	if after := snapshot(t, meter); after.Unpriced != 1 || after.Delta <= 0 {
+		t.Fatalf("expected the warning to remain and the next call to be charged: %+v", after)
 	}
 }
 
@@ -220,9 +255,12 @@ func TestNoResetKeepsBaselineAndLocalChargesAcrossMonths(t *testing.T) {
 	if !s.Synced || s.Total() != 20_010_000 {
 		t.Fatalf("budget changed across the calendar boundary: %+v", s)
 	}
+	if s := snapshot(t, reopened); !s.targetReached() {
+		t.Fatal("crossing the month lost the reached-threshold warning")
+	}
 	_, err = reopened.begin(ctx, jan)
-	if err == nil {
-		t.Fatal("request admitted after reaching the open-ended limit")
+	if err != nil {
+		t.Fatal("warning threshold blocked a request", err)
 	}
 }
 
@@ -236,11 +274,7 @@ func TestLegacyMonthlyBaselineRequiresFreshSync(t *testing.T) {
 	if s := snapshot(t, meter); s.Synced {
 		t.Fatalf("monthly baseline was reused: %+v", s)
 	}
-	_, err := meter.begin(ctx, now.Add(time.Second))
-	if err == nil {
-		t.Fatal("capped request admitted using the monthly baseline")
-	}
-	err = meter.Sync(ctx, "4.32", now, now, false)
+	err := meter.Sync(ctx, "4.32", now, now, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,39 +283,38 @@ func TestLegacyMonthlyBaselineRequiresFreshSync(t *testing.T) {
 	}
 }
 
-func TestLimitAcrossConnections(t *testing.T) {
+func TestThresholdDoesNotBlockAcrossConnections(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "ledger #1.json")
 	a := Account{Endpoint: openAI, LimitUSD: "5.00"}
 	one, two := openTest(t, path, "same", a), openTest(t, path, "same", a)
-	notSent := func(context.Context) (llm.ChatResponse, error) {
-		t.Error("blocked request was dispatched")
-		return llm.ChatResponse{}, nil
+	call := func(context.Context) (llm.ChatResponse, error) {
+		return llm.ChatResponse{Usage: llm.Usage{CompletionTokens: 2000, CacheReadKnown: true}}, nil
 	}
-	if _, err := one.Call(ctx, "gpt-6.2-sol", notSent); err == nil {
-		t.Fatal("missing sync did not block")
+	if _, err := one.Call(ctx, "gpt-6.2-sol", call); err != nil {
+		t.Fatal("missing sync blocked the call", err)
 	}
 	now := time.Now()
-	if err := one.Sync(ctx, "4.99", now.Add(-time.Second), now, false); err != nil {
+	if err := one.Sync(ctx, "4.99", now, now, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := one.Call(ctx, "unknown", notSent); err == nil {
-		t.Fatal("unknown model did not block")
+	if _, err := one.Call(ctx, "unknown", call); err != nil {
+		t.Fatal("unknown model blocked the call", err)
 	}
 	_, err := one.Call(ctx, "gpt-6.2-sol", func(context.Context) (llm.ChatResponse, error) {
-		if _, err := two.Call(ctx, "gpt-6.2-sol", notSent); err == nil {
-			t.Error("concurrent request admitted")
+		if _, err := two.Call(ctx, "gpt-6.2-sol", call); err != nil {
+			t.Error("pending request blocked a second call", err)
 		}
 		return llm.ChatResponse{Usage: llm.Usage{CompletionTokens: 2000, CacheReadKnown: true}}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := snapshot(t, two); s.Total() != 5_010_000 || s.Pending != 0 {
+	if s := snapshot(t, two); s.Total() != 5_030_000 || s.Pending != 0 || s.Unpriced != 1 || !s.targetReached() {
 		t.Fatalf("snapshot: %+v", s)
 	}
-	if _, err := two.Call(ctx, "gpt-6.2-sol", notSent); err == nil {
-		t.Fatal("threshold did not block")
+	if _, err := two.Call(ctx, "gpt-6.2-sol", call); err != nil {
+		t.Fatal("threshold blocked the call", err)
 	}
 }
 
@@ -349,8 +382,8 @@ func TestPendingAndUnpricedRequireReconciliation(t *testing.T) {
 	if s := snapshot(t, m); s.Unpriced != 1 || s.Pending != 0 {
 		t.Fatalf("interruption: %+v", s)
 	}
-	if _, err := m.begin(ctx, time.Now()); err == nil {
-		t.Fatal("unpriced attempt should pause a capped account")
+	if _, err := m.begin(ctx, time.Now()); err != nil {
+		t.Fatal("unpriced attempt blocked a request", err)
 	}
 }
 
@@ -383,9 +416,9 @@ func TestPartial429SpendPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := snapshot(t, m)
-	wantBadge := "~$1.00+? · $19.00 left"
-	if s.Uncertain429 != 1 || s.Pending != 0 || s.Badge() != wantBadge {
-		t.Fatalf("unexpected snapshot: %+v (%s)", s, s.Badge())
+	wantBadge := "~$1.00+? · $19.00 to threshold"
+	if s.Uncertain429 != 1 || s.Pending != 0 || s.Badge(" · ") != wantBadge {
+		t.Fatalf("unexpected snapshot: %+v (%s)", s, s.Badge(" · "))
 	}
 
 	priced := llm.ChatResponse{Usage: llm.Usage{PromptTokens: 1000, CompletionTokens: 10}}
@@ -405,13 +438,13 @@ func TestPartial429SpendPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = call(priced, nil)
-	if err == nil || snapshot(t, m).Unpriced != 1 {
-		t.Fatal("unknown non-429 usage must still block")
+	if err != nil || snapshot(t, m).Unpriced != 1 {
+		t.Fatal("unknown non-429 usage should warn without blocking", err)
 	}
 	sync("20")
 	err = call(priced, nil)
-	if err == nil {
-		t.Fatal("must still block at the threshold")
+	if err != nil {
+		t.Fatal("threshold blocked a request", err)
 	}
 }
 
@@ -470,26 +503,47 @@ func TestLedgerIsOneReadableFile(t *testing.T) {
 	}
 }
 
-func TestSpendRejectionExplainsMissingBaselineAndPendingCall(t *testing.T) {
+func TestSpendWarningsExplainMissingBaselineAndPendingCall(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ledger.json")
 	m := openTest(t, path, "personal", Account{Endpoint: openAI, LimitUSD: "20"})
 	now := time.Now()
 	_, err := m.begin(t.Context(), now)
-	if err == nil || !strings.Contains(err.Error(), "enter a starting amount in /spend") {
-		t.Fatalf("expected starting amount guidance: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Join(snapshot(t, m).Lines(" · "), "\n")
+	for _, guidance := range []string{"Enter a fresh amount from the provider dashboard in /spend", "Wait for active requests to finish"} {
+		if !strings.Contains(lines, guidance) {
+			t.Fatalf("missing guidance %q:\n%s", guidance, lines)
+		}
+	}
+}
+
+func TestLedgerErrorsDoNotChangeProviderOutcome(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	meter := openTest(t, path, "personal", Account{Endpoint: openAI})
+	ctx := t.Context()
+	providerErr := errors.New("provider disconnected")
+	response := llm.ChatResponse{Message: llm.Message{Content: "partial output"}}
+	corrupt := func() {
+		t.Helper()
+		err := os.WriteFile(path, []byte("invalid ledger"), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	err = m.Sync(t.Context(), "3", now.Add(-time.Second), now, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = m.begin(t.Context(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = m.begin(t.Context(), now)
-	if err == nil || !strings.Contains(err.Error(), "in flight or was interrupted") {
-		t.Fatalf("expected pending-request guidance in rejection: %v", err)
+	// Break the ledger after admission, then call again with it already broken.
+	for i := range 2 {
+		out, err := meter.Call(ctx, "gpt-6.2-sol", func(context.Context) (llm.ChatResponse, error) {
+			if i == 0 {
+				corrupt()
+			}
+			return response, providerErr
+		})
+		if err != providerErr || out.Message.Content != response.Message.Content {
+			t.Fatalf("attempt %d: accounting changed the provider result: %+v, %v", i, out, err)
+		}
 	}
 }
 
@@ -514,7 +568,7 @@ func TestOpenRequiresAbsolutePathAndAccountID(t *testing.T) {
 	}
 }
 
-func TestCappedAccountPausesOnEstimatedCountsButAcceptsBoundedPrices(t *testing.T) {
+func TestEstimatedCountsWarnWithoutBlocking(t *testing.T) {
 	ctx := t.Context()
 	m := openTest(t, filepath.Join(t.TempDir(), "ledger.json"), "a", Account{Endpoint: openAI, LimitUSD: "20"})
 	now := time.Now()
@@ -539,13 +593,10 @@ func TestCappedAccountPausesOnEstimatedCountsButAcceptsBoundedPrices(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	notSent := func(context.Context) (llm.ChatResponse, error) {
-		t.Fatal("capped account dispatched after estimated token usage")
-		return llm.ChatResponse{}, nil
-	}
-	_, err = m.Call(ctx, "gpt-6.2-sol", notSent)
-	if err == nil {
-		t.Fatal("expected a reconciliation requirement")
+	usage.Estimated = false
+	_, err = m.Call(ctx, "gpt-6.2-sol", call)
+	if err != nil {
+		t.Fatal("estimated token counts blocked the call", err)
 	}
 	if s := snapshot(t, m); s.Unpriced != 0 || s.Estimated != 1 {
 		t.Fatal(s)

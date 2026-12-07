@@ -104,12 +104,12 @@ func (m *Model) openSettingsPage(ws *settings.EditSession, section string) {
 func (m *Model) profileEditorForm(ws *settings.EditSession, dialog *screen.Form) {
 	dialog.RequestCancel = true
 	if ws.CreatingProfile {
-		dialog.Title += " · New launch profile"
+		dialog.Title += screen.Separator() + "New launch profile"
 		dialog.ApplyLabel = "Save profile"
 	} else if ws.ProfileName != "" {
-		dialog.Title += " · " + ws.ProfileName
+		dialog.Title += screen.Separator() + ws.ProfileName
 	} else {
-		dialog.Title += " · Session setup"
+		dialog.Title += screen.Separator() + "Session setup"
 	}
 	if ws.ManageProfile && !ws.CreatingProfile {
 		dialog.ApplyLabel = "Save profile"

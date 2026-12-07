@@ -91,7 +91,7 @@ func (m *Model) openHistoryBlocks() {
 		}
 		if b.role == roleThink {
 			preview := cell.Truncate(strings.Join(strings.Fields(b.text), " "), 90)
-			detail += " ▪ " + preview
+			detail += screen.Separator() + preview
 		}
 		rows = append(rows, table.Row{ID: strconv.Itoa(i), Cells: []string{label}, Detail: detail})
 	}

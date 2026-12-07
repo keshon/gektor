@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"path/filepath"
 
 	imagecontract "github.com/keshon/gektor/internal/capabilities/images/contract"
@@ -149,7 +150,7 @@ func loadWorkflowModel(ctx context.Context, ws *workspace.Workspace, path string
 
 	meter, err := OpenSpend(options.Kind, options.URL)
 	if err != nil {
-		return modelnode.Connection{}, fmt.Errorf("spend tracking: %w", err)
+		slog.Warn("API spend tracking is unavailable; the workflow can continue. Run `gektor spend status ACCOUNT` to check the ledger and settings.", "error", err)
 	}
 	var closeMeter func() error
 	if meter != nil {

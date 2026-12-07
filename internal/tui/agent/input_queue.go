@@ -234,7 +234,7 @@ func (m *Model) refreshInputQueue(q *inputQueue) {
 	rows := []table.Row{}
 	for n, id := range q.order {
 		input := q.entries[id]
-		status := "Current run · pending"
+		status := "Current run" + screen.Separator() + "pending"
 		if strings.HasPrefix(id, nextRunPrefix) {
 			status = "Next run"
 		}

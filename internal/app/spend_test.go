@@ -15,7 +15,7 @@ import (
 	"github.com/keshon/gektor/internal/spend"
 )
 
-func TestMeterStopsBackendBeforeTransport(t *testing.T) {
+func TestSpendThresholdWarnsWithoutStoppingBackend(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -23,8 +23,14 @@ func TestMeterStopsBackendBeforeTransport(t *testing.T) {
 			http.NotFound(w, r) // The compatible client falls back from Responses.
 			return
 		}
+		const usage = `"usage":{"prompt_tokens":10000,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":10000,"cache_write_tokens_details":{"ttl_30m_tokens":10000}}}`
 		w.Header().Set("Content-Type", "application/json")
-		_, writeErr := fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":10000,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":10000,"cache_write_tokens_details":{"ttl_30m_tokens":10000}}}}`)
+		body := `{"choices":[{"message":{"role":"assistant","content":"ok"}}],` + usage + `}`
+		if r.Header.Get("Accept") == "text/event-stream" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			body = `data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],` + usage + "}\n\ndata: [DONE]\n\n"
+		}
+		_, writeErr := fmt.Fprint(w, body)
 		if writeErr != nil {
 			t.Error(writeErr)
 		}
@@ -61,12 +67,12 @@ func TestMeterStopsBackendBeforeTransport(t *testing.T) {
 	}
 	n := requests.Load()
 	_, err = client.Stream(t.Context(), req, nil, nil)
-	if err == nil || requests.Load() != n {
-		t.Fatalf("meter let another request reach transport: count %d -> %d, err=%v", n, requests.Load(), err)
+	if err != nil || requests.Load() <= n {
+		t.Fatalf("estimated threshold blocked transport: count %d -> %d, err=%v", n, requests.Load(), err)
 	}
 
 	snapshot, err := meter.Snapshot(t.Context())
-	if err != nil || snapshot.Delta != 30_020 || snapshot.Bounded != 0 {
+	if err != nil || snapshot.Delta != 60_040 || snapshot.Bounded != 0 {
 		t.Fatalf("snapshot=%+v err=%v", snapshot, err)
 	}
 }
@@ -78,7 +84,7 @@ func TestMeterHandlesUnconfirmedWebSocketAttempt(t *testing.T) {
 		delta       int64
 	}{
 		{name: "monitoring records the abandoned request", attempts: 2, delta: 1020},
-		{name: "cap stops before replay", limit: "20", attempts: 1},
+		{name: "threshold does not change recovery", limit: "20", attempts: 2, delta: 1020},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var attempts atomic.Int32
@@ -131,18 +137,8 @@ func TestMeterHandlesUnconfirmedWebSocketAttempt(t *testing.T) {
 			defer closeRun()
 			req := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "test"}}}
 			out, err := client.Chat(run, req)
-			if tt.limit == "" {
-				if err != nil || out.Message.Content != "ok" {
-					t.Fatal(out, err)
-				}
-			} else {
-				if err == nil {
-					t.Fatal("capped call recovered by resending")
-				}
-				_, err = client.Chat(run, req)
-				if err == nil {
-					t.Fatal("capped account did not pause after an unconfirmed attempt")
-				}
+			if err != nil || out.Message.Content != "ok" {
+				t.Fatal(out, err)
 			}
 			snapshot, err := meter.Snapshot(ctx)
 			if err != nil || snapshot.Unpriced != 1 || snapshot.Pending != 0 ||

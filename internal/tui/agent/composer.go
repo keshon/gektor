@@ -134,7 +134,7 @@ func (m *Model) composeDraft(layout *composerLayout, palette *screen.Palette, bl
 func (m *Model) modernQueueRow(labels []string, preview string, width int) string {
 	const shortcut = "Alt+Q"
 	const gap = 2
-	const separator = " · "
+	separator := screen.Separator()
 	shortcutWidth := lipgloss.Width(shortcut)
 	if width < shortcutWidth {
 		return truncate(shortcut, width)

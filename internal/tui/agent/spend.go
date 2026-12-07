@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/keshon/gektor/internal/spend"
+	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
 type spendView struct {
@@ -45,7 +46,7 @@ func (m *Model) spendBadge() string {
 	if m.spendView.snapshot.Account == "" {
 		return ""
 	}
-	return m.spendView.snapshot.Badge()
+	return m.spendView.snapshot.Badge(screen.Separator())
 }
 
 func (m *Model) spendLines() []string {
@@ -53,10 +54,10 @@ func (m *Model) spendLines() []string {
 		return nil
 	}
 	if m.spendView.err != nil {
-		return []string{"Spend meter unavailable: " + m.spendView.err.Error()}
+		return []string{"API spend estimate unavailable. Requests can continue. Check the ledger file and its permissions, then reopen /usage.", m.spendView.err.Error()}
 	}
 	if m.spendView.snapshot.Account == "" {
 		return []string{"Loading spend estimate…"}
 	}
-	return m.spendView.snapshot.Lines()
+	return m.spendView.snapshot.Lines(screen.Separator())
 }
