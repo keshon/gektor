@@ -32,7 +32,7 @@ func Planner(e Env, label, stateFile string, ask func(ctx context.Context, quest
 	}
 
 	cfg.ReadOnly = tools.ReadOnly(e.WS, e.Procs, e.Vision).Names()
-	cfg.ReadOnly = append(cfg.ReadOnly, "memory_search")
+	cfg.ReadOnly = append(cfg.ReadOnly, "memory_search", "memory_save", "memory_update")
 	if e.HistoryRoot != "" {
 		cfg.ReadOnly = append(cfg.ReadOnly, "history_search")
 	}

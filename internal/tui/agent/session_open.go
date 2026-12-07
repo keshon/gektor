@@ -32,14 +32,20 @@ func (m *Model) openSelected() tea.Cmd {
 		return nil
 	}
 
+	cmd, err := m.openSavedEntry(cur, snapshot)
+	if err != nil {
+		s.flash = err.Error()
+	}
+	return cmd
+}
+
+func (m *Model) openSavedEntry(cur sessionEntry, snapshot conversation.Snapshot) (tea.Cmd, error) {
 	root, err := snapshot.ResolveWorkspace()
 	if err != nil {
-		s.flash = "Workspace missing; CTRL+W"
 		if snapshot.Workspace == "" {
-			s.flash = "Workspace unassigned; CTRL+W"
+			return nil, fmt.Errorf("Workspace unassigned; CTRL+W")
 		}
-
-		return nil
+		return nil, fmt.Errorf("Workspace missing; CTRL+W")
 	}
 
 	if !sameWorkspace(root, m.wsRoot) || snapshot.LaunchProfile != "" || m.usesSessionProfile() {
@@ -52,15 +58,9 @@ func (m *Model) openSelected() tea.Cmd {
 		if cur.historyMatch {
 			retained.MatchMessage = &cur.matchMessage
 		}
-		return m.request(OpenSavedSession{Workspace: root, LaunchProfile: snapshot.LaunchProfile, Session: retained})
+		return m.request(OpenSavedSession{Workspace: root, LaunchProfile: snapshot.LaunchProfile, Session: retained}), nil
 	}
-
-	cmd, err := m.activateSavedSession(cur, snapshot)
-	if err != nil {
-		s.flash = err.Error()
-	}
-
-	return cmd
+	return m.activateSavedSession(cur, snapshot)
 }
 
 // activateSavedSession replaces Agent state only after the new harness session

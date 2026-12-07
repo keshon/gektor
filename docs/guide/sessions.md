@@ -117,6 +117,10 @@ workspaces. Open a match with `history_read` using its `session_id` and message
 ID as `start`, and keep the same scope. Continue a bounded search by passing
 `next_session_id` and `next_start` as `session_id` and `start`.
 
+In the TUI, use `/history [query]` to open the search dialog. Pick a scope,
+then select a result to open its original message. **Next page** continues the
+same search.
+
 ### Inspect the current request
 
 Start context inspection with `{}`. The overview lists available instruction
@@ -156,37 +160,18 @@ is not provided. Without a saved archive, `history_read` reports that limitation
 
 ## Remembering facts and preferences
 
-`/memorize` saves your text directly, without a model request:
+Memory is a local library of short facts, decisions, and preferences shared
+across sessions and workspaces.
 
-```text
-/memorize "Use pnpm for this project"
-/memorize project "Preserve single-row tool calls"
-/memorize user "Prefer concise explanations"
-```
+- `/memory save <what to remember>` asks the Agent to use the current conversation
+  and save a concise fact with `memory_save`.
+- `/memory save --literal <text>` saves the supplied text without a model request.
+- `/memory` opens the library. Press `/` to filter it, or use
+  `/memory search <query>`. Press Enter for details or use **More** to edit or delete.
+- `/memory undo` removes the latest unchanged direct save from this app instance.
 
-The default scope is the current project. User memories apply across workspaces;
-project memories apply only to the opened workspace. Changing branches or running
-commands in a subdirectory does not change the project. Separate checkouts and
-worktrees remain separate even when they share a Git remote.
-
-`/memory` opens the memory list. Press `/` to filter it, or open it with
-`/memory search <query>`. The selected row shows its scope and recall status.
-Press Enter for details or use **More** to edit or delete the selected memory.
-You can change scope when editing. `/memory undo` removes the
-latest newly saved entry from this app instance if it has not changed. Saving an
-exact duplicate does not create a second entry.
-
-Memory stays in local GEKTOR user data, outside the repository. Project identities
-are registered by canonical workspace path. After moving a folder, open its new
-location and use `/memory reconnect` to enter the previous path. Reconnection is
-explicit and does not merge two registered projects.
-
-New and resumed task turns load a bounded snapshot of user and current-project
-memory. Edits and deletions take effect on the next turn. Entries outside the
-snapshot remain stored and can be found through the read-only `memory_search`
-tool. Memories provide context; current instructions and permission rules take
-precedence. Deleting an entry excludes it from persistent recall but does not
-erase its text from previous conversations or their archives.
-
-Use `/memorize` for an explicit fact, preference or constraint. Memory is not
-automatically extracted from chats, and saving a memory does not create a skill.
+The Agent can also save a durable fact on its own and correct it with
+`memory_update` using the ID and revision from `memory_search`. New turns
+recall relevant facts first, with a small fallback of recent facts. Edits and deletions take
+effect on the next turn. Deleting a memory leaves the original conversation
+intact. Current instructions and permission rules take precedence.

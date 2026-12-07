@@ -28,35 +28,31 @@ func (Search) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","minLength":1,"maxLength":256},"scope":{"enum":["workspace","all"]},"session_id":{"type":"string","maxLength":128},"start":{"type":"integer","minimum":1}},"required":["query"],"additionalProperties":false}`)
 }
 
-type sessionMatch struct {
+type Match struct {
 	SessionID string `json:"session_id"`
 	conversation.HistoryRow
 }
 
-type searchResult struct {
-	Matches       []sessionMatch `json:"matches"`
-	NextSessionID string         `json:"next_session_id,omitempty"`
-	NextStart     int            `json:"next_start,omitempty"`
-	Skipped       int            `json:"skipped_archives,omitempty"`
+type Results struct {
+	Matches       []Match `json:"matches"`
+	NextSessionID string  `json:"next_session_id,omitempty"`
+	NextStart     int     `json:"next_start,omitempty"`
+	Skipped       int     `json:"skipped_archives,omitempty"`
+}
+
+type Query struct {
+	Query, Scope string
+	SessionID    string `json:"session_id"`
+	Start        int
 }
 
 func (t Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
-	var in struct {
-		Query, Scope string
-		SessionID    string `json:"session_id"`
-		Start        int
-	}
+	var in Query
 	err := json.Unmarshal(args, &in)
 	if err != nil {
 		return "", err
 	}
-	in.Query = strings.TrimSpace(in.Query)
-	if in.Query == "" || utf8.RuneCountInString(in.Query) > 256 || in.Start < 0 ||
-		(in.Scope != "" && in.Scope != "workspace" && in.Scope != "all") ||
-		(in.SessionID != "" && !validSessionID(in.SessionID)) || (in.Start > 0 && in.SessionID == "") {
-		return "", fmt.Errorf("invalid history search query, scope or continuation")
-	}
-	result, err := t.search(ctx, in.Query, in.Scope == "all", in.SessionID, max(1, in.Start))
+	result, err := t.Find(ctx, in)
 	if err != nil {
 		return "", err
 	}
@@ -64,11 +60,21 @@ func (t Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	return string(data), err
 }
 
-func (t Search) search(ctx context.Context, query string, all bool, session string, start int) (searchResult, error) {
+func (t Search) Find(ctx context.Context, in Query) (Results, error) {
+	in.Query = strings.TrimSpace(in.Query)
+	if in.Query == "" || utf8.RuneCountInString(in.Query) > 256 || in.Start < 0 ||
+		(in.Scope != "" && in.Scope != "workspace" && in.Scope != "all") ||
+		(in.SessionID != "" && !validSessionID(in.SessionID)) || (in.Start > 0 && in.SessionID == "") {
+		return Results{}, fmt.Errorf("invalid history search query, scope or continuation")
+	}
+	return t.search(ctx, in.Query, in.Scope == "all", in.SessionID, max(1, in.Start))
+}
+
+func (t Search) search(ctx context.Context, query string, all bool, session string, start int) (Results, error) {
 	const maxArchives = 24
 	const maxMatches = 5
 
-	out := searchResult{Matches: []sessionMatch{}}
+	out := Results{Matches: []Match{}}
 	root, err := os.OpenRoot(t.Root)
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
@@ -124,7 +130,7 @@ func (t Search) search(ctx context.Context, query string, all bool, session stri
 			return out, searchErr
 		}
 		for _, row := range rows {
-			match := sessionMatch{SessionID: id, HistoryRow: row}
+			match := Match{SessionID: id, HistoryRow: row}
 			data, marshalErr := json.Marshal(match)
 			if marshalErr != nil {
 				return out, marshalErr
@@ -142,6 +148,25 @@ func (t Search) search(ctx context.Context, query string, all bool, session stri
 		}
 	}
 	return out, nil
+}
+
+func (t Search) ReadSession(id, scope string) (conversation.Snapshot, error) {
+	if t.Root == "" || !validSessionID(id) || (scope != "" && scope != "workspace" && scope != "all") {
+		return conversation.Snapshot{}, fmt.Errorf("invalid saved session reference")
+	}
+	root, err := os.OpenRoot(t.Root)
+	if err != nil {
+		return conversation.Snapshot{}, err
+	}
+	defer root.Close()
+	snapshot, err := loadSession(root, id)
+	if err != nil {
+		return conversation.Snapshot{}, err
+	}
+	if scope != "all" && !samePath(snapshot.Workspace, t.Workspace) {
+		return conversation.Snapshot{}, fmt.Errorf("session is outside the current workspace")
+	}
+	return snapshot, nil
 }
 
 func validSessionID(id string) bool {

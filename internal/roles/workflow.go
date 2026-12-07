@@ -91,7 +91,7 @@ func WorkflowAuthor(e Env, recipePath, stateFile string) (*agent.Agent, error) {
 	save := &workflow.Save{WS: e.WS, Path: path, Registry: registry}
 	validation.save = save
 	cfg.Tools = agent.NewRegistry(
-		&toolmemory.Tool{Directory: e.MemoryDir, Workspace: e.WS.Root()},
+		&toolmemory.Tool{Directory: e.MemoryDir},
 		workflow.Schema{WS: e.WS, StoreDir: storeDir, Registry: registry}, save,
 		validation,
 		toolfiles.Read{WS: e.WS}, toolfiles.List{WS: e.WS},

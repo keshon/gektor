@@ -13,6 +13,7 @@ import (
 	tooldelegate "github.com/keshon/gektor/internal/tools/delegate"
 	toolhistory "github.com/keshon/gektor/internal/tools/history"
 	toolimages "github.com/keshon/gektor/internal/tools/images"
+	toolmemory "github.com/keshon/gektor/internal/tools/memory"
 	tooloutput "github.com/keshon/gektor/internal/tools/output"
 )
 
@@ -35,6 +36,7 @@ func (e Env) conversationConfig(label, stateFile string,
 	extra = append(extra, e.MCPTools...)
 	historyPath := e.statePath(stateFile)
 	extra = append(extra, toolhistory.Tool{Path: historyPath, Root: e.HistoryRoot, Workspace: e.WS.Root()})
+	extra = append(extra, toolmemory.Save{Directory: e.MemoryDir, SourceSession: historyPath}, toolmemory.Update{Directory: e.MemoryDir})
 	if e.HistoryRoot != "" {
 		extra = append(extra, toolhistory.Search{Root: e.HistoryRoot, Workspace: e.WS.Root(), CurrentPath: historyPath})
 	}

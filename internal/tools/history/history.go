@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/keshon/gektor/internal/agent"
@@ -55,19 +54,10 @@ func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		path = conversation.ChildStatePath(t.Path, in.DelegateCallID)
 	}
 	if in.SessionID != "" {
-		if t.Root == "" || !validSessionID(in.SessionID) || in.DelegateCallID != "" ||
-			(in.Scope != "" && in.Scope != "workspace" && in.Scope != "all") {
+		if in.DelegateCallID != "" {
 			return "", fmt.Errorf("invalid saved session reference")
 		}
-		root, openErr := os.OpenRoot(t.Root)
-		if openErr != nil {
-			return "", openErr
-		}
-		defer root.Close()
-		s, err = loadSession(root, in.SessionID)
-		if err == nil && in.Scope != "all" && !samePath(s.Workspace, t.Workspace) {
-			return "", fmt.Errorf("session is outside the current workspace")
-		}
+		s, err = (Search{Root: t.Root, Workspace: t.Workspace}).ReadSession(in.SessionID, in.Scope)
 		current = samePath(filepath.Join(t.Root, in.SessionID, conversation.SnapshotFile), t.Path)
 	} else {
 		if t.Path == "" {

@@ -137,6 +137,51 @@ func TestSearchHistoryMatchOpensAtMessage(t *testing.T) {
 	}
 }
 
+func TestHistoryDialogOpensMatchingMessageInBothThemes(t *testing.T) {
+	defer screen.SetModern(false)
+	for _, style := range []string{"commander", "modern"} {
+		t.Run(style, func(t *testing.T) {
+			m := sizeModelTo(t, testModel(), 80, 24)
+			m.applyAppearance(config.Appearance{Style: style})
+			m.state = stDone
+			m.wsRoot = t.TempDir()
+			m.sessionsRoot = sessionsRootFor(t, m.wsRoot)
+			history := userHistory("Unrelated title")
+			for i := 0; i < 30; i++ {
+				history = append(history, llm.Message{Role: llm.RoleAssistant, Content: fmt.Sprintf("Earlier message %d", i)})
+			}
+			history = append(history, llm.Message{Role: llm.RoleUser, Content: "A distinct session decision"})
+			messageID := len(history)
+			for i := 0; i < 20; i++ {
+				history = append(history, llm.Message{Role: llm.RoleAssistant, Content: fmt.Sprintf("Later message %d", i)})
+			}
+			dir := writeSessionState(t, m.sessionsRoot, "match", history)
+			path := filepath.Join(dir, conversation.SnapshotFile)
+			assignSavedWorkspace(t, path, m.wsRoot)
+			m.newSession = func(string, string, []string) (*runner.Session, error) { return &runner.Session{}, nil }
+
+			m.command("/history distinct session decision")
+			err := m.applySubmission(m.form.dialog, map[string]string{"query": "distinct session decision", "scope": "workspace"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := len(m.pendingCommands) - 1
+			work := m.pendingCommands[last]
+			m.pendingCommands = m.pendingCommands[:last]
+			m.testUpdate(work())
+			dialog := m.chrome.DialogID()
+			snapshot := m.chrome.TableSnapshot(dialog)
+			if len(snapshot.Rows) != 1 || snapshot.Rows[0].ID != fmt.Sprintf("match:%d", messageID) {
+				t.Fatalf("unexpected search result: %+v", snapshot.Rows)
+			}
+			m.HandleControl(screen.Event{Kind: screen.TableAction, ID: dialog, Action: "open", Row: snapshot.Rows[0].ID})
+			if m.stateFile != path || m.transcript.Follow || !strings.Contains(ansi.Strip(m.transcript.Viewport.View()), "A distinct session decision") {
+				t.Fatal("opening the result did not reveal the original message")
+			}
+		})
+	}
+}
+
 func TestRelaunchedHistoryMatchOpensAtMessage(t *testing.T) {
 	history := userHistory("Unrelated title")
 	for i := 0; i < 80; i++ {

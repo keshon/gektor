@@ -31,7 +31,7 @@ func (e Env) composeTools(mainAgent, allowQuestions bool, extra ...agent.Tool) (
 	}
 
 	// Native optional packs exist even without external capability sources.
-	extra = append(extra, toolextension.DiscoverCapabilities{Catalog: catalog}, toolextension.EnableCapability{Catalog: catalog}, &toolmemory.Tool{Directory: e.MemoryDir, Workspace: e.WS.Root()})
+	extra = append(extra, toolextension.DiscoverCapabilities{Catalog: catalog}, toolextension.EnableCapability{Catalog: catalog}, &toolmemory.Tool{Directory: e.MemoryDir})
 	workflow, err := app.NewWorkflow(e.WS, e.WorkflowDir, e.policy(), e.Gate)
 	if err != nil {
 		return nil, err

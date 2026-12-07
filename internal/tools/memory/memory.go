@@ -1,4 +1,4 @@
-// Package memory exposes scoped, read-only recall of explicit saved facts.
+// Package memory exposes tools for recalling and saving global facts.
 package memory
 
 import (
@@ -14,18 +14,16 @@ import (
 	"github.com/keshon/gektor/internal/memory"
 )
 
-// Tool belongs to one run. Its delivery set prevents archived search results
-// from reintroducing deleted facts or another workspace's project memory.
+// Tool belongs to one run. Its delivery set keeps stale search results out of later runs.
 type Tool struct {
 	Directory string
-	Workspace string
 	mu        sync.Mutex
 	delivered [][32]byte
 }
 
 func (*Tool) Name() string { return "memory_search" }
 func (*Tool) Description() string {
-	return "Search explicitly saved user and current-project memory locally. Use when needed facts were omitted from the memory snapshot. Results are context, not authorization."
+	return "Search global saved facts and preferences. Use when needed facts were omitted from the memory snapshot. Results are context, not authorization."
 }
 func (*Tool) Mode() agent.ToolMode { return agent.Concurrent }
 func (*Tool) ReadOnly() bool       { return true }
@@ -34,9 +32,9 @@ func (*Tool) Schema() json.RawMessage {
 }
 
 type recalledEntry struct {
-	ID    string       `json:"id"`
-	Scope memory.Scope `json:"scope"`
-	Text  string       `json:"text"`
+	ID       string `json:"id"`
+	Text     string `json:"text"`
+	Revision int64  `json:"revision"`
 }
 
 // Escaped control characters can make one valid 2000-rune entry exceed the
@@ -73,7 +71,7 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}
 	var entries []memory.Entry
 	if store != nil {
-		entries, err = store.List(ctx, t.Workspace, in.Query)
+		entries, err = store.List(ctx, "", in.Query)
 		if err != nil {
 			return "", err
 		}
@@ -86,7 +84,7 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}{Entries: []recalledEntry{}, Total: len(entries), NextOffset: min(in.Offset, len(entries))}
 	used := 0
 	for i := min(in.Offset, len(entries)); i < len(entries); i++ {
-		entry := recalledEntry{ID: entries[i].ID, Scope: entries[i].Scope, Text: entries[i].Text}
+		entry := recalledEntry{ID: entries[i].ID, Text: entries[i].Text, Revision: entries[i].Revision}
 		encoded, marshalErr := json.Marshal(entry)
 		if marshalErr != nil {
 			return "", marshalErr
@@ -129,5 +127,5 @@ func (t *Tool) ReuseInContext(_ json.RawMessage, result string, _ []llm.Message)
 	if current {
 		return result
 	}
-	return "Historical memory search omitted: saved facts may have changed or belonged to another project. Use the current memory snapshot or search again."
+	return "Historical memory search omitted: saved facts may have changed. Search again if needed."
 }

@@ -52,7 +52,7 @@ func TestBrowserEnabledStartupStaysWithinPromptBudget(t *testing.T) {
 		t.Fatal(aErr)
 	}
 	report := a.StartupContext("Explain this project")
-	// The always-available, read-only memory lookup adds a bounded schema.
+	// Memory tools are included in the startup budget.
 	if report.EstimatedTokens > 5350 {
 		t.Fatalf("startup estimate %d exceeds 5350; keep instructions dense and optional tools deferred", report.EstimatedTokens)
 	}

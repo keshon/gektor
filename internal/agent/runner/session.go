@@ -13,12 +13,13 @@ import (
 	"github.com/keshon/gektor/internal/roles"
 )
 
-func (s *Session) build(ctx context.Context) (*agent.Agent, *events.Emitter, roles.Env, error) {
+func (s *Session) build(ctx context.Context, memoryQuery string) (*agent.Agent, *events.Emitter, roles.Env, error) {
 	emitter := events.NewSink(s.cfg.Events)
 
 	askFn := s.asker()
 
 	env := s.cfg.Env
+	env.MemoryQuery = memoryQuery
 	observer := &sessionObserver{emitter: emitter, previous: env}
 	env = observer.observe(env)
 	env.Inbox = &s.inbox
@@ -63,7 +64,7 @@ func (s *Session) Run(ctx context.Context) (string, error) {
 	if strings.TrimSpace(s.cfg.Task) == "" && len(s.cfg.Images) == 0 {
 		return "", fmt.Errorf("run: task is empty")
 	}
-	a, emitter, env, err := s.build(ctx)
+	a, emitter, env, err := s.build(ctx, s.cfg.Task)
 	if err != nil {
 		return "", err
 	}
@@ -103,7 +104,16 @@ func (s *Session) resume(ctx context.Context, history []llm.Message, note string
 	if s.cfg.WorkflowRecipe != "" {
 		return "", fmt.Errorf("workflow draft sessions do not support resume")
 	}
-	a, emitter, env, err := s.build(ctx)
+	query := note
+	if strings.TrimSpace(query) == "" {
+		for i := len(history) - 1; i >= 0; i-- {
+			if history[i].Role == llm.RoleUser && history[i].Harness == "" && strings.TrimSpace(history[i].Content) != "" {
+				query = history[i].Content
+				break
+			}
+		}
+	}
+	a, emitter, env, err := s.build(ctx, query)
 	if err != nil {
 		return "", err
 	}

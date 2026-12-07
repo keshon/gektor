@@ -63,6 +63,7 @@ func TestCommandSuggestionsInsertWithoutSubmitting(t *testing.T) {
 		t.Fatal("Esc must dismiss without changing the draft; ticks must not reopen")
 	}
 	m.testUpdate(tea.KeyPressMsg{Code: 'h', Text: "h"})
+	m.testUpdate(tea.KeyPressMsg{Code: 'e', Text: "e"})
 	if len(m.suggestions.Items) != 1 || m.suggestions.Items[0].Value != "/help" {
 		t.Fatal("typing after dismiss should refresh suggestions")
 	}

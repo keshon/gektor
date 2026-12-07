@@ -74,6 +74,7 @@ type Model struct {
 	processDialog, permissionDialog, mcpDialog screen.DialogID
 	blockDialog                                screen.DialogID
 	memories                                   memoryView
+	historyResults                             historySearchResult
 
 	processTable, permissionTable screen.TableID
 	form                          pendingForm

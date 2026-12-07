@@ -53,6 +53,9 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 			return nil
 		}
 		switch {
+		case dialog == m.historyResults.dialog:
+			return m.historyResultAction(event.Action, event.Row)
+
 		case m.sessions != nil && dialog == m.sessions.actions && event.Action == "select":
 			return m.sessionAction(event.Row)
 
@@ -96,6 +99,9 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 		delete(m.returnDialogs, dialog)
 		if m.memories.list == dialog {
 			m.memories.list = screen.DialogID{}
+		}
+		if m.historyResults.dialog == dialog {
+			m.historyResults = historySearchResult{}
 		}
 		if m.memories.detail == dialog {
 			m.memories.detail = screen.DialogID{}

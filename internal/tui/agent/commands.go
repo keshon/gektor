@@ -73,8 +73,8 @@ func commands() []command {
 		{name: "/run", immediate: true, summary: "Show run stats"},
 		{name: "/activity", immediate: true, summary: "Show run activity"},
 		{name: "/about", immediate: true, summary: "About"},
-		{name: "/memorize", arg: "[scope] text", immediate: true, summary: "Save a fact; scope: project (default), user"},
-		{name: "/memory", arg: "[query]", immediate: true, summary: "Manage local memories; undo removes last save"},
+		{name: "/memory", arg: "[search|save|undo]", immediate: true, summary: "Browse, search, or save global memory"},
+		{name: "/history", arg: "[query]", immediate: true, summary: "Search saved sessions"},
 		{name: "/theme", arg: "name", choices: config.ThemeNames(), immediate: true, summary: "Switch theme"},
 		{name: "/settings", immediate: true, summary: "Open settings"},
 		{name: "/profile", immediate: true, summary: "Switch launch profiles"},
@@ -176,14 +176,32 @@ func (m *Model) command(text string) (tea.Model, tea.Cmd) {
 	case "detach":
 		m.detachImage(arg)
 		return m, nil
-	case "memorize":
-		m.memorize(arg)
-		return m, nil
 	case "memory":
+		action, request, _ := strings.Cut(strings.TrimSpace(arg), " ")
+		if action == "save" {
+			first, literal, _ := strings.Cut(strings.TrimSpace(request), " ")
+			if first == "--literal" {
+				m.saveLiteralMemory(literal)
+				return m, nil
+			}
+			if !m.memoryIdle() {
+				return m, nil
+			}
+			request = memoryText(request)
+			if request == "" {
+				m.appendBlock(errorBlock("Usage: /memory save <what to remember>"))
+				return m, nil
+			}
+			m.input.SetValue("Use memory_save to save one concise fact from this conversation. Tell me exactly what you saved. My request: " + request)
+			return m.followUp()
+		}
 		m.memoryCommand(arg)
 		return m, nil
 	case "reference":
 		m.referenceCommand(arg)
+		return m, nil
+	case "history":
+		m.openHistorySearch(strings.TrimSpace(arg), "")
 		return m, nil
 	case "q", "quit":
 		return m.requestQuit()

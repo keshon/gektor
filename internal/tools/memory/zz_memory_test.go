@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,55 @@ import (
 	"github.com/keshon/gektor/internal/memory"
 )
 
-func TestSearchScopesPagesAndPreservesWholeEntries(t *testing.T) {
+func TestUpdateRejectsStaleRevision(t *testing.T) {
+	directory := t.TempDir()
+	store, err := memory.Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _, err := store.Add(t.Context(), "", memory.Input{Scope: memory.User, Text: "Use npm."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := json.Marshal(map[string]any{"id": entry.ID, "revision": entry.Revision, "text": "Use pnpm."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := Update{Directory: directory}
+	result, err := tool.Run(t.Context(), args)
+	if err != nil || !strings.Contains(result, "Use pnpm.") || !strings.Contains(result, `"revision":2`) {
+		t.Fatalf("update failed: %s %v", result, err)
+	}
+	_, err = tool.Run(t.Context(), args)
+	if !errors.Is(err, memory.ErrConflict) {
+		t.Fatalf("stale update returned %v", err)
+	}
+}
+
+func TestSaveDeduplicatesAndRejectsLongEntries(t *testing.T) {
+	dir := t.TempDir()
+	tool := Save{Directory: dir, SourceSession: "source"}
+	for _, expected := range []bool{true, false} {
+		result, err := tool.Run(t.Context(), json.RawMessage(`{"text":"Use pnpm in GEKTOR."}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var saved struct{ Created bool }
+		err = json.Unmarshal([]byte(result), &saved)
+		if err != nil || saved.Created != expected {
+			t.Fatalf("unexpected save receipt: %s", result)
+		}
+	}
+	long, err := json.Marshal(map[string]string{"text": strings.Repeat("x", 481)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tool.Run(t.Context(), long); err == nil {
+		t.Fatal("oversized fact was accepted")
+	}
+}
+
+func TestSearchPagesAndPreservesWholeEntries(t *testing.T) {
 	directory, project, other := t.TempDir(), t.TempDir(), t.TempDir()
 	store, err := memory.Open(directory)
 	if err != nil {
@@ -20,7 +69,7 @@ func TestSearchScopesPagesAndPreservesWholeEntries(t *testing.T) {
 	}
 
 	text := strings.Repeat("\x01", memory.MaxTextRunes)
-	for _, in := range []memory.Input{{Scope: memory.User, Text: text}, {Scope: memory.Project, Text: "visible project fact"}} {
+	for _, in := range []memory.Input{{Scope: memory.User, Text: text}, {Scope: memory.User, Text: "visible global fact"}} {
 		_, _, err = store.Add(t.Context(), project, in)
 		if err != nil {
 			t.Fatal(err)
@@ -30,7 +79,7 @@ func TestSearchScopesPagesAndPreservesWholeEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tool := &Tool{Directory: directory, Workspace: project}
+	tool := &Tool{Directory: directory}
 	result, err := tool.Run(t.Context(), json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
@@ -51,21 +100,21 @@ func TestSearchScopesPagesAndPreservesWholeEntries(t *testing.T) {
 		t.Fatal("project leaked")
 	}
 	filtered, err := tool.Run(t.Context(), json.RawMessage(`{"query":"VISIBLE"}`))
-	if err != nil || !strings.Contains(filtered, "visible project fact") || strings.Contains(filtered, "unrelated project") {
+	if err != nil || !strings.Contains(filtered, "visible global fact") || strings.Contains(filtered, "unrelated project") {
 		t.Fatal(filtered, err)
 	}
 	if tool.ReuseInContext(nil, result, nil) != result {
 		t.Fatal("current delivery hidden")
 	}
-	next := &Tool{Directory: directory, Workspace: other}
-	if strings.Contains(next.ReuseInContext(nil, result, nil), "visible project fact") {
+	next := &Tool{Directory: directory}
+	if strings.Contains(next.ReuseInContext(nil, result, nil), "visible global fact") {
 		t.Fatal("historical result leaked to next run")
 	}
 }
 
 func TestSearchAbsentStoreAndCancellationDoNotCreateStorage(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "absent")
-	tool := &Tool{Directory: directory, Workspace: t.TempDir()}
+	tool := &Tool{Directory: directory}
 	result, err := tool.Run(t.Context(), json.RawMessage(`{}`))
 	if err != nil || !strings.Contains(result, `"total":0`) {
 		t.Fatal(result, err)

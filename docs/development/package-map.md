@@ -170,8 +170,8 @@ versioned local state. Consumers: `internal/memory`, `internal/spend`.
 
 ### internal/memory
 
-Local, explicitly saved user and project facts: search, bounded recall, project
-identity and the versioned memory file. It owns memory scopes and revisions;
+Local saved facts: search, bounded recall, and the versioned memory file.
+Agent and TUI use the global library. The store owns revisions;
 consumers choose when to inject a snapshot. Consumers: `internal/roles`,
 `internal/tools`, `internal/tui`.
 

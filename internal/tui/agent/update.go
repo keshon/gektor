@@ -128,6 +128,8 @@ func (m *Model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, nil
 	case sessionsLoadedMsg:
 		m.acceptSessions(msg)
+	case historySearchResult:
+		m.showHistoryResults(msg)
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width(msg)

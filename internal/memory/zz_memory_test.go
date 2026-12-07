@@ -15,6 +15,27 @@ import (
 	"github.com/keshon/gektor/internal/filelock"
 )
 
+func TestRecallSelectsOlderRelevantFactAndBoundsUnrelatedFallback(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = store.Add(t.Context(), "", Input{Scope: User, Text: "GEKTOR ledger uses JSON for spend reconciliation."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fact := range []string{"Use blue.", "Use orange.", "Use green.", "Use purple.", "Use red.", "Use yellow."} {
+		_, _, err = store.Add(t.Context(), "", Input{Scope: User, Text: fact})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot, err := store.Recall(t.Context(), "Explain spend reconciliation in GEKTOR", DefaultBudget)
+	if err != nil || len(snapshot.Entries) != 5 || snapshot.Omitted != 2 || !strings.Contains(snapshot.Entries[0].Text, "ledger") {
+		t.Fatalf("unexpected recall: %+v, %v", snapshot, err)
+	}
+}
+
 func TestPersistenceScopesAndRevisions(t *testing.T) {
 	dir, projectA, projectB := t.TempDir(), t.TempDir(), t.TempDir()
 	store, err := Open(dir)

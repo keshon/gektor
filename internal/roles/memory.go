@@ -3,6 +3,7 @@ package roles
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/keshon/gektor/internal/memory"
@@ -29,7 +30,8 @@ func (e Env) memoryContext() string {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	snapshot, err := store.Snapshot(ctx, e.WS.Root(), memory.DefaultBudget)
+	query := e.MemoryQuery + " " + filepath.Base(e.WS.Root())
+	snapshot, err := store.Recall(ctx, query, memory.DefaultBudget)
 	if err != nil {
 		return e.memoryUnavailable(err)
 	}

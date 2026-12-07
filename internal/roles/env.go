@@ -40,6 +40,7 @@ type Env struct {
 	BackendKind       string
 	LaunchProfile     string
 	HistoryRoot       string
+	MemoryQuery       string
 
 	// Vision reports that the backend can process pictures, so read_file
 	// may attach an image instead of returning binary metadata. It comes

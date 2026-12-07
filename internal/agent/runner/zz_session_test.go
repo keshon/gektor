@@ -114,7 +114,7 @@ func TestLocalBackendWindowAndModelRefreshBetweenTurns(t *testing.T) {
 			}
 			for _, size := range []int64{8192, 16384} {
 				window.Store(size)
-				_, _, refreshed, err := s.build(t.Context())
+				_, _, refreshed, err := s.build(t.Context(), "")
 				if err != nil {
 					t.Fatal(err)
 				}

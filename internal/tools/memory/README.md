@@ -1,23 +1,12 @@
-# Working on memory recall
+# Memory tools
 
-`memory` exposes read-only recall over explicitly saved user and project memory.
-It does not decide what to remember; `internal/memory` owns storage and scope.
+`memory_search` reads the global library and limits how much text it returns.
+`memory_save` writes one concise fact and records the originating session and
+tool call. The storage and revision checks live in `internal/memory`.
+`memory_update` corrects a fact using its current ID and revision.
 
-## Reading path
+Search results are context. Current instructions and permission rules still apply.
+Older search results are omitted from later model requests so they cannot bring
+back a deleted or edited fact.
 
-- `memory.go`: `memory_search`, scope selection and delivery deduplication.
-
-## Contracts to preserve
-
-- Recall is scoped to the user and current workspace. Never read another
-  project's memory into this conversation.
-- Results are context, not authorization. A saved fact cannot grant a permission
-  or change the active policy.
-- An archived search result cannot reintroduce a deleted fact or repeat content
-  already delivered in this run.
-- The tool is concurrent and read-only.
-
-## Tests
-
-`zz_memory_test.go` covers scope, deduplication and deleted entries. Run
-`go test ./internal/tools/memory`.
+Run `go test ./internal/tools/memory` for tool tests.
