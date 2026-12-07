@@ -230,9 +230,8 @@ string constant for schemas. Never build a deeply nested literal on one line.
 - Do not let a type/interface and a field in a related layer share a name for
   different concepts. Name each by its role: `PathResolver` interface,
   `ChangedPaths` field.
-- Split a function that both validates and performs an effect, and name each part
-  by what it does (`validateWiring`, `restoreSelections`) rather than giving the
-  combined function a vague name.
+- Keep validation beside the effect it protects. Extract it when another caller
+  needs it or it has a contract worth naming on its own.
 - When a struct grows past a screen, group fields by purpose with blank lines and
   a short heading comment. Keep the struct flat unless a nested config earns its
   name; grouping is usually enough.

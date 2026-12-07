@@ -159,11 +159,15 @@ func relaunchOptions(previous launchOptions, p config.Preferences, keepAct bool)
 	previous.postHistory = ""
 	return previous
 }
+
+var profileOverrideFlags = [...]string{"backend-kind", "backend", "model", "api-key", "api-key-env", "max-tokens", "context-limit", "temperature", "reasoning-effort", "reasoning-summary", "user-name", "system-prompt", "post-history"}
+
 func initialTUILaunch(options launchOptions, p config.Preferences, path string) launchRequest {
 	request := launchRequest{preferences: p, preferencePath: path, common: true}
 	// Runtime flags do not make settings temporary. Only explicit workspace or
 	// profile values must be kept out of automatic preference writes.
-	for _, name := range []string{"workspace", "profile", "backend-kind", "backend", "model", "api-key", "api-key-env", "max-tokens", "context-limit", "temperature", "reasoning-effort", "reasoning-summary", "user-name", "system-prompt", "post-history"} {
+	request.common = !options.explicitFlags["workspace"] && !options.explicitFlags["profile"]
+	for _, name := range profileOverrideFlags {
 		if options.explicitFlags[name] {
 			request.common = false
 			break

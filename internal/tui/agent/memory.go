@@ -105,7 +105,7 @@ func (m *Model) memorize(arg string) {
 		m.appendBlock(errorBlock(err.Error()))
 		return
 	}
-	defer store.Close()
+
 	entry, created, err := store.Add(m.memoryContext(), root, memory.Input{Scope: scope, Text: text, SourceSession: m.stateFile})
 	if err != nil {
 		m.appendBlock(errorBlock(err.Error()))
@@ -142,7 +142,6 @@ func (m *Model) openMemory(query string) {
 	entries := []memory.Entry{}
 	snapshot := memory.Snapshot{}
 	if store != nil {
-		defer store.Close()
 		entries, err = store.List(m.memoryContext(), m.memoryWorkspace(), query)
 		if err == nil {
 			snapshot, err = store.Snapshot(m.memoryContext(), m.memoryWorkspace(), memory.DefaultBudget)
@@ -233,7 +232,7 @@ func (m *Model) reconnectMemory(oldPath string) {
 		if store == nil {
 			return memory.ErrNotFound
 		}
-		defer store.Close()
+
 		err = store.Reconnect(m.memoryContext(), strings.TrimSpace(values["old"]), root)
 		if err != nil {
 			return err
@@ -291,7 +290,7 @@ func (m *Model) memoryDetailAction(action string) {
 			if err != nil {
 				return err
 			}
-			defer store.Close()
+
 			_, err = store.Update(m.memoryContext(), root, entry.ID, entry.Revision, memory.Input{Scope: memory.Scope(values["scope"]), Text: values["text"], SourceSession: entry.SourceSession, SourceMessage: entry.SourceMessage})
 			if err != nil {
 				return err
@@ -325,7 +324,7 @@ func (m *Model) deleteMemory(entry memory.Entry) error {
 	if store == nil {
 		return memory.ErrNotFound
 	}
-	defer store.Close()
+
 	return store.Delete(m.memoryContext(), m.memoryWorkspace(), entry.ID, entry.Revision)
 }
 

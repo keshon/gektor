@@ -35,7 +35,7 @@ func savedMemories(t *testing.T, root string) []memory.Entry {
 	if store == nil {
 		return nil
 	}
-	defer store.Close()
+
 	entries, err := store.List(context.Background(), root, "")
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestMemoryUndoDoesNotDeleteEditedEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	_, err = store.Update(context.Background(), root, entry.ID, entry.Revision, memory.Input{Scope: memory.Project, Text: "Corrected fact"})
 	if err != nil {
 		t.Fatal(err)

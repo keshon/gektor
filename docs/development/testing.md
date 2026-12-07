@@ -90,7 +90,7 @@ Quit with CTRL+Q. The helper prints the number of mock model requests. Opening,
 filtering and reassigning saved sessions should make none; sending a message
 should increase it. This counter does not include model-list discovery.
 
-Automated coverage in `internal/tui/agent/session_workspace_test.go` checks 40- and
+Automated coverage in `internal/tui/agent/zz_session_workspace_test.go` checks 40- and
 80-column rendering, scope filters, missing and unassigned roots, draft transfer,
 confirmation cancellation, and a refresh that removes or reorders a session.
 These tests exercise state and layout, not native terminal input.
@@ -158,7 +158,7 @@ The helper is excluded from ordinary package discovery by its build constraint.
 Run its offline protocol/service tests explicitly:
 
 ```text
-go test -race scripts/tui-smoke.go scripts/tui-smoke_test.go
+go test -race scripts/tui-smoke.go scripts/zz_tui-smoke_test.go
 go build -o work/tui-smoke.exe scripts/tui-smoke.go
 ```
 
@@ -196,7 +196,7 @@ these are calibration results, not a guarantee across models and tasks.
 Run from the repository root:
 
 ```text
-go test scripts/check-tui-package.go scripts/check-tui-package_test.go
+go test scripts/check-tui-package.go scripts/zz_check-tui-package_test.go
 go run scripts/check-tui-package.go
 ```
 

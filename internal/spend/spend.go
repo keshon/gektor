@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/keshon/gektor/internal/llm"
@@ -20,6 +22,10 @@ type Meter struct {
 	id      string
 	account Account
 	limit   int64
+
+	snapshotMu   sync.Mutex // guards the cached snapshot and file identity
+	snapshotFile os.FileInfo
+	lastSnapshot Snapshot
 }
 
 // Open binds a meter to one account's ledger file.
@@ -46,8 +52,6 @@ func Open(path, id string, account Account) (*Meter, error) {
 	return &Meter{path: path, id: id, account: account, limit: limit}, nil
 }
 
-// Close stays for callers that defer cleanup; the meter keeps no open file.
-func (m *Meter) Close() error      { return nil }
 func (m *Meter) AccountID() string { return m.id }
 
 // The zero-time key preserves reconciliations written by earlier releases.
@@ -122,10 +126,10 @@ func (m *Meter) Sync(ctx context.Context, amount string, through, now time.Time,
 				return errors.New("sync not applied: cutoff predates the last sync or covers a pending request; check spend status")
 			}
 			existing.Through, existing.Amount = cutoff, n
-			return nil
+		} else {
+			account.Syncs = append(account.Syncs, syncRecord{BudgetKey: key, Through: cutoff, Amount: n})
 		}
-
-		account.Syncs = append(account.Syncs, syncRecord{BudgetKey: key, Through: cutoff, Amount: n})
+		account.compactReconciledCalls()
 		return nil
 	})
 }
@@ -154,6 +158,17 @@ func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
+	m.snapshotMu.Lock()
+	defer m.snapshotMu.Unlock()
+
+	info, err := os.Stat(m.path)
+	if err != nil && !os.IsNotExist(err) {
+		return Snapshot{}, err
+	}
+	if info != nil && m.snapshotFile != nil && os.SameFile(info, m.snapshotFile) &&
+		info.Size() == m.snapshotFile.Size() && info.ModTime().Equal(m.snapshotFile.ModTime()) {
+		return m.lastSnapshot, ctx.Err()
+	}
 	state, err := readLedger(m.path)
 	if err != nil {
 		return Snapshot{}, err
@@ -163,7 +178,9 @@ func (m *Meter) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
-	return m.snapshot(&state), nil
+	m.lastSnapshot = m.snapshot(&state)
+	m.snapshotFile = info
+	return m.lastSnapshot, nil
 }
 
 func (m *Meter) snapshot(state *ledgerFile) Snapshot {

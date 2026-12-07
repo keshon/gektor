@@ -20,5 +20,9 @@ does not cover a pending request; `--recover-pending` is the explicit override.
 Interrupted inference still finishes its ledger entry because cancellation is
 removed from the completion context.
 
+Reconciliation removes finished calls once all recorded baselines cover them.
+Open windows can still read older baselines. Repeated snapshots reuse the last
+result while the ledger file is unchanged.
+
 Test files carry a `zz_` prefix. Run `go test -race ./internal/spend` and
 `go vet ./internal/spend`.

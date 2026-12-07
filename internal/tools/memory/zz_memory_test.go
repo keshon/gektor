@@ -18,7 +18,7 @@ func TestSearchScopesPagesAndPreservesWholeEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	text := strings.Repeat("\x01", memory.MaxTextRunes)
 	for _, in := range []memory.Input{{Scope: memory.User, Text: text}, {Scope: memory.Project, Text: "visible project fact"}} {
 		_, _, err = store.Add(t.Context(), project, in)

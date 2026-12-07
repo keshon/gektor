@@ -17,7 +17,7 @@ provider connection, workspace, cache, or background work.
 
 These responsibilities share the same small value types and callers, so they
 remain in one package. There is no configuration service or generic storage layer.
-Tests sit beside the responsibility they exercise; `fixture_test.go` supplies one
+Tests sit beside the responsibility they exercise; `zz_fixture_test.go` supplies one
 valid profile for the package tests.
 
 ## Contracts

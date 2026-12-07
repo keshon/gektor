@@ -11,6 +11,23 @@ import (
 	"github.com/keshon/gektor/internal/tui"
 )
 
+func TestTemporaryConnectionFlagsDoNotAttachManagedProfile(t *testing.T) {
+	preferences := filepath.Join(t.TempDir(), "application.json")
+	path, err := config.CreateNamedLaunchProfile(preferences, "Default", config.DefaultProfile())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	options := resolvedLaunch{launchOptions: launchOptions{profilePath: path, explicitFlags: map[string]bool{"profile": true}}}
+	if got := launchProfileAttachment(options, preferences); got != path {
+		t.Fatalf("plain -profile attachment = %q, want %q", got, path)
+	}
+	options.explicitFlags["backend-kind"] = true
+	if got := launchProfileAttachment(options, preferences); got != "" {
+		t.Fatalf("temporary connection attached %q", got)
+	}
+}
+
 func TestResumeFindsEditedAndRenamedProfileThenFollowsDefault(t *testing.T) {
 	root := t.TempDir()
 	preferences := filepath.Join(root, "application.json")

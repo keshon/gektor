@@ -16,13 +16,32 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
+func TestCompactionPreservesOlderBaselinesAndPendingCalls(t *testing.T) {
+	first := time.Unix(100, 0)
+	second := first.Add(time.Minute)
+	account := ledgerAccount{
+		Syncs: []syncRecord{{BudgetKey: 1, Through: first}, {BudgetKey: 2, Through: second}},
+		Calls: []callRecord{
+			{ID: 1, Started: first, State: "priced"},
+			{ID: 2, Started: first, State: "pending"},
+			{ID: 3, Started: second, State: "priced", Amount: 20},
+		},
+	}
+
+	account.compactReconciledCalls()
+	_, old := account.totals(1)
+	_, current := account.totals(2)
+	if len(account.Calls) != 2 || account.Calls[0].ID != 2 || old.Delta != 20 || current.Delta != 0 {
+		t.Fatalf("compaction changed accounting: %+v, %+v, %+v", account.Calls, old, current)
+	}
+}
+
 func openTest(t *testing.T, path, account string, config Account) *Meter {
 	t.Helper()
 	m, err := Open(path, account, config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { m.Close() })
 	return m
 }
 

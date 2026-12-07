@@ -20,6 +20,12 @@ type BudgetUpdate struct {
 // SaveBudget publishes the entered amount and limit together. The config names
 // the active baseline; a staged baseline is invisible until the config is replaced.
 func SaveBudget(ctx context.Context, configPath, ledgerPath string, input BudgetUpdate) error {
+	return withAccountsLock(ctx, configPath, func() error {
+		return saveBudget(ctx, configPath, ledgerPath, input)
+	})
+}
+
+func saveBudget(ctx context.Context, configPath, ledgerPath string, input BudgetUpdate) error {
 	cfg, err := Load(configPath)
 	if err != nil {
 		return err
@@ -59,7 +65,6 @@ func SaveBudget(ctx context.Context, configPath, ledgerPath string, input Budget
 	if err != nil {
 		return err
 	}
-	defer meter.Close()
 
 	if amount == "" {
 		snapshot, snapshotErr := meter.Snapshot(ctx)

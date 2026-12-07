@@ -28,7 +28,7 @@ func TestSpendBadgeAndUsageDialog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer meter.Close()
+
 	now := time.Now()
 	err = meter.Sync(t.Context(), "4.32", now, now, false)
 	if err != nil {

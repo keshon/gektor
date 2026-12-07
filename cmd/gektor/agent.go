@@ -130,7 +130,6 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 		fmt.Fprintf(os.Stderr, "Warning: API spend tracking is unavailable; requests can continue. Open /spend to review settings, or run `gektor spend status ACCOUNT` for details: %v\n", err)
 	}
 	if meter != nil {
-		defer meter.Close()
 		client.AttachSpend(meter)
 	}
 	if o.debug {

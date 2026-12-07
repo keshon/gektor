@@ -27,8 +27,8 @@ This package imports no other internal package.
 
 ## Tests
 
-Policy, pattern, and answer tests live in `permission_test.go` and `glob_test.go`.
-`log_test.go` checks actual JSONL output, disabled logging, failure handling, and
+Policy, pattern, and answer tests live in `zz_permission_test.go` and `zz_glob_test.go`.
+`zz_log_test.go` checks actual JSONL output, disabled logging, failure handling, and
 unchanged context/results. Keep caller integration tests with their frontends.
 
 From the repository root, run `go test ./internal/permission`.

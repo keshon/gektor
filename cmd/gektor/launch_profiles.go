@@ -81,6 +81,11 @@ func launchProfileAttachment(o resolvedLaunch, preferencePath string) string {
 	if o.profilePath == "" || (o.resume != "" && o.explicitFlags["profile"]) {
 		return ""
 	}
+	for _, name := range profileOverrideFlags {
+		if o.explicitFlags[name] {
+			return ""
+		}
+	}
 	path, err := filepath.Abs(o.profilePath)
 	if err != nil || !config.ManagedLaunchProfile(path, preferencePath) {
 		return ""

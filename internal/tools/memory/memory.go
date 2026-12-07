@@ -73,7 +73,6 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}
 	var entries []memory.Entry
 	if store != nil {
-		defer store.Close()
 		entries, err = store.List(ctx, t.Workspace, in.Query)
 		if err != nil {
 			return "", err

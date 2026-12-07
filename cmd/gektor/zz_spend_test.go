@@ -37,7 +37,7 @@ func TestSpendCommandsAndRouteBinding(t *testing.T) {
 	if meter == nil || err != nil {
 		t.Fatalf("configured route did not attach: meter=%v err=%v", meter, err)
 	}
-	defer meter.Close()
+
 	snapshot, err := meter.Snapshot(t.Context())
 	if err != nil || !snapshot.Synced || !snapshot.Through.Equal(through) || spend.Dollars(snapshot.Total()) != "$4.32" {
 		t.Fatalf("unexpected persisted total: %+v, %v", snapshot, err)

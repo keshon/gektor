@@ -51,7 +51,7 @@ func TestSpendThresholdWarnsWithoutStoppingBackend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer meter.Close()
+
 	client.AttachSpend(meter)
 	now := time.Now().UTC()
 	cutoff := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -125,7 +125,7 @@ func TestMeterHandlesUnconfirmedWebSocketAttempt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer meter.Close()
+
 			client.AttachSpend(meter)
 			now := time.Now()
 			err = meter.Sync(ctx, "0", now.Add(-time.Second), now, false)

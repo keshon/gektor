@@ -38,7 +38,7 @@ func TestMemoryPersistsRefreshesAndStaysScopedAcrossSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	shared, _, err := store.Add(t.Context(), env.WS.Root(), memory.Input{Scope: memory.User, Text: "Prefer short replies."})
 	if err != nil {
 		t.Fatal(err)

@@ -56,7 +56,6 @@ func runSpend(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer meter.Close() // Charges and reconciliation are committed before close.
 
 	ctx := context.Background()
 	if sync {

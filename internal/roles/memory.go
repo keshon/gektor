@@ -26,7 +26,7 @@ func (e Env) memoryContext() string {
 	if store == nil {
 		return ""
 	}
-	defer store.Close()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	snapshot, err := store.Snapshot(ctx, e.WS.Root(), memory.DefaultBudget)

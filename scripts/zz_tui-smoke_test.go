@@ -1,6 +1,6 @@
 //go:build ignore
 
-// Explicit invocation: go test scripts/tui-smoke.go scripts/tui-smoke_test.go
+// Explicit invocation: go test scripts/tui-smoke.go scripts/zz_tui-smoke_test.go
 package main
 
 import (

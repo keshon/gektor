@@ -56,9 +56,6 @@ func DefaultDir() (string, error) {
 	return dir, nil
 }
 
-// Close is a no-op; each operation opens and closes the store file.
-func (s *Store) Close() error { return nil }
-
 func canonicalWorkspace(workspace string) (string, error) {
 	if workspace == "" {
 		return "", nil

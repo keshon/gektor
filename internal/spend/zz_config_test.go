@@ -7,6 +7,31 @@ import (
 	"testing"
 )
 
+func TestConcurrentAccountAndBudgetSavesKeepBothAccounts(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accounts.json")
+	ledger := filepath.Join(dir, "ledger.json")
+	results := make(chan error, 2)
+	go func() {
+		results <- SaveAccount(path, "first", Account{Endpoint: "https://first.example/v1"})
+	}()
+	go func() {
+		results <- SaveBudget(t.Context(), path, ledger, BudgetUpdate{
+			AccountID: "second", Endpoint: "https://second.example/v1",
+			StartingAmount: "2", LimitUSD: "10",
+		})
+	}()
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Load(path)
+	if err != nil || len(got.Accounts) != 2 || got.Accounts["second"].BudgetRevision == 0 {
+		t.Fatalf("lost an account or its baseline: %+v, %v", got, err)
+	}
+}
+
 func TestSaveAccountKeepsOtherAccountsAndCustomTariffs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "accounts.json")
 	original := `{"accounts":{

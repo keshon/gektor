@@ -148,8 +148,10 @@ persistence, and cancellation unchanged.
   responsibility they own.
 - Prune stale comments, reading-guide entries, and links after a move. A comment
   that no longer describes the code is worse than no comment.
-- In this repository, prefix test files with `zz_` during a package pass so
-  production files sort first. Update docs and links that name the old paths.
+- Every Go package directory has a minimal `README.md` that states what the
+  package owns. Add a reading path when the entry points are hard to find.
+- Name every Go test file `zz_<subject>_test.go` so production files sort first.
+  Update commands, docs, and links that name the old paths.
 - Re-run `gofmt`, `go vet`, the affected tests, and `-race` when concurrency
   changed. Stop if the pass only moved complexity around.
 
@@ -172,7 +174,7 @@ order:
    Update current code, comments, tests, links, and generated references. Leave
    dated historical records such as `docs/internal/` as history.
 5. In this repository, update the package-layer map in
-   `internal/conventions/conventions_test.go`, the affected package READMEs
+   `internal/conventions/zz_conventions_test.go`, the affected package READMEs
    (including the parent's reading path, test commands and relative links),
    `docs/development/package-map.md`, `docs/development/conventions.md`, and
    `ARCHITECTURE.md`. Keep the allowed parent-to-child direction explicit.

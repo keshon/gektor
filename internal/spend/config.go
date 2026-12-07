@@ -1,6 +1,7 @@
 package spend
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/keshon/gektor/internal/filelock"
 	"github.com/keshon/gektor/internal/userdirs"
 )
 
@@ -155,15 +157,27 @@ func (c Config) Match(endpoint string) (string, Account) {
 
 // SaveAccount updates basic settings without renaming an account or changing its tariffs.
 func SaveAccount(path, id string, settings Account) error {
-	cfg, err := Load(path)
+	return withAccountsLock(context.Background(), path, func() error {
+		cfg, err := Load(path)
+		if err != nil {
+			return err
+		}
+		err = cfg.updateAccount(id, settings, time.Now())
+		if err != nil {
+			return err
+		}
+		return cfg.save(path)
+	})
+}
+
+func withAccountsLock(ctx context.Context, path string, update func() error) error {
+	// Budget publication can also lock the ledger while staging a baseline.
+	dir := filepath.Join(filepath.Dir(path), ".accounts-lock")
+	err := os.MkdirAll(dir, 0700)
 	if err != nil {
 		return err
 	}
-	err = cfg.updateAccount(id, settings, time.Now())
-	if err != nil {
-		return err
-	}
-	return cfg.save(path)
+	return filelock.With(ctx, dir, update)
 }
 
 func (cfg *Config) updateAccount(id string, settings Account, now time.Time) error {

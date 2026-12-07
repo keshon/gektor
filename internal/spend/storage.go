@@ -175,6 +175,24 @@ type ledgerBounds struct {
 	Cutoff   time.Time
 }
 
+// An open window may still read an older baseline. Keep everything any
+// recorded baseline needs, and keep pending calls until completion.
+func (a *ledgerAccount) compactReconciledCalls() {
+	cutoff := a.Syncs[0].Through
+	for _, baseline := range a.Syncs[1:] {
+		if baseline.Through.Before(cutoff) {
+			cutoff = baseline.Through
+		}
+	}
+	kept := a.Calls[:0]
+	for _, call := range a.Calls {
+		if call.State == "pending" || call.Started.After(cutoff) {
+			kept = append(kept, call)
+		}
+	}
+	a.Calls = kept
+}
+
 func (a *ledgerAccount) bounds(budgetKey int64) ledgerBounds {
 	record := a.sync(budgetKey)
 	if record == nil {

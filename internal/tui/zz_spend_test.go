@@ -45,7 +45,7 @@ func TestSpendSetupFromAgentPreservesSessionOnRestart(t *testing.T) {
 	if err != nil || meter == nil {
 		t.Fatalf("saved account did not bind on next launch: %v", err)
 	}
-	defer meter.Close()
+
 	snapshot, err := meter.Snapshot(t.Context())
 	if err != nil || !snapshot.Synced || spend.Dollars(snapshot.Total()) != "$4.32" || spend.Dollars(snapshot.Limit) != "$20.00" {
 		t.Fatalf("next launch has wrong spend settings: %+v, %v", snapshot, err)
@@ -63,7 +63,7 @@ func TestSpendSyncAliasCanStartANewBudgetWithoutADate(t *testing.T) {
 	if err != nil || meter == nil {
 		t.Fatalf("opening meter: %v", err)
 	}
-	defer meter.Close()
+
 	prior := time.Now().Add(-time.Hour)
 	if err := meter.Sync(t.Context(), "16.91", prior, time.Now(), false); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,6 @@ func TestSpendSyncAliasCanStartANewBudgetWithoutADate(t *testing.T) {
 	if err != nil || next == nil {
 		t.Fatalf("reopening meter: %v", err)
 	}
-	defer next.Close()
 	after, err := next.Snapshot(t.Context())
 	if err != nil || !after.Synced || after.Total() != 0 || spend.Dollars(after.Limit) != "$94.00" || after.Through.Before(beforeSave) || m.modeChange == nil {
 		t.Fatalf("new budget did not replace the previous one: %+v, %v", after, err)
@@ -112,7 +111,7 @@ func TestSpendBalanceModeSavesOneAmount(t *testing.T) {
 	if err != nil || meter == nil {
 		t.Fatalf("opening balance meter: %v", err)
 	}
-	defer meter.Close()
+
 	s, err := meter.Snapshot(t.Context())
 	if err != nil || !s.BalanceMode || !s.Synced || s.Badge(" · ") != "~$24.55" || m.modeChange == nil {
 		t.Fatalf("balance mode not saved: %+v, %v", s, err)
@@ -130,7 +129,7 @@ func TestSpendTrackingCanBeTurnedOffAndBackOn(t *testing.T) {
 	if err != nil || meter == nil {
 		t.Fatalf("opening meter: %v", err)
 	}
-	defer meter.Close()
+
 	now := time.Now()
 	err = meter.Sync(t.Context(), "4.32", now, now, false)
 	if err != nil {
@@ -157,7 +156,6 @@ func TestSpendTrackingCanBeTurnedOffAndBackOn(t *testing.T) {
 	if err != nil || next == nil {
 		t.Fatalf("reopening meter: %v", err)
 	}
-	defer next.Close()
 	s, err := next.Snapshot(t.Context())
 	if err != nil || !s.NeedsResync || spend.Dollars(s.Baseline) != "$4.32" || spend.Dollars(s.Limit) != "$20.00" {
 		t.Fatalf("re-enabling should retain history but require a new sync: %+v, %v", s, err)

@@ -94,10 +94,6 @@ See [Attach files and images](guide/files-and-images.md#attach-files-and-images)
 
 See [Useful keys and commands](reference/terminal.md#useful-keys-and-commands).
 
-## Learning from a task
-
-See [Learning from a task](guide/sessions.md#learning-from-a-task).
-
 ## Troubleshooting
 
 See [Troubleshooting](guide/troubleshooting.md#troubleshooting).

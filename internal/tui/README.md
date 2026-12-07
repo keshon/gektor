@@ -78,10 +78,10 @@ responsibilities have matching file names, without requiring identical APIs.
 
 Keep local tests beside their screen or component. Root tests exercise application
 composition: navigation, shared controls, settings, relaunch, and lifecycle.
-`workflow_integration_test.go` belongs here because it tests the assembled parent.
+`zz_workflow_integration_test.go` belongs here because it tests the assembled parent.
 Use production constructors and controls in fixtures; finish asynchronous work
-before cleanup. Optional rendered previews live in `previews_test.go`.
-`agent/chat_preview_test.go` covers conversation, streaming, failure, diff,
+before cleanup. Optional rendered previews live in `zz_previews_test.go`.
+`agent/zz_chat_preview_test.go` covers conversation, streaming, failure, diff,
 long-history and packed-badge views in light/dark themes at three terminal sizes.
 Set `GEKTOR_TUI_PREVIEW_DIR` to export their ANSI frames.
 

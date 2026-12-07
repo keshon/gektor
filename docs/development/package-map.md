@@ -178,8 +178,8 @@ consumers choose when to inject a snapshot. Consumers: `internal/roles`,
 ### internal/spend
 
 Local API spend accounting: account settings, budget revisions, sync cutoffs,
-price quotes and the versioned ledger. It decides when a capped request may be
-sent, but never queries provider billing. Consumers: `internal/app`,
+price quotes and the versioned ledger. Thresholds produce warnings. Provider
+billing is reconciled manually. Consumers: `internal/app`,
 `cmd/gektor`, `internal/tui`.
 
 ## Frontends

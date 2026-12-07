@@ -34,15 +34,11 @@ func TestPersistenceScopesAndRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = store.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
 	store, err = OpenExisting(dir)
 	if err != nil || store == nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer store.Close()
+
 	a, err := store.List(ctx, projectA, "")
 	if err != nil || len(a) != 2 || a[1].ID != project.ID || a[1].SourceSession != "session1" {
 		t.Fatalf("project recall: %+v %v", a, err)
@@ -91,12 +87,10 @@ func TestConcurrentWritersDoNotLoseEntriesOrOverwriteRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Close()
 	second, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Close()
 	ctx := t.Context()
 	entry, _, err := first.Add(ctx, "", Input{Scope: User, Text: "original"})
 	if err != nil {
@@ -160,7 +154,7 @@ func TestSnapshotBoundedWholeEntriesAndLocalSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	ctx := t.Context()
 	for _, text := range []string{strings.Repeat("界", 1000), "Tiny useful fact", "Another fact"} {
 		_, _, err = store.Add(ctx, "", Input{Scope: User, Text: text})
@@ -190,7 +184,7 @@ func TestReconnectMovedProjectKeepsIdentityAndRejectsMerges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	base := t.TempDir()
 	oldPath, newPath := filepath.Join(base, "old"), filepath.Join(base, "new")
 	err = os.Mkdir(oldPath, 0700)
@@ -253,7 +247,7 @@ func TestAbsentReadDoesNotCreateStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	_, _, err = store.Add(ctx, "", Input{Scope: User, Text: "cancelled"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancel: %v", err)
@@ -290,15 +284,11 @@ func TestScopeMovesAndDeletionPersistAcrossConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = store.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
 	store, err = OpenExisting(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+
 	snapshot, err := store.Snapshot(t.Context(), secondProject, DefaultBudget)
 	if err != nil || snapshot.Text != "" || snapshot.Omitted != 0 {
 		t.Fatalf("deleted entry recalled: %+v %v", snapshot, err)
@@ -311,7 +301,6 @@ func TestStoreFileIsReadableAndDeletionRemovesText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
 
 	path := filepath.Join(directory, storeFile)
 	raw, err := os.ReadFile(path)
