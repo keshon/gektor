@@ -15,6 +15,65 @@ import (
 
 type managedProbe struct{ calls *int }
 
+func TestDisconnectCancelsDiscoveryAndLeavesManagerReadable(t *testing.T) {
+	m, err := New(t.TempDir(), t.TempDir(), t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	source := &extension.Capability{ID: "slow", Load: func(ctx context.Context, _ func(string)) ([]agent.Tool, error) {
+		close(entered)
+		<-ctx.Done()
+		close(cancelled)
+		<-release
+		return nil, ctx.Err()
+	}}
+	err = m.RegisterBundled(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	released := false
+	defer func() {
+		cancel()
+		if !released {
+			close(release)
+		}
+		m.Close()
+	}()
+	connect := make(chan error, 1)
+	go func() { _, err := m.Connect(ctx, "slow"); connect <- err }()
+	<-entered
+	disconnected := make(chan error, 1)
+	go func() { disconnected <- m.Disconnect("slow") }()
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("disconnect did not cancel discovery")
+	}
+	listed := make(chan struct{})
+	go func() { m.List(); close(listed) }()
+	select {
+	case <-listed:
+	case <-time.After(time.Second):
+		t.Fatal("manager blocked while joining discovery")
+	}
+	select {
+	case <-disconnected:
+		t.Fatal("disconnect returned before discovery exited")
+	default:
+	}
+	close(release)
+	released = true
+	if err := <-disconnected; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-connect; !errors.Is(err, context.Canceled) {
+		t.Fatalf("discover error = %v", err)
+	}
+}
+
 func (*managedProbe) Name() string        { return "managed_probe" }
 func (*managedProbe) Description() string { return "fixture" }
 func (*managedProbe) Schema() json.RawMessage {

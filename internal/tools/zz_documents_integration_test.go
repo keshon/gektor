@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -148,11 +147,11 @@ func TestDocumentsContinuationAcrossAgentWorkflowAndOutputLimit(t *testing.T) {
 	if !strings.Contains(preview, "read_output") || len(preview) > 24*1024 {
 		t.Fatal("missing bounded recovery reference")
 	}
-	entries, err := os.ReadDir(store.Scope())
-	if err != nil || len(entries) != 1 {
-		t.Fatal(entries, err)
+	logs, err := filepath.Glob(filepath.Join(store.Scope(), "*.log"))
+	if err != nil || len(logs) != 1 {
+		t.Fatal(logs, err)
 	}
-	id := strings.TrimSuffix(entries[0].Name(), ".log")
+	id := strings.TrimSuffix(filepath.Base(logs[0]), ".log")
 	var recovered strings.Builder
 	for offset := 0; ; {
 		args, _ := json.Marshal(map[string]any{"id": id, "offset": offset, "limit": 8192})

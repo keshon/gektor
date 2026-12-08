@@ -159,8 +159,13 @@ func (a *Agent) compactInputBudget() int {
 // back: it was already decoded here, and the /compact path read the same
 // file a second time purely to get it.
 func CompactFile(stateFile string, keepSteps int) (before, after int, history []llm.Message, err error) {
-	snapshot, loadErr := conversation.Load(stateFile)
-	err = loadErr
+	writer, err := conversation.OpenWriter(stateFile)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	defer writer.Close()
+
+	snapshot, err := writer.Load()
 	if err != nil {
 		return 0, 0, nil, err
 	}
@@ -178,7 +183,7 @@ func CompactFile(stateFile string, keepSteps int) (before, after int, history []
 		return before, after, history, nil
 	}
 	snapshot.Compact(compacted)
-	if err := snapshot.Save(stateFile); err != nil {
+	if err := writer.Save(snapshot); err != nil {
 		return before, after, history, err
 	}
 	return before, after, compacted, nil

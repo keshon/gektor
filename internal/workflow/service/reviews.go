@@ -47,17 +47,9 @@ func (s Service) Review(ctx context.Context, id, step string, approve bool) (Res
 		return Result{}, err
 	}
 
-	jobs, err := db.Jobs(ctx)
+	linked, err := db.JobForRun(ctx, id)
 	if err != nil {
 		return Result{}, err
-	}
-	var linked *store.Job
-	for _, job := range jobs {
-		if job.RunID == id {
-			copy := job
-			linked = &copy
-			break
-		}
 	}
 	execute := func(ctx context.Context) (Result, error) {
 		save := func(record workflow.Run, path ...int) error {

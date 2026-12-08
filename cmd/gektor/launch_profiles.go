@@ -102,12 +102,10 @@ func attachLaunchProfile(directory, profile string) error {
 
 func saveLaunchProfileAttachment(directory, profile string) error {
 	path := filepath.Join(directory, conversation.SnapshotFile)
-	snapshot, err := conversation.Load(path)
-	if err != nil {
-		return fmt.Errorf("reading session profile attachment: %w", err)
-	}
-	snapshot.LaunchProfile = profile
-	err = snapshot.Save(path)
+	err := conversation.Update(path, func(snapshot *conversation.Snapshot) error {
+		snapshot.LaunchProfile = profile
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("saving session profile attachment: %w", err)
 	}

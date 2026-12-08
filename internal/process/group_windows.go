@@ -4,7 +4,9 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"time"
 	"unsafe"
@@ -22,7 +24,8 @@ import (
 // regardless of who their parent is or whether that parent is still
 // alive, and terminating the job takes all of them.
 type Group struct {
-	job windows.Handle
+	job     windows.Handle
+	adopted bool
 }
 
 // NewGroup allocates a process-tree owner. Call Release after the command ends.
@@ -67,7 +70,22 @@ func (g *Group) AfterStart(cmd *exec.Cmd) error {
 		return fmt.Errorf("open process for job assignment: %w", err)
 	}
 	defer windows.CloseHandle(h)
-	return windows.AssignProcessToJobObject(g.job, h)
+	err = windows.AssignProcessToJobObject(g.job, h)
+	g.adopted = err == nil
+	return err
+}
+
+// Stop uses owned handles. Wait may already have reaped a launcher even
+// while the caller is still draining its output pipes.
+func (g *Group) Stop(cmd *exec.Cmd) error {
+	if g.adopted {
+		return windows.TerminateJobObject(g.job, 1)
+	}
+	err := cmd.Process.Kill()
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+	return err
 }
 
 // Kill terminates the owned job and attempts a PID-based tree sweep.
@@ -90,11 +108,15 @@ func (g *Group) Kill(cmd *exec.Cmd) error {
 	return jobErr
 }
 
+// Finish releases descendants after Wait without looking up a reaped PID.
+func (g *Group) Finish(_ *exec.Cmd) { g.Release() }
+
 // Release closes the job handle, terminating remaining owned descendants.
 // Repeated calls have no effect.
 func (g *Group) Release() {
 	if g.job != 0 {
 		windows.CloseHandle(g.job)
 		g.job = 0
+		g.adopted = false
 	}
 }

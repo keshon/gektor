@@ -48,6 +48,7 @@ type Manager struct {
 	sources              map[string]*toolextension.Capability
 	reserved             map[string]bool
 	bundled              map[string]bool
+	closed               chan struct{}
 }
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
@@ -99,9 +100,12 @@ func New(directory, workspace, credentialDir string, reserved []string) (*Manage
 			return nil, e
 		}
 
-		e = m.install(s)
+		finish, e := m.install(s)
 		if e != nil {
 			return nil, e
+		}
+		if finish != nil {
+			finish()
 		}
 	}
 
@@ -143,10 +147,10 @@ func (m *Manager) validate(s Server) error {
 
 	return e
 }
-func (m *Manager) install(s Server) error {
+func (m *Manager) install(s Server) (func(), error) {
 	revision, err := serverRevision(s)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	pin := savedBinding{path: filepath.Join(m.directory, s.ID+".json"), revision: revision}
 	old := m.sources[s.ID]
@@ -155,13 +159,17 @@ func (m *Manager) install(s Server) error {
 		previous.URL == s.URL && slices.Equal(previous.Command, s.Command) &&
 		maps.Equal(previous.HeaderRefs, s.HeaderRefs) && maps.Equal(previous.EnvRefs, s.EnvRefs)
 	if sameAdapter {
-		old.SetAvailable(s.Enabled)
 		old.SetEager(s.OnLoad)
 		m.servers[s.ID] = s
-		return nil
+		if s.Enabled {
+			old.SetAvailable()
+			return nil, nil
+		}
+		return old.Disable(), nil
 	}
+	var finish func()
 	if old != nil {
-		old.SetAvailable(false)
+		finish = old.Disable()
 	}
 
 	pack := s.Pack()
@@ -169,16 +177,22 @@ func (m *Manager) install(s Server) error {
 	pack.Binding = pin
 	list, _ := toolextension.BuildCapabilities(toolextension.CapabilityConfig{Packs: []toolextension.CapabilityPack{pack}}, m.workspace)
 	list[0].SetEager(s.OnLoad)
-	list[0].SetAvailable(s.Enabled)
+	if !s.Enabled {
+		closeUnused := list[0].Disable()
+		closeUnused()
+	}
 	m.servers[s.ID] = s
 	m.sources[s.ID] = list[0]
-	return nil
+	return finish, nil
 }
 
 // RegisterBundled adds an application-owned source without persisting a command.
 func (m *Manager) RegisterBundled(source *toolextension.Capability) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closed != nil {
+		return fmt.Errorf("MCP manager is closed")
+	}
 	if source == nil || !validID.MatchString(source.ID) || strings.HasPrefix(source.ID, "native_") {
 		return fmt.Errorf("invalid bundled MCP source")
 	}
@@ -202,6 +216,10 @@ func (m *Manager) RegisterBundled(source *toolextension.Capability) error {
 func (m *Manager) Configure(settings Server) error {
 	id := settings.ID
 	m.mu.Lock()
+	if m.closed != nil {
+		m.mu.Unlock()
+		return fmt.Errorf("MCP manager is closed")
+	}
 	server, ok := m.servers[id]
 	if !ok {
 		m.mu.Unlock()
@@ -213,16 +231,32 @@ func (m *Manager) Configure(settings Server) error {
 		return m.Save(server)
 	}
 	m.servers[id] = server
-	m.sources[id].SetAvailable(settings.Enabled)
-	m.sources[id].SetEager(settings.OnLoad)
+	source := m.sources[id]
+	source.SetEager(settings.OnLoad)
+	if settings.Enabled {
+		source.SetAvailable()
+		m.mu.Unlock()
+		return nil
+	}
+	finish := source.Disable()
 	m.mu.Unlock()
+	finish()
 	return nil
 }
 
 func (m *Manager) Save(s Server) error {
 	s = s.clone()
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var finish func()
+	defer func() {
+		m.mu.Unlock()
+		if finish != nil {
+			finish()
+		}
+	}()
+	if m.closed != nil {
+		return fmt.Errorf("MCP manager is closed")
+	}
 
 	if e := m.validate(s); e != nil {
 		return e
@@ -267,7 +301,7 @@ func (m *Manager) Save(s Server) error {
 	}
 
 	old := m.servers[s.ID]
-	e = m.install(s)
+	finish, e = m.install(s)
 	if e != nil {
 		return e
 	}
@@ -312,7 +346,16 @@ func (m *Manager) Get(id string) (Server, error) {
 }
 func (m *Manager) Delete(id string) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var finish func()
+	defer func() {
+		m.mu.Unlock()
+		if finish != nil {
+			finish()
+		}
+	}()
+	if m.closed != nil {
+		return fmt.Errorf("MCP manager is closed")
+	}
 
 	if _, ok := m.servers[id]; !ok {
 		return fmt.Errorf("unknown MCP server")
@@ -326,7 +369,7 @@ func (m *Manager) Delete(id string) error {
 		return e
 	}
 
-	m.sources[id].SetAvailable(false)
+	finish = m.sources[id].Disable()
 	old := m.servers[id]
 	delete(m.sources, id)
 	delete(m.servers, id)
@@ -337,6 +380,9 @@ func (m *Manager) Delete(id string) error {
 func (m *Manager) Sources() []*toolextension.Capability {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closed != nil {
+		return nil
+	}
 
 	ids := []string{}
 
@@ -359,7 +405,11 @@ func (m *Manager) Connect(ctx context.Context, id string) (int, error) {
 	m.mu.Lock()
 	server, ok := m.servers[id]
 	source := m.sources[id]
+	closed := m.closed != nil
 	m.mu.Unlock()
+	if closed {
+		return 0, fmt.Errorf("MCP manager is closed")
+	}
 	if !ok {
 		return 0, fmt.Errorf("unknown MCP server")
 	}
@@ -373,9 +423,8 @@ func (m *Manager) Connect(ctx context.Context, id string) (int, error) {
 
 func (m *Manager) Disconnect(id string) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	source := m.sources[id]
+	m.mu.Unlock()
 	if source == nil {
 		return fmt.Errorf("unknown MCP server")
 	}
@@ -386,11 +435,22 @@ func (m *Manager) Disconnect(id string) error {
 }
 func (m *Manager) Close() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	for _, s := range m.sources {
-		s.SetAvailable(false)
+	if done := m.closed; done != nil {
+		m.mu.Unlock()
+		<-done
+		return
 	}
+	done := make(chan struct{})
+	m.closed = done
+	finishes := make([]func(), 0, len(m.sources))
+	for _, s := range m.sources {
+		finishes = append(finishes, s.Disable())
+	}
+	m.mu.Unlock()
+	for _, finish := range finishes {
+		finish()
+	}
+	close(done)
 }
 
 // Import accepts the common MCP configuration without executing any server.

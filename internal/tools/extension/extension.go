@@ -31,7 +31,10 @@ type Capability struct {
 	tools       []agent.Tool
 	workspace   string
 	lastError   string
+	lifecycle   sync.Mutex // guards admission and cancellation without waiting for adapter I/O
 	unavailable bool
+	draining    chan struct{}
+	cancelLoad  context.CancelFunc
 }
 
 // Eager reports launch exposure without waiting for adapter discovery.
@@ -53,9 +56,20 @@ func (c *Capability) load(ctx context.Context, note func(string)) (result []agen
 	if err != nil {
 		return nil, err
 	}
-	if c.unavailable {
+	c.lifecycle.Lock()
+	if c.unavailable || c.draining != nil {
+		c.lifecycle.Unlock()
 		return nil, fmt.Errorf("capability %s is disabled or replaced; enable it or start a new session", c.ID)
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	c.cancelLoad = cancel
+	c.lifecycle.Unlock()
+	defer func() {
+		cancel()
+		c.lifecycle.Lock()
+		c.cancelLoad = nil
+		c.lifecycle.Unlock()
+	}()
 	if c.Binding != nil {
 		err = c.Binding.Check()
 		if err != nil {
@@ -104,6 +118,11 @@ func (c *Capability) load(ctx context.Context, note func(string)) (result []agen
 		}
 	}
 
+	c.lifecycle.Lock()
+	defer c.lifecycle.Unlock()
+	if c.draining != nil {
+		return nil, context.Canceled
+	}
 	c.tools = list
 	return list, nil
 }
@@ -115,26 +134,47 @@ func (c *Capability) Connect(ctx context.Context) (int, error) {
 }
 
 func (c *Capability) Disconnect() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.Close != nil {
-		c.Close()
-	}
-	c.tools = nil
-	c.lastError = ""
+	wait := c.beginDisconnect(false)
+	wait()
 }
 
-// SetAvailable also invalidates cached adapters when a managed source is disabled.
-func (c *Capability) SetAvailable(available bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.unavailable = !available
-	if !available {
+func (c *Capability) SetAvailable() {
+	c.lifecycle.Lock()
+	c.unavailable = false
+	c.lifecycle.Unlock()
+}
+
+// Disable rejects new discovery immediately. The caller must invoke the returned
+// function outside registry locks to join discovery and close the adapter.
+func (c *Capability) Disable() func() { return c.beginDisconnect(true) }
+
+func (c *Capability) beginDisconnect(disable bool) func() {
+	c.lifecycle.Lock()
+	if disable {
+		c.unavailable = true
+	}
+	if pending := c.draining; pending != nil {
+		c.lifecycle.Unlock()
+		return func() { <-pending }
+	}
+	done := make(chan struct{})
+	c.draining = done
+	if c.cancelLoad != nil {
+		c.cancelLoad()
+	}
+	c.lifecycle.Unlock()
+	return func() {
+		c.mu.Lock()
 		if c.Close != nil {
 			c.Close()
 		}
 		c.tools = nil
 		c.lastError = ""
+		c.lifecycle.Lock()
+		c.draining = nil
+		close(done)
+		c.lifecycle.Unlock()
+		c.mu.Unlock()
 	}
 }
 

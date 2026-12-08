@@ -83,20 +83,12 @@ func (s Service) Recover(ctx context.Context, id string, request workflow.Recove
 		}
 	}
 
-	jobs, err := db.Jobs(ctx)
+	linked, err := db.JobForRun(ctx, id)
 	if err != nil {
 		return Result{}, err
 	}
-	var linked *store.Job
-	for _, job := range jobs {
-		if job.RunID == id {
-			if job.Cancel {
-				return Result{}, fmt.Errorf("job has a pending cancellation; recovery denied")
-			}
-			copy := job
-			linked = &copy
-			break
-		}
+	if linked != nil && linked.Cancel {
+		return Result{}, fmt.Errorf("job has a pending cancellation; recovery denied")
 	}
 
 	execute := func(runctx context.Context) (Result, error) {

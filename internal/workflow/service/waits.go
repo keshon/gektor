@@ -19,17 +19,9 @@ func (s Service) ContinueWait(ctx context.Context, db *store.Store, writer *stor
 	if r.Status != "waiting" || r.WakeAt == nil {
 		return fmt.Errorf("run has no pending wait")
 	}
-	jobs, err := db.Jobs(ctx)
+	linked, err := db.JobForRun(ctx, r.RunID)
 	if err != nil {
 		return err
-	}
-	var linked *store.Job
-	for _, job := range jobs {
-		if job.RunID == r.RunID {
-			linkedJob := job
-			linked = &linkedJob
-			break
-		}
 	}
 
 	resume := func(ctx context.Context) (Result, error) {

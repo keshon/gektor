@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,7 +52,7 @@ func (m *Model) deleteActive() {
 		ApplyLabel:    "Delete",
 		Fields:        nil,
 	}, func(_ map[string]string) error {
-		err := os.RemoveAll(target)
+		err := removeSavedSession(target)
 		if err != nil {
 			return err
 		}

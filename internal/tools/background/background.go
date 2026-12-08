@@ -29,6 +29,7 @@ type bgProc struct {
 	exited   bool
 	exitErr  error
 	done     chan struct{}
+	waited   chan struct{}
 	scope    string
 	notified bool
 	stopping bool
@@ -77,7 +78,8 @@ func (p *Processes) start(ctx context.Context, cmd *exec.Cmd) (id string, output
 	p.mu.Lock()
 	p.next++
 	id = fmt.Sprintf("bg%d", p.next)
-	proc := &bgProc{cmd: cmd, group: group, output: buf, done: make(chan struct{}), scope: scope}
+	proc := &bgProc{cmd: cmd, group: group, output: buf, done: make(chan struct{}), waited: make(chan struct{}), scope: scope}
+	proc.stopMu.Lock()
 	proc.info = Process{ID: id, Args: append([]string(nil), cmd.Args...), Command: strings.Join(cmd.Args, " "), Directory: cmd.Dir, Session: owner, Started: time.Now()}
 	p.procs[id] = proc
 	p.mu.Unlock()
@@ -88,25 +90,33 @@ func (p *Processes) start(ctx context.Context, cmd *exec.Cmd) (id string, output
 		p.mu.Lock()
 		proc.exited = true
 		proc.exitErr = err
+		close(proc.waited)
 		close(proc.done)
 		p.mu.Unlock()
+		proc.stopMu.Unlock()
 		return id, buf
 	}
-	// A failure to adopt the process is not fatal — the tree kill falls
-	// back to walking PIDs, which is what it did before job objects.
+	// If job adoption fails, Stop can still use the original process handle.
 	_ = group.AfterStart(cmd)
 	p.mu.Lock()
 	proc.info.PID = cmd.Process.Pid
 	p.mu.Unlock()
+	proc.stopMu.Unlock()
 
 	go func() {
 		err := cmd.Wait()
+		close(proc.waited)
+		proc.stopMu.Lock()
+		proc.group.Finish(cmd)
 		finishOutput()
 		p.mu.Lock()
+		proc.info.Stopped = proc.stopping
+		proc.stopping = false
 		proc.exited = true
 		proc.exitErr = err
 		close(proc.done)
 		p.mu.Unlock()
+		proc.stopMu.Unlock()
 	}()
 	return id, buf
 }
@@ -200,14 +210,7 @@ func (v processView) status() string {
 	}
 }
 
-// stop kills a process tree and waits for it to be gone.
-//
-// The verdict is whether the process actually exited, never the exit
-// status of the tool used to kill it. taskkill reports failure when the
-// process has already gone (128) and when tree children vanish
-// mid-walk (255); syscall.Kill returns ESRCH for the same case. All of
-// those are success for a stop, and treating them as errors made this
-// fail intermittently with whichever code the race happened to produce.
+// stop requests termination once and leaves cleanup to the waiter.
 func (p *Processes) stop(id string) error {
 	p.mu.Lock()
 	proc, ok := p.procs[id]
@@ -216,55 +219,33 @@ func (p *Processes) stop(id string) error {
 		return fmt.Errorf("unknown background process id %q", id)
 	}
 	proc.stopMu.Lock()
-	defer proc.stopMu.Unlock()
-	p.mu.Lock()
-	exited := proc.exited
-	pid := proc.info.PID
-	if !exited && pid != 0 {
-		proc.stopping = true
-	}
-	p.mu.Unlock()
-	if !exited && pid == 0 {
-		return fmt.Errorf("process %q is still starting", id)
-	}
-	if proc.cmd.Process == nil {
+	if proc.info.PID == 0 {
+		proc.stopMu.Unlock()
 		return fmt.Errorf("process %q never started", id)
 	}
-
-	killErr := proc.group.Kill(proc.cmd)
-	stopped := p.waitExited(id, stopGrace)
-	p.mu.Lock()
-	proc.stopping = false
-	if stopped && !exited && killErr == nil {
-		proc.info.Stopped = true
+	var killErr error
+	select {
+	case <-proc.waited:
+	default:
+		if !proc.stopping {
+			killErr = proc.group.Stop(proc.cmd)
+			p.mu.Lock()
+			proc.stopping = killErr == nil
+			p.mu.Unlock()
+		}
 	}
-	p.mu.Unlock()
-	if stopped {
-		proc.group.Release()
+	proc.stopMu.Unlock()
+
+	timer := time.NewTimer(stopGrace)
+	defer timer.Stop()
+	select {
+	case <-proc.done:
 		return nil
-	}
-	if killErr != nil {
-		return fmt.Errorf("stopping %s: %w", id, killErr)
-	}
-	return fmt.Errorf("process %q did not exit within %s of being killed", id, stopGrace)
-}
-
-// waitExited reports whether the process has been reaped, polling the
-// flag the cmd.Wait goroutine sets.
-func (p *Processes) waitExited(id string, within time.Duration) bool {
-	deadline := time.Now().Add(within)
-	for {
-		p.mu.Lock()
-		proc, ok := p.procs[id]
-		exited := ok && proc.exited
-		p.mu.Unlock()
-		if exited {
-			return true
+	case <-timer.C:
+		if killErr != nil {
+			return fmt.Errorf("stopping %s: %w", id, killErr)
 		}
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(10 * time.Millisecond)
+		return fmt.Errorf("process %q did not exit within %s of being killed", id, stopGrace)
 	}
 }
 

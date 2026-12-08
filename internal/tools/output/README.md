@@ -14,7 +14,8 @@ back (`readoutput`).
 ## Contracts to preserve
 
 - Capture is bounded in memory and on disk: per-file and per-session limits are
-  enforced before a spill can exhaust storage.
+  enforced before a spill can exhaust storage. A directory lock serializes
+  reservations across stores, and each open writer holds its own reservation.
 - A buffer is safe for a running process to write while another tool reads it.
 - Cursor reads are explicit about eviction gaps and never split an unfinished
   UTF-8 rune in a live stream.

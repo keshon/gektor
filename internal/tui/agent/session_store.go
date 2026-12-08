@@ -1,12 +1,23 @@
 package agent
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
 	"github.com/keshon/gektor/internal/conversation"
 )
+
+// removeSavedSession is called only with a validated session directory.
+func removeSavedSession(directory string) error {
+	writer, err := conversation.OpenWriter(filepath.Join(directory, conversation.SnapshotFile))
+	if err != nil {
+		return err
+	}
+	defer writer.Close()
+	return os.RemoveAll(directory)
+}
 
 // renameSavedSession persists a title and returns its display value. An empty
 // title removes the override and falls back to history, then the directory ID.
@@ -37,7 +48,13 @@ func renameSavedSession(directory, id, title string) (string, error) {
 // updating the snapshot. False with no error means that assignment became stale.
 func reassignSessionWorkspace(assignment sessionAssignment) (bool, error) {
 	path := filepath.Join(assignment.directory, conversation.SnapshotFile)
-	snapshot, err := conversation.Load(path)
+	writer, err := conversation.OpenWriter(path)
+	if err != nil {
+		return false, err
+	}
+	defer writer.Close()
+
+	snapshot, err := writer.Load()
 	if err != nil {
 		return false, err
 	}
@@ -52,7 +69,7 @@ func reassignSessionWorkspace(assignment sessionAssignment) (bool, error) {
 		return false, err
 	}
 
-	err = snapshot.Save(path)
+	err = writer.Save(snapshot)
 
 	return err == nil, err
 }

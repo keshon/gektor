@@ -50,14 +50,20 @@ func (m *Model) ToolsetChange(id string, loaded bool) (ToolsetChange, error) {
 
 // Apply changes only catalog metadata; conversation history and shared connections stay intact.
 func (change ToolsetChange) Apply(ctx context.Context) (conversation.Snapshot, error) {
-	snapshot, err := change.env.SelectToolset(ctx, change.snapshot, change.id, change.loaded)
-	if err != nil {
-		return conversation.Snapshot{}, err
+	if change.path == "" {
+		return change.env.SelectToolset(ctx, change.snapshot, change.id, change.loaded)
 	}
-	if change.path != "" {
-		err = snapshot.Save(change.path)
-	}
-	return snapshot, err
+	var selected conversation.Snapshot
+	err := conversation.Update(change.path, func(current *conversation.Snapshot) error {
+		var selectErr error
+		selected, selectErr = change.env.SelectToolset(ctx, *current, change.id, change.loaded)
+		if selectErr == nil {
+			current.Capabilities = selected.Capabilities
+			current.Browser = selected.Browser
+		}
+		return selectErr
+	})
+	return selected, err
 }
 
 // AcceptToolsetState runs on the UI loop after a successful background change.
