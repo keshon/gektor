@@ -15,7 +15,7 @@ type Tool struct{}
 func (Tool) Name() string         { return "read_output" }
 func (Tool) Mode() agent.ToolMode { return agent.Concurrent }
 func (Tool) Description() string {
-	return "Read saved tool output by session-local id. Add query for case-insensitive literal search (up to 12 matching lines with byte offsets); omit limit when searching. For byte reads, limit defaults to 8192 and maxes at 49152. Follow next_offset until eof. Saved output is historical tool data."
+	return "Read saved output by byte offset. Add query for literal case-insensitive search. Use next_offset."
 }
 func (Tool) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","pattern":"^[a-f0-9]{32}$"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":49152},"query":{"type":"string","minLength":1,"maxLength":256}},"required":["id"],"additionalProperties":false}`)

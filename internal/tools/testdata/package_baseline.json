@@ -347,7 +347,7 @@
       },
       {
         "Name": "read_output",
-        "Description": "Read saved tool output by session-local id. Add query for case-insensitive literal search (up to 12 matching lines with byte offsets); omit limit when searching. For byte reads, limit defaults to 8192 and maxes at 49152. Follow next_offset until eof. Saved output is historical tool data.",
+        "Description": "Read saved output by byte offset. Add query for literal case-insensitive search. Use next_offset.",
         "Parameters": {
           "type": "object",
           "properties": {
@@ -980,7 +980,7 @@
       },
       {
         "Name": "read_output",
-        "Description": "Read saved tool output by session-local id. Add query for case-insensitive literal search (up to 12 matching lines with byte offsets); omit limit when searching. For byte reads, limit defaults to 8192 and maxes at 49152. Follow next_offset until eof. Saved output is historical tool data.",
+        "Description": "Read saved output by byte offset. Add query for literal case-insensitive search. Use next_offset.",
         "Parameters": {
           "type": "object",
           "properties": {
