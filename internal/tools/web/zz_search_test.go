@@ -174,6 +174,132 @@ func (r *retryThenOKTransport) RoundTrip(req *http.Request) (*http.Response, err
 	}, nil
 }
 
+// The canned body mirrors the real search.brave.com SERP shape captured
+// live on 2026-12-08: every page link is wrapped in an opaque /go/v1/
+// <token> redirect, blocks carry data-type="web", and an internal account
+// link must be dropped. A parser tested against an invented shape passes
+// its test and returns nothing live.
+const cannedBraveSERP = `
+	<html><body>
+		<div class="snippet svelte-jmfu5f" data-pos="0" data-type="web">
+			<a href="/go/v1/token-one">
+				<div class="title search-snippet-title line-clamp-1 svelte-14r20fy">Brave Title One</div>
+			</a>
+			<div class="description svelte-x">Brave snippet one text</div>
+		</div>
+		<div class="snippet svelte-jmfu5f" data-pos="13" data-type="web">
+			<a href="/go/v1/token-two">
+				<div class="title search-snippet-title line-clamp-1 svelte-14r20fy">Brave Title Two</div>
+			</a>
+			<div class="description svelte-x">Brave snippet two text</div>
+		</div>
+		<div class="snippet svelte-jmfu5f" data-pos="99" data-type="web">
+			<a href="https://account.brave.com/?intent=checkout">
+				<div class="title search-snippet-title line-clamp-1 svelte-14r20fy">Internal Link</div>
+			</a>
+		</div>
+	</body></html>`
+
+func TestBraveParseCannedSERP(t *testing.T) {
+	results := parseBrave(cannedBraveSERP)
+	if len(results) != 2 {
+		t.Fatalf("internal links must be dropped, got %d results: %+v", len(results), results)
+	}
+	// Live SERPs lazy-load snippets, so short canned descriptions are
+	// dropped; only title and unwrapped URL are asserted here.
+	if results[0].URL != "https://search.brave.com/go/v1/token-one" || results[0].Title != "Brave Title One" {
+		t.Fatalf("first result mismatch: %+v", results[0])
+	}
+}
+
+func TestBraveRetriesPastRateLimit(t *testing.T) {
+	// The first response is a 429 with an unparseable body; only the
+	// retried request may carry the canned SERP.
+	braveTransport = &statusThenBodyTransport{
+		failStatus: http.StatusTooManyRequests,
+		good:       cannedBraveSERP,
+	}
+	defer func() { braveTransport = nil }()
+
+	results, err := searchBrave(context.Background(), "retry test")
+	if err != nil {
+		t.Fatalf("searchBrave failed: %v", err)
+	}
+	if len(results) != 2 || results[0].URL != "https://search.brave.com/go/v1/token-one" {
+		t.Fatalf("got %+v, want two parsed results", results)
+	}
+}
+
+const cannedBingRSS = `<?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel><title>Bing: test</title><item><title>Bing Title</title><link>https://example.com/bing</link><description>Bing <b>snippet</b> text</description></item></channel></rss>`
+
+func TestBingRSSResults(t *testing.T) {
+	client := &http.Client{Transport: &mockTransport{status: http.StatusOK, body: cannedBingRSS}}
+	results, err := queryBing(t.Context(), "test", client)
+	if err != nil {
+		t.Fatalf("queryBing failed: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1: %+v", len(results), results)
+	}
+	if results[0].URL != "https://example.com/bing" || !strings.Contains(results[0].Snippet, "Bing") {
+		t.Fatalf("result mismatch: %+v", results[0])
+	}
+}
+
+// statusThenBodyTransport answers the first request with failStatus and
+// an empty body, then the canned good body.
+type statusThenBodyTransport struct {
+	failStatus int
+	good       string
+	served     int
+}
+
+func (s *statusThenBodyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := s.good
+	status := http.StatusOK
+	if s.served == 0 {
+		body = ""
+		status = s.failStatus
+	}
+	s.served++
+	return &http.Response{
+		StatusCode: status,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}, nil
+}
+
+// A default search must walk the chain: DuckDuckGo dead (challenge),
+// Brave dead (rate limit), Bing alive. The label must name Bing and note
+// the fallback so the model knows the primary engine did not answer.
+func TestSearchWebChainFallbackToBing(t *testing.T) {
+	searcher := Search{}
+
+	fetchRawTransport = &mockTransport{
+		status: http.StatusOK,
+		body:   `<html><div data-testid="anomaly-modal">Challenge</div></html>`,
+	}
+	braveTransport = &mockTransport{status: http.StatusTooManyRequests, body: "rate limited"}
+	bingTransport = &mockTransport{status: http.StatusOK, body: cannedBingRSS}
+	defer func() {
+		fetchRawTransport = nil
+		braveTransport = nil
+		bingTransport = nil
+	}()
+
+	args, _ := json.Marshal(map[string]string{"query": "chain test"})
+	result, err := searcher.Run(t.Context(), args)
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+	if !strings.Contains(result, "engine: bing (fallback after ") {
+		t.Errorf("expected a Bing fallback label, got: %s", result)
+	}
+	if !strings.Contains(result, "https://example.com/bing") {
+		t.Errorf("missing Bing result in output: %s", result)
+	}
+}
+
 func TestWikipediaSearchResults(t *testing.T) {
 	client := &http.Client{Transport: &mockTransport{
 		status: http.StatusOK,

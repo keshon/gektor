@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -23,8 +24,15 @@ type Search struct{}
 
 const defaultSearchEngine = "duckduckgo"
 
+// fallbackOrder lists engines tried in sequence when the caller did not
+// pick one explicitly: each engine fails often enough on its own (bot
+// challenges, rate limits) that continuing to the next beats an error.
+var fallbackOrder = []string{"duckduckgo", "brave", "bing", "wikipedia"}
+
 var searchEngines = map[string]func(context.Context, string) ([]Result, error){
 	defaultSearchEngine: searchDuckDuckGo,
+	"brave":             searchBrave,
+	"bing":              searchBing,
 	"wikipedia":         searchWikipedia,
 }
 
@@ -69,32 +77,62 @@ func (Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if engine == "" {
 		engine = defaultSearchEngine
 	}
-	search, ok := searchEngines[engine]
-	if !ok {
+	if _, ok := searchEngines[engine]; !ok {
 		return "", fmt.Errorf("unsupported engine: %s (supported: %s)", engine, searchEngineNames())
 	}
-	results, err := search(ctx, in.Query)
-	if err != nil && engine != "wikipedia" {
-		// The default engine fails often enough (bot challenges, rate
-		// limits) that falling back to Wikipedia beats returning an error.
-		results, err = searchWikipedia(ctx, in.Query)
-		if err == nil && len(results) > 0 {
-			engine = "wikipedia (fallback after " + defaultSearchEngine + ")"
-		}
-	}
+
+	results, label, err := searchWithFallback(ctx, engine, in.Engine == "", in.Query)
 	if err != nil {
 		return "", err
 	}
-
 	if len(results) == 0 {
-		return "SEARCH_WEB\nengine: " + engine + "\nquery: " + in.Query + "\n(no results found)", nil
+		return "SEARCH_WEB\nengine: " + label + "\nquery: " + in.Query + "\n(no results found)", nil
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "SEARCH_WEB\nengine: %s\nquery: %s\nresults: %d\n----\n", engine, in.Query, len(results))
+	fmt.Fprintf(&b, "SEARCH_WEB\nengine: %s\nquery: %s\nresults: %d\n----\n", label, in.Query, len(results))
 	for i, res := range results {
 		fmt.Fprintf(&b, "[%d] %s\n    URL: %s\n    Snippet: %s\n\n", i+1, res.Title, res.URL, res.Snippet)
 	}
 
 	return b.String(), nil
+}
+
+// searchWithFallback runs the chosen engine and, unless the caller
+// pinned it, continues down fallbackOrder until some engine returns
+// results. Default searches never fail on a dead engine; an explicit
+// engine surfaces its error. The returned label names the engine that
+// produced the results, noting the fallback when one was needed.
+func searchWithFallback(ctx context.Context, engine string, isDefault bool, query string) ([]Result, string, error) {
+	order := []string{engine}
+	if isDefault {
+		order = slices.Clone(fallbackOrder)
+	}
+
+	var failures []string
+	for _, name := range order {
+		results, err := searchEngines[name](ctx, query)
+		if err != nil {
+			if !isDefault {
+				return nil, "", err
+			}
+			failures = append(failures, name+": "+err.Error())
+			continue
+		}
+		if len(results) > 0 {
+			if name == engine || len(failures) == 0 {
+				return results, name, nil
+			}
+			return results, name + " (fallback after " + engine + ")", nil
+		}
+		if !isDefault {
+			return nil, "", nil
+		}
+		failures = append(failures, name+": no results")
+	}
+
+	if len(failures) > 0 {
+		return nil, "", errors.New("all search engines failed: " + strings.Join(failures, "; "))
+	}
+	return nil, engine, nil
 }
