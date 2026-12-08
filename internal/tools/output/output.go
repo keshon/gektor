@@ -111,7 +111,7 @@ func (f *Writer) Finish() string {
 	f.store.mu.Lock()
 	f.store.reserved -= outputFileLimit
 	f.store.mu.Unlock()
-	note := fmt.Sprintf("Full output: read_output {\"id\":%q,\"offset\":0,\"limit\":8192} (%d bytes retained; expires after 7 days)", f.id, f.written)
+	note := fmt.Sprintf("Full output: read_output {\"id\":%q} (%d bytes retained; expires after 7 days). Add query to search.", f.id, f.written)
 	if f.problem != nil {
 		note += "\nOutput storage warning: " + f.problem.Error()
 	}
@@ -159,45 +159,25 @@ type Page struct {
 }
 
 func (s *Store) Read(id string, offset, limit int) (Page, error) {
-	in := struct {
-		ID            string
-		Offset, Limit int
-	}{id, offset, limit}
-	if len(in.ID) != 32 || strings.Trim(in.ID, "abcdef0123456789") != "" || in.Offset < 0 {
-		return Page{}, fmt.Errorf("invalid output id or offset")
+	if limit == 0 {
+		limit = 8192
 	}
-	if in.Limit == 0 {
-		in.Limit = 8192
-	}
-	if in.Limit < 1 || in.Limit > 49152 {
+	if limit < 1 || limit > 49152 {
 		return Page{}, fmt.Errorf("limit must be 1–49152")
 	}
-	if s == nil {
-		return Page{}, fmt.Errorf("no session output store")
-	}
-	f, err := os.Open(filepath.Join(s.dir, in.ID+".log"))
-	if err != nil {
-		return Page{}, fmt.Errorf("output unavailable in this session (unknown id or expired): %w", err)
-	}
-	defer f.Close()
-	info, err := f.Stat()
+	f, size, err := s.open(id, offset)
 	if err != nil {
 		return Page{}, err
 	}
-	if time.Since(info.ModTime()) > 7*24*time.Hour {
-		return Page{}, fmt.Errorf("output expired after 7 days")
-	}
-	if int64(in.Offset) > info.Size() {
-		return Page{}, fmt.Errorf("offset exceeds output size %d", info.Size())
-	}
-	data, err := io.ReadAll(io.NewSectionReader(f, int64(in.Offset), int64(in.Limit)))
+	defer f.Close()
+	data, err := io.ReadAll(io.NewSectionReader(f, int64(offset), int64(limit)))
 	if err != nil {
 		return Page{}, err
 	}
 	if len(data) > 0 && !utf8.RuneStart(data[0]) {
 		return Page{}, fmt.Errorf("offset is inside a UTF-8 character; use the returned next_offset")
 	}
-	if int64(in.Offset+len(data)) < info.Size() && len(data) > 0 {
+	if int64(offset+len(data)) < size && len(data) > 0 {
 		last := len(data) - 1
 		for last > 0 && !utf8.RuneStart(data[last]) {
 			last--
@@ -209,8 +189,35 @@ func (s *Store) Read(id string, offset, limit int) (Page, error) {
 			return Page{}, fmt.Errorf("limit is too small for the next UTF-8 character; increase it")
 		}
 	}
-	result := Page{string(data), in.Offset + len(data), info.Size(), int64(in.Offset+len(data)) == info.Size()}
+	result := Page{string(data), offset + len(data), size, int64(offset+len(data)) == size}
 	return result, nil
+}
+
+func (s *Store) open(id string, offset int) (*os.File, int64, error) {
+	if len(id) != 32 || strings.Trim(id, "abcdef0123456789") != "" || offset < 0 {
+		return nil, 0, fmt.Errorf("invalid output id or offset")
+	}
+	if s == nil {
+		return nil, 0, fmt.Errorf("no session output store")
+	}
+	f, err := os.Open(filepath.Join(s.dir, id+".log"))
+	if err != nil {
+		return nil, 0, fmt.Errorf("output unavailable in this session (unknown id or expired): %w", err)
+	}
+	info, err := f.Stat()
+	if err == nil {
+		switch {
+		case time.Since(info.ModTime()) > 7*24*time.Hour:
+			err = fmt.Errorf("output expired after 7 days")
+		case int64(offset) > info.Size():
+			err = fmt.Errorf("offset exceeds output size %d", info.Size())
+		}
+	}
+	if err != nil {
+		_ = f.Close() // Preserve the error that made the log unreadable.
+		return nil, 0, err
+	}
+	return f, info.Size(), nil
 }
 
 // TruncateMiddle shortens s to at most max bytes, keeping the start and end

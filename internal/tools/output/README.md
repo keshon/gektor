@@ -7,6 +7,7 @@ back (`readoutput`).
 ## Reading path
 
 - `output.go`: `Store`, spill IDs, session limits and context lookup.
+- `search.go`: bounded matching excerpts from retained logs.
 - `buffer.go`: the concurrency-safe head/tail buffer and cursor reads.
 - `format.go`: middle truncation and structured JSON reduction.
 
