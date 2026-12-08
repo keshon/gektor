@@ -33,6 +33,8 @@ type droppedFacts struct {
 	steps      int
 	tools      map[string]int
 	paths      []string
+	changed    []string
+	checks     []string
 	asks       []string
 	plan       string
 	lastText   string
@@ -51,6 +53,8 @@ const (
 const (
 	tagSteps      = "dropped "
 	tagPaths      = "files: "
+	tagChanged    = "changed files: "
+	tagChecks     = "verification receipts: "
 	tagAsks       = "asks: "
 	tagPlan       = "plan: "
 	tagNote       = "note: "
@@ -98,6 +102,7 @@ func (f *droppedFacts) add(dropped [][]llm.Message) {
 				// arguments name none.
 				for _, p := range m.ChangedPaths {
 					f.addPath(p)
+					f.addChangedPath(p)
 				}
 			}
 		}
@@ -105,6 +110,17 @@ func (f *droppedFacts) add(dropped [][]llm.Message) {
 	if p := droppedPlan(dropped); p != "" {
 		f.plan = p
 	}
+}
+
+func (f *droppedFacts) addChangedPath(path string) {
+	path = TruncateMiddle(path, 240)
+	if path == "" || slices.Contains(f.changed, path) {
+		return
+	}
+	if len(f.changed) >= factMaxPaths {
+		f.changed = f.changed[1:]
+	}
+	f.changed = append(f.changed, path)
 }
 
 func (f *droppedFacts) addPath(p string) {
@@ -134,6 +150,12 @@ func (f droppedFacts) render() string {
 	}
 	if len(f.paths) > 0 {
 		fmt.Fprintf(&b, "\n%s%s", tagPaths, strings.Join(f.paths, ", "))
+	}
+	if len(f.changed) > 0 {
+		fmt.Fprintf(&b, "\n%s%s", tagChanged, quoteEach(f.changed))
+	}
+	if len(f.checks) > 0 {
+		fmt.Fprintf(&b, "\n%s%s", tagChecks, quoteEach(f.checks))
 	}
 	if len(f.asks) > 0 {
 		fmt.Fprintf(&b, "\n%s%s", tagAsks, quoteEach(f.asks))
@@ -185,6 +207,10 @@ func parseFacts(body string) (droppedFacts, bool) {
 			}
 		case strings.HasPrefix(line, tagPaths):
 			f.paths = splitAndTrim(strings.TrimPrefix(line, tagPaths))
+		case strings.HasPrefix(line, tagChanged):
+			f.changed = unquoteEach(strings.TrimPrefix(line, tagChanged))
+		case strings.HasPrefix(line, tagChecks):
+			f.checks = unquoteEach(strings.TrimPrefix(line, tagChecks))
 		case strings.HasPrefix(line, tagAsks):
 			f.asks = unquoteEach(strings.TrimPrefix(line, tagAsks))
 		case strings.HasPrefix(line, tagPlan):

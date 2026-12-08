@@ -54,6 +54,7 @@ type Run struct {
 	End                 int                  `json:"end"`
 	Outcome             string               `json:"outcome"`
 	Steps               int                  `json:"steps"`
+	ChangedPaths        []string             `json:"changed_paths,omitempty"`
 	Verification        string               `json:"verification,omitempty"`
 	VerificationReceipt *VerificationReceipt `json:"verification_receipt,omitempty"`
 	Error               string               `json:"error,omitempty"`

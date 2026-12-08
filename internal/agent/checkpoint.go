@@ -1,10 +1,12 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/keshon/gektor/internal/conversation"
@@ -87,11 +89,23 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 	if budget < 1024 {
 		return nil, fmt.Errorf("insufficient context for a checkpoint")
 	}
-	text := TruncateMiddle(transcript.String(), budget)
+	evidence := checkpointEvidence(a.snapshot.History)
+	factBudget := budget / 6
+	var recorded strings.Builder
+	if len(facts.changed) > 0 {
+		fmt.Fprintf(&recorded, "Recorded changed files: %s\n", TruncateMiddle(quoteEach(facts.changed), factBudget))
+	}
+	if len(facts.checks) > 0 {
+		fmt.Fprintf(&recorded, "Recorded verification receipts: %s\n", TruncateMiddle(quoteEach(facts.checks), factBudget))
+	}
+	if len(evidence) > 0 {
+		fmt.Fprintf(&recorded, "Recorded tool results:\n%s\n", TruncateMiddle(strings.Join(evidence, "\n"), factBudget))
+	}
+	text := TruncateMiddle(transcript.String(), budget-recorded.Len())
 	req := llm.ChatRequest{
 		Messages: []llm.Message{
 			{Role: llm.RoleSystem, Content: prompts.Checkpoint},
-			{Role: llm.RoleUser, Content: "Session excerpts (some long messages are explicitly shortened):\n" + text},
+			{Role: llm.RoleUser, Content: recorded.String() + "\nSession excerpts (some long messages are explicitly shortened):\n" + text},
 		}, MaxTokens: output, Temperature: a.cfg.Temperature, JSONSchema: checkpointSchema, Grammar: checkpointGrammar,
 	}
 	if a.cfg.OnProgress != nil {
@@ -123,7 +137,7 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 	_ = json.Unmarshal([]byte(resp.Message.Content), &summary) // validated above
 	// Rebuild from the immutable originals each time, never from the previous
 	// model summary. Successful execution alone does not prove task completion.
-	summary["evidence"], _ = json.Marshal(checkpointEvidence(a.snapshot.History))
+	summary["evidence"], _ = json.Marshal(evidence)
 	encoded, _ := json.Marshal(summary)
 	facts.checkpoint = string(encoded)
 	next = append([]llm.Message(nil), next...)
@@ -132,6 +146,9 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 }
 
 func observedStatus(msg llm.Message) string {
+	if msg.ToolStatus == "skipped_for_input" || msg.ToolStatus == "rejected" {
+		return "not executed"
+	}
 	if msg.ToolFailed == nil {
 		return "unknown"
 	}
@@ -141,29 +158,58 @@ func observedStatus(msg llm.Message) string {
 	return "succeeded"
 }
 
-// The last six results include failures and mutations, preserving their order
-// instead of cherry-picking successful checks. Full records remain searchable.
+// Reserve two slots for command results so routine file reads cannot displace
+// all recent checks. A successful command is evidence of execution only.
 func checkpointEvidence(history []llm.Message) []string {
-	ids := make([]int, 0, 6)
-	for i := len(history) - 1; i >= 0 && len(ids) < 6; i-- {
-		if history[i].Role == llm.RoleTool {
-			ids = append(ids, i)
+	const maxResults = 6
+	type result struct {
+		index int
+		call  llm.ToolCall
+	}
+	calls := make(map[string]llm.ToolCall)
+	results := make([]result, 0, maxResults)
+	commands := make([]result, 0, 2)
+	for i, msg := range history {
+		for _, call := range msg.ToolCalls {
+			if call.ID != "" {
+				calls[call.ID] = call
+			}
+		}
+		if msg.Role != llm.RoleTool {
+			continue
+		}
+		if len(results) == maxResults {
+			results = results[1:]
+		}
+		call := calls[msg.ToolCallID]
+		delete(calls, msg.ToolCallID)
+		entry := result{index: i, call: call}
+		results = append(results, entry)
+		args := parseToolArguments(call.Arguments)
+		executed := msg.ToolStatus == "" || msg.ToolStatus == "success" ||
+			msg.ToolStatus == "execution_error" || msg.ToolStatus == "cancelled"
+		if executed && msg.ToolFailed != nil && (args.Command != "" || args.Program != "") {
+			if len(commands) == 2 {
+				commands = commands[1:]
+			}
+			commands = append(commands, entry)
 		}
 	}
+	ids := slices.Clone(commands)
+	for i := len(results) - 1; i >= 0 && len(ids) < maxResults; i-- {
+		if !slices.ContainsFunc(ids, func(entry result) bool { return entry.index == results[i].index }) {
+			ids = append(ids, results[i])
+		}
+	}
+	slices.SortFunc(ids, func(a, b result) int { return cmp.Compare(a.index, b.index) })
 	evidence := make([]string, 0, len(ids))
-	for j := len(ids) - 1; j >= 0; j-- {
-		i := ids[j]
+	for _, entry := range ids {
+		i := entry.index
 		msg := history[i]
 		call := "unmatched call " + msg.ToolCallID
-		found := false
-		for n := i - 1; n >= 0 && !found; n-- {
-			for _, tc := range history[n].ToolCalls {
-				if tc.ID == msg.ToolCallID && tc.ID != "" {
-					call = tc.Name + " " + TruncateMiddle(string(tc.Arguments), 180)
-					found = true
-					break
-				}
-			}
+		tc := entry.call
+		if tc.ID != "" {
+			call = tc.Name + " " + TruncateMiddle(string(tc.Arguments), 180)
 		}
 		evidence = append(evidence, fmt.Sprintf("archive #%d: %s; execution=%s; status=%s; excerpt=%s", i+1, TruncateMiddle(call, 240), observedStatus(msg), TruncateMiddle(msg.ToolStatus, 60), TruncateMiddle(msg.Content, 360)))
 	}
@@ -179,7 +225,7 @@ func (a *Agent) fitCheckpoint(projection []llm.Message, budget int) ([]llm.Messa
 		return nil, fmt.Errorf("invalid checkpoint projection")
 	}
 	groups := stepGroups(projection[3:])
-	for llm.EstimatePromptTokens(a.modelRequest(projection)) > budget && len(groups) > 1 {
+	for llm.EstimatePromptTokens(a.modelRequest(projection)) > budget && len(groups) > 0 {
 		facts.add(groups[:1])
 		groups = groups[1:]
 		next := append([]llm.Message(nil), projection[:2]...)
@@ -224,6 +270,26 @@ func retainArchivedInstructions(snapshot conversation.Snapshot, projection []llm
 		if text := droppedAsk(conversation.DisplayInput(msg.Content)); text != "" {
 			facts.asks = append(facts.asks, text)
 		}
+	}
+	facts.checks = nil
+	changed := facts.changed
+	facts.changed = nil
+	for i, run := range snapshot.Runs {
+		for _, path := range run.ChangedPaths {
+			facts.addChangedPath(path)
+		}
+		check := run.VerificationReceipt
+		if check == nil || check.Disposition == conversation.VerificationNotRequested {
+			continue
+		}
+		if len(facts.checks) == 3 {
+			facts.checks = facts.checks[1:]
+		}
+		facts.checks = append(facts.checks, fmt.Sprintf("run %d: %s, command=%q, output=%q, error=%q",
+			i+1, check.Disposition, TruncateMiddle(check.Command, 180), TruncateMiddle(check.Output, 360), TruncateMiddle(check.Error, 140)))
+	}
+	for _, path := range changed {
+		facts.addChangedPath(path)
 	}
 	text := facts.notice()
 	if len(text) > maxNoticeBytes {

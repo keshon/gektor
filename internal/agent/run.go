@@ -283,16 +283,9 @@ func (a *Agent) handleChatError(ctx context.Context, st *runState, step int, err
 		}
 	}
 	if hasExchange {
-		keep := a.cfg.CompactKeepSteps
-		if keep <= 0 {
-			// Overrides a disabled threshold: the backend has already said
-			// the prompt does not fit, so this is recovery rather than
-			// housekeeping, and refusing would just end the run.
-			keep = DefaultCompactKeepSteps
-		}
 		// Caches drop only when history actually shrank: the
 		// refusal texts cite content that must really be gone.
-		if next := compactHistory(history, keep/2); len(next) < len(history) {
+		if next := a.compactRecent(history, true); compactionChanged(history, next) {
 			a.captureHistory(history)
 			next, compactErr := a.prepareCompaction(ctx, history, next, a.compactInputBudget())
 			if compactErr != nil {

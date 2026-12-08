@@ -15,23 +15,16 @@ func compactHistory(history []llm.Message, keepSteps int) []llm.Message {
 	if keepSteps <= 0 || len(history) <= 2 {
 		return history
 	}
-
-	prefix := append([]llm.Message(nil), history[:2]...)
-	// Lift our own notice out of the tail first. It is a user-role
-	// message, so stepGroups would count it as a kept step: every pass
-	// would then drop it to make room, compact on every step, and
-	// regenerate the summary from a window that no longer held any of
-	// the older work.
 	carried, rest := splitNotice(history[2:])
 	groups := stepGroups(rest)
-	if len(groups) <= keepSteps {
+	return compactGroups(history, carried, groups, len(groups)-keepSteps)
+}
+
+func compactGroups(history []llm.Message, facts droppedFacts, groups [][]llm.Message, cut int) []llm.Message {
+	cut = findCutPoint(groups, cut)
+	if cut == 0 {
 		return history
 	}
-
-	cut := findCutPoint(groups, len(groups)-keepSteps)
-	kept := groups[cut:]
-
-	facts := carried
 	facts.add(groups[:cut])
 	// User instructions remain complete. If they alone exceed the bounded
 	// projection, refuse to compact rather than silently discard constraints.
@@ -39,9 +32,9 @@ func compactHistory(history []llm.Message, keepSteps int) []llm.Message {
 		return history
 	}
 
-	out := append([]llm.Message(nil), prefix...)
+	out := append([]llm.Message(nil), history[:2]...)
 	out = append(out, llm.Message{Role: llm.RoleUser, Content: facts.notice()})
-	for _, g := range kept {
+	for _, g := range groups[cut:] {
 		out = append(out, g...)
 	}
 	return out

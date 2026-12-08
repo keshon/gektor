@@ -10,6 +10,27 @@ import (
 	"github.com/keshon/gektor/internal/prompts"
 )
 
+func TestCompactionBudgetsWholeRecentExchanges(t *testing.T) {
+	a := New(Config{ContextLimit: 10000, MaxTokens: 1024})
+	history := historyWithSteps(0)
+	history = append(history, assistantStep("large")...)
+	history[len(history)-1].Content = strings.Repeat("diagnostic line\n", 2500)
+	for i := range 12 {
+		history = append(history, assistantStep(fmt.Sprintf("small-%d", i))...)
+	}
+
+	got := a.compactRecent(history, false)
+	if len(got) != 3+12*2 {
+		t.Fatalf("expected all 12 cheap exchanges and one notice, got %d messages", len(got))
+	}
+	for i := 3; i < len(got); i += 2 {
+		call, result := got[i], got[i+1]
+		if len(call.ToolCalls) != 1 || call.ToolCalls[0].ID != result.ToolCallID {
+			t.Fatalf("split exchange at message %d", i)
+		}
+	}
+}
+
 func TestCompactHistory_KeepsPrefixAndRecentGroups(t *testing.T) {
 	history := []llm.Message{
 		{Role: llm.RoleSystem, Content: "sys"},

@@ -84,6 +84,7 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 			End:                 len(a.snapshot.History),
 			Outcome:             a.report.Outcome,
 			Steps:               a.report.Steps,
+			ChangedPaths:        slices.Clone(a.report.MutatedPaths),
 			Verification:        a.report.Verification,
 			VerificationReceipt: a.report.VerificationReceipt,
 			Error:               conversation.FailureText(runErr),
