@@ -26,7 +26,9 @@ func searchBrave(ctx context.Context, query string) ([]Result, error) {
 	for attempt := 1; ; attempt++ {
 		content, status, err := fetchBravePage(ctx, client, query)
 		if err == nil {
-			return parseBrave(content), nil
+			results := parseBrave(content)
+			resolveBraveLinks(ctx, client, results)
+			return results, nil
 		}
 		switch status {
 		case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
@@ -86,6 +88,9 @@ var (
 	braveLinkRe  = regexp.MustCompile(`<a[^>]+href="([^"]+)"`)
 	braveTitleRe = regexp.MustCompile(`<div class="title[^"]*"[^>]*>(.*?)</div>`)
 	braveDescRe  = regexp.MustCompile(`(?s)<div class="description[^"]*"[^>]*>(.*?)</div>`)
+	// The /go/v1 interstitial carries the real target in an anchor whose
+	// class list contains "destination"; href may sit before or after it.
+	braveDestRe = regexp.MustCompile(`<a[^>]*class="[^"]*\bdestination\b[^"]*"[^>]*href="([^"]+)"|<a[^>]*href="([^"]+)"[^>]*class="[^"]*\bdestination\b[^"]*"`)
 )
 
 // parseBrave slices the SERP into result blocks between consecutive
@@ -115,7 +120,7 @@ func parseBrave(content string) []Result {
 			continue
 		}
 
-		urlStr := unwrapBraveLink(link[1])
+		urlStr := wrapBraveLink(link[1])
 		if urlStr == "" {
 			continue
 		}
@@ -148,12 +153,12 @@ func parseBrave(content string) []Result {
 	return results
 }
 
-// unwrapBraveLink resolves a result href: Brave wraps every page link in
+// wrapBraveLink normalises a result href: Brave wraps every page link in
 // an opaque /go/v1/<token> redirect, so the wrapped link is the only page
 // address the SERP carries. Absolute links to
 // other sites pass through; anything else (account, settings, nav) is
 // rejected with "".
-func unwrapBraveLink(href string) string {
+func wrapBraveLink(href string) string {
 	href = strings.ReplaceAll(href, "&amp;", "&")
 	if strings.HasPrefix(href, "/go/") {
 		return "https://search.brave.com" + href
@@ -162,4 +167,67 @@ func unwrapBraveLink(href string) string {
 		return href
 	}
 	return ""
+}
+
+// resolveBraveLinks replaces every /go/v1/<token> URL with the real
+// destination parsed from Brave's interstitial page. Resolution failure
+// keeps the wrapped link rather than dropping the result: a /go/v1 URL
+// still opens correctly in a browser, so degrading is better than losing
+// the hit. Tokens are resolved once and shared across duplicate results.
+func resolveBraveLinks(ctx context.Context, client *http.Client, results []Result) {
+	const resolveTimeout = 6 * time.Second
+	cache := make(map[string]string)
+	for i := range results {
+		if !strings.Contains(results[i].URL, "/go/") {
+			continue
+		}
+		dest, ok := cache[results[i].URL]
+		if !ok {
+			resolveCtx, cancel := context.WithTimeout(ctx, resolveTimeout)
+			dest = unwrapBraveLink(resolveCtx, results[i].URL, client)
+			cancel()
+			cache[results[i].URL] = dest
+		}
+		results[i].URL = dest
+	}
+}
+
+// unwrapBraveLink GETs the /go/v1 interstitial and returns the destination
+// URL its <a class="destination"> anchor carries. On any failure — non-200,
+// unreadable body, missing anchor — it returns the original wrapped link.
+func unwrapBraveLink(ctx context.Context, wrapped string, client *http.Client) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, wrapped, nil)
+	if err != nil {
+		return wrapped
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return wrapped
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return wrapped
+	}
+
+	body, err := readLimited(resp.Body, 512*1024)
+	if err != nil {
+		return wrapped
+	}
+
+	m := braveDestRe.FindStringSubmatch(string(body))
+	if m == nil {
+		return wrapped
+	}
+	dest := m[1]
+	if dest == "" {
+		dest = m[2]
+	}
+	dest = strings.ReplaceAll(dest, "&amp;", "&")
+	if !strings.HasPrefix(dest, "https://") {
+		return wrapped
+	}
+	return dest
 }

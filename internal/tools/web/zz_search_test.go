@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/keshon/gektor/internal/httptransport"
 )
 
 type mockTransport struct {
@@ -181,6 +183,39 @@ func (r *retryThenOKTransport) RoundTrip(req *http.Request) (*http.Response, err
 // <token> redirect, blocks carry data-type="web", and an internal account
 // link must be dropped. A parser tested against an invented shape passes
 // its test and returns nothing live.
+// The /go/v1 interstitial is a server-rendered page whose <a
+// class="destination"> carries the real target URL. This mirrors the
+// live interstitial captured on 2026-10-05 (TechPowerUp review).
+const cannedBraveInterstitial = `
+	<html><body><main>
+		<h1>Check this link before continuing</h1>
+		<p>The link you followed is sending you to <strong class="host">www.example.com</strong>:
+		<a class="destination svelte-abc" href="https://example.com/review/page">https://example.com/review/page</a></p>
+		<div class="actions"><a href="https://example.com/review/page" rel="noopener" class="button kind--filled">Continue to this site</a></div>
+	</main></body></html>`
+
+// interstitialTransport serves a canned interstitial for any /go/ request
+// and a canned SERP for everything else, so the unwrap path is exercised
+// without dialing.
+type interstitialTransport struct {
+	serp    string
+	dest    string
+	served  int
+}
+
+func (m *interstitialTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := m.serp
+	if strings.Contains(req.URL.Path, "/go/") {
+		body = strings.ReplaceAll(cannedBraveInterstitial, "https://example.com/review/page", m.dest)
+	}
+	m.served++
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}, nil
+}
+
 const cannedBraveSERP = `
 	<html><body>
 		<div class="snippet svelte-jmfu5f" data-pos="0" data-type="web">
@@ -203,14 +238,37 @@ const cannedBraveSERP = `
 	</body></html>`
 
 func TestBraveParseCannedSERP(t *testing.T) {
-	results := parseBrave(cannedBraveSERP)
+	braveTransport = &interstitialTransport{
+		serp: cannedBraveSERP,
+		dest: "https://example.com/review/page",
+	}
+	defer func() { braveTransport = nil }()
+
+	results, err := searchBrave(t.Context(), "test")
+	if err != nil {
+		t.Fatalf("searchBrave failed: %v", err)
+	}
 	if len(results) != 2 {
 		t.Fatalf("internal links must be dropped, got %d results: %+v", len(results), results)
 	}
 	// Live SERPs lazy-load snippets, so short canned descriptions are
-	// dropped; only title and unwrapped URL are asserted here.
-	if results[0].URL != "https://search.brave.com/go/v1/token-one" || results[0].Title != "Brave Title One" {
+	// dropped; title and resolved destination URL are asserted here.
+	if results[0].URL != "https://example.com/review/page" || results[0].Title != "Brave Title One" {
 		t.Fatalf("first result mismatch: %+v", results[0])
+	}
+}
+
+// When the interstitial cannot be resolved (non-200, no destination
+// anchor), the result keeps its /go/v1/<token> form rather than being
+// dropped — a wrapped link still opens in a browser.
+func TestBraveUnwrapDegradesToWrappedLink(t *testing.T) {
+	braveTransport = &mockTransport{status: http.StatusForbidden, body: "blocked"}
+	defer func() { braveTransport = nil }()
+
+	client := httptransport.Client(false, braveTransport)
+	urlStr := unwrapBraveLink(t.Context(), "https://search.brave.com/go/v1/tok", client)
+	if urlStr != "https://search.brave.com/go/v1/tok" {
+		t.Fatalf("degraded unwrap = %q, want the original wrapped link", urlStr)
 	}
 }
 
@@ -227,7 +285,7 @@ func TestBraveRetriesPastRateLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("searchBrave failed: %v", err)
 	}
-	if len(results) != 2 || results[0].URL != "https://search.brave.com/go/v1/token-one" {
+	if len(results) != 2 || results[0].Title != "Brave Title One" {
 		t.Fatalf("got %+v, want two parsed results", results)
 	}
 }
