@@ -108,7 +108,7 @@ func (a *Agent) forceAnswer(ctx context.Context, st *runState, step int, history
 	resp, err := a.chat(ctx, llm.ChatRequest{
 		Messages:  projected,
 		MaxTokens: a.effectiveMaxTokens(st.projectPrompt(llm.EstimatePromptTokens(llm.ChatRequest{Messages: projected}))),
-	})
+	}, false)
 	// The answer turn is a model round-trip like any other.
 	a.report.Steps = step + 2
 	if err != nil {

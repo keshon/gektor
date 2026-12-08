@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/keshon/gektor/internal/agent"
 )
@@ -74,14 +75,15 @@ func (Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}
 
 	engine := strings.ToLower(strings.TrimSpace(in.Engine))
-	if engine == "" {
+	isDefault := engine == ""
+	if isDefault {
 		engine = defaultSearchEngine
 	}
 	if _, ok := searchEngines[engine]; !ok {
 		return "", fmt.Errorf("unsupported engine: %s (supported: %s)", engine, searchEngineNames())
 	}
 
-	results, label, err := searchWithFallback(ctx, engine, in.Engine == "", in.Query)
+	results, label, err := searchWithFallback(ctx, engine, isDefault, in.Query)
 	if err != nil {
 		return "", err
 	}
@@ -100,18 +102,34 @@ func (Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
 
 // searchWithFallback runs the chosen engine and, unless the caller
 // pinned it, continues down fallbackOrder until some engine returns
-// results. Default searches never fail on a dead engine; an explicit
-// engine surfaces its error. The returned label names the engine that
-// produced the results, noting the fallback when one was needed.
+// results. An empty response still counts as a successful search.
 func searchWithFallback(ctx context.Context, engine string, isDefault bool, query string) ([]Result, string, error) {
+	const (
+		searchTimeout         = 24 * time.Second
+		fallbackEngineTimeout = 5 * time.Second
+	)
+	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
+	defer cancel()
+
 	order := []string{engine}
+	engineTimeout := searchTimeout
 	if isDefault {
-		order = slices.Clone(fallbackOrder)
+		order = fallbackOrder
+		engineTimeout = fallbackEngineTimeout
 	}
 
 	var failures []string
+	var emptyEngine string
 	for _, name := range order {
-		results, err := searchEngines[name](ctx, query)
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		engineCtx, stop := context.WithTimeout(ctx, engineTimeout)
+		results, err := searchEngines[name](engineCtx, query)
+		stop()
+		if ctx.Err() != nil {
+			return nil, "", ctx.Err()
+		}
 		if err != nil {
 			if !isDefault {
 				return nil, "", err
@@ -120,19 +138,18 @@ func searchWithFallback(ctx context.Context, engine string, isDefault bool, quer
 			continue
 		}
 		if len(results) > 0 {
-			if name == engine || len(failures) == 0 {
+			if name == engine {
 				return results, name, nil
 			}
 			return results, name + " (fallback after " + engine + ")", nil
 		}
-		if !isDefault {
-			return nil, "", nil
+		if emptyEngine == "" {
+			emptyEngine = name
 		}
-		failures = append(failures, name+": no results")
 	}
 
-	if len(failures) > 0 {
-		return nil, "", errors.New("all search engines failed: " + strings.Join(failures, "; "))
+	if emptyEngine != "" {
+		return nil, emptyEngine, nil
 	}
-	return nil, engine, nil
+	return nil, "", errors.New("all search engines failed: " + strings.Join(failures, "; "))
 }

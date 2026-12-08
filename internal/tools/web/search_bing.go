@@ -26,9 +26,7 @@ func readLimited(r io.Reader, maxBytes int64) ([]byte, error) {
 // fetchRawTransport: tests serve canned bodies without dialing.
 var bingTransport http.RoundTripper
 
-// Bing serves a clean RSS endpoint alongside its HTML SERP; no bot
-// challenge was observed on it (verified live 2026-12-08). The HTML page
-// is mostly inline script, so RSS is the stable parse target.
+// Bing's RSS endpoint supplies result fields without the HTML page's scripts.
 func searchBing(ctx context.Context, query string) ([]Result, error) {
 	return queryBing(ctx, query, httptransport.Client(false, bingTransport))
 }

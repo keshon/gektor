@@ -441,7 +441,7 @@
       },
       {
         "Name": "search_web",
-        "Description": "Search the web or Wikipedia. Returns titles, snippets, and URLs. Engines: duckduckgo, wikipedia.",
+        "Description": "Search the web or Wikipedia. Returns titles, snippets, and URLs. Engines: bing, brave, duckduckgo, wikipedia.",
         "Parameters": {
           "type": "object",
           "properties": {
@@ -450,7 +450,7 @@
             },
             "engine": {
               "type": "string",
-              "description": "search engine to use (duckduckgo, wikipedia). Default is duckduckgo."
+              "description": "search engine to use (bing, brave, duckduckgo, wikipedia). Default is duckduckgo."
             }
           },
           "required": [
@@ -1011,7 +1011,7 @@
       },
       {
         "Name": "search_web",
-        "Description": "Search the web or Wikipedia. Returns titles, snippets, and URLs. Engines: duckduckgo, wikipedia.",
+        "Description": "Search the web or Wikipedia. Returns titles, snippets, and URLs. Engines: bing, brave, duckduckgo, wikipedia.",
         "Parameters": {
           "type": "object",
           "properties": {
@@ -1020,7 +1020,7 @@
             },
             "engine": {
               "type": "string",
-              "description": "search engine to use (duckduckgo, wikipedia). Default is duckduckgo."
+              "description": "search engine to use (bing, brave, duckduckgo, wikipedia). Default is duckduckgo."
             }
           },
           "required": [

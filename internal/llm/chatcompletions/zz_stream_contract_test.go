@@ -12,25 +12,34 @@ import (
 )
 
 func TestPromptProgressDistinguishesUnknownAndZeroCache(t *testing.T) {
-	for _, cache := range []string{"", `,"cache":0`, `,"cache":600`} {
-		t.Run(cache, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, cache, timing string
+		known               bool
+		cached              int
+	}{
+		{name: "unknown"},
+		{name: "zero", cache: `,"cache":0`, known: true},
+		{name: "cached", cache: `,"cache":600`, known: true, cached: 600},
+		{name: "timing only", timing: `,"timings":{"prompt_n":400,"cache_n":600}`, known: true, cached: 600},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/event-stream")
-				fmt.Fprintf(w, "data: {\"prompt_progress\":{\"total\":1000,\"processed\":800%s},\"choices\":[]}\n\n", cache)
-				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+				fmt.Fprintf(w, "data: {\"prompt_progress\":{\"total\":1000,\"processed\":800%s},\"choices\":[]}\n\n", tc.cache)
+				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]%s}\n\ndata: [DONE]\n\n", tc.timing)
 			}))
 			defer srv.Close()
 			var got llm.Progress
-			_, err := NewLlamaClient(srv.URL, "test").Stream(t.Context(), llm.ChatRequest{OnProgress: func(p llm.Progress) {
+			resp, err := NewLlamaClient(srv.URL, "test").Stream(t.Context(), llm.ChatRequest{OnProgress: func(p llm.Progress) {
 				if p.Phase == "prefill" {
 					got = p
 				}
 			}}, nil, nil)
-			if err != nil || got.CacheKnown != (cache != "") || got.ProcessedTokens != 800 {
+			if err != nil || got.CacheKnown != (tc.cache != "") || got.ProcessedTokens != 800 {
 				t.Fatalf("%+v %v", got, err)
 			}
-			if strings.Contains(cache, "600") && got.CachedTokens != 600 {
-				t.Fatal(got)
+			if resp.Usage.CacheReadKnown != tc.known || resp.Usage.CachedTokens != tc.cached || resp.Usage.PromptTokens != 1000 {
+				t.Fatalf("final cache usage = %+v, progress = %+v", resp.Usage, got)
 			}
 		})
 	}

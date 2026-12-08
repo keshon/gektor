@@ -69,6 +69,15 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			req.Tools = nil
 		}
 		estimate := llm.EstimatePromptTokens(req)
+		if step == 0 && a.snapshot.PromptSample != nil && a.snapshot.PromptSample.Measured > 0 {
+			previous := a.snapshot.PromptSample
+			projected := req
+			projected.Messages = llm.ModelMessages(req.Messages)
+			diff := comparePrompt(previous, samplePrompt(projected))
+			if !diff.SystemChanged && !diff.ToolsChanged && diff.FirstChangedMessage == 0 {
+				st.lastPromptTokens, st.lastPromptEstimate = previous.Measured, previous.Estimate
+			}
+		}
 		promptTokens := st.projectPrompt(estimate)
 		if a.maybeCompact(workCtx, &history, llm.Usage{PromptTokens: promptTokens}, &st) {
 			st.lastPromptEstimate = 0
@@ -88,7 +97,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		req.MaxTokens = a.effectiveMaxTokens(promptTokens)
 		st.lastPromptEstimate = estimate
 		a.report.Steps = step + 1
-		resp, err := a.chat(workCtx, req)
+		resp, err := a.chat(workCtx, req, step == 0)
 		if err != nil {
 			if partial := hasPartialOutput(resp.Message); partial {
 				history = a.recordPartialResponse(workCtx, &st, step, err, resp, history)
@@ -342,7 +351,7 @@ func (a *Agent) recoverLeakedCalls(resp llm.ChatResponse, step int) (llm.ChatRes
 // chat runs one model turn: streaming when configured and supported,
 // otherwise ChatWithRetry. The stream is retried unary only while nothing
 // has been shown yet, since a partial stream cannot be resumed.
-func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.ChatResponse, callErr error) {
+func (a *Agent) chat(ctx context.Context, req llm.ChatRequest, turnStart bool) (response llm.ChatResponse, callErr error) {
 	a.requests++
 	for i := range req.Messages {
 		m := &req.Messages[i]
@@ -355,11 +364,17 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 	}
 	a.captureHistory(req.Messages)
 	a.recordInspection(req)
-	a.saveSnapshot()
 	req.Messages = llm.ModelMessages(req.Messages)
 	a.requestIdentity(&req)
 	breakdown := llm.AnalyzeContext(req, a.cfg.SystemSections)
 	breakdown.Request = a.requests
+	sample := samplePrompt(req)
+	sample.Request, sample.Estimate = a.requests, breakdown.EstimatedTokens
+	prefix := comparePrompt(a.snapshot.PromptSample, sample)
+	prefix.TurnStart = turnStart
+	prefix.MaxOutputTokens = req.MaxTokens
+	a.snapshot.PromptSample = &sample
+	a.saveSnapshot()
 	a.report.Prompt = breakdown
 	if a.cfg.OnPrompt != nil {
 		a.cfg.OnPrompt(breakdown)
@@ -406,7 +421,16 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (response llm.Cha
 		if errors.Is(ctx.Err(), context.Canceled) {
 			outcome = "cancelled"
 		}
-		req.OnProgress(llm.Progress{Phase: "request_done", DurationMS: time.Since(started).Milliseconds(), Outcome: outcome})
+		usage := response.Usage
+		if callErr == nil && !usage.Estimated {
+			sample.Measured = usage.PromptTokens
+		}
+		req.OnProgress(llm.Progress{
+			Phase: "request_done", DurationMS: time.Since(started).Milliseconds(), Outcome: outcome,
+			Prefix: &prefix, Transport: transport, PromptTokens: usage.PromptTokens,
+			CachedTokens: usage.CachedTokens, CacheKnown: usage.CacheReadKnown || usage.CachedTokens > 0,
+			Estimated: usage.Estimated,
+		})
 	}()
 	progress := llm.Progress{Phase: "waiting", PromptTokens: llm.EstimatePromptTokens(req), Estimated: true}
 	var streamFailure error

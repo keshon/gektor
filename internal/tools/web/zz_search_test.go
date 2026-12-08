@@ -3,10 +3,12 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type mockTransport struct {
@@ -230,6 +232,16 @@ func TestBraveRetriesPastRateLimit(t *testing.T) {
 	}
 }
 
+func TestBraveDoesNotRetryForbidden(t *testing.T) {
+	transport := &statusThenBodyTransport{failStatus: http.StatusForbidden, good: cannedBraveSERP}
+	braveTransport = transport
+	t.Cleanup(func() { braveTransport = nil })
+
+	if _, err := searchBrave(t.Context(), "forbidden"); err == nil || transport.served != 1 {
+		t.Fatalf("attempts = %d, error = %v", transport.served, err)
+	}
+}
+
 const cannedBingRSS = `<?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel><title>Bing: test</title><item><title>Bing Title</title><link>https://example.com/bing</link><description>Bing <b>snippet</b> text</description></item></channel></rss>`
 
 func TestBingRSSResults(t *testing.T) {
@@ -297,6 +309,44 @@ func TestSearchWebChainFallbackToBing(t *testing.T) {
 	}
 	if !strings.Contains(result, "https://example.com/bing") {
 		t.Errorf("missing Bing result in output: %s", result)
+	}
+}
+
+func TestSearchWebEmptyResultsAndCancellation(t *testing.T) {
+	old := searchEngines
+	t.Cleanup(func() { searchEngines = old })
+	empty := func(context.Context, string) ([]Result, error) { return nil, nil }
+	failed := func(ctx context.Context, _ string) ([]Result, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 5*time.Second {
+			t.Errorf("fallback engine deadline = %v, present = %t", deadline, ok)
+		}
+		return nil, errors.New("unavailable")
+	}
+	searchEngines = map[string]func(context.Context, string) ([]Result, error){
+		"duckduckgo": failed, "brave": failed, "bing": failed, "wikipedia": empty,
+	}
+	for _, args := range []string{
+		`{"query":"no match"}`, `{"query":"no match","engine":"  "}`,
+		`{"query":"no match","engine":"wikipedia"}`,
+	} {
+		result, err := (Search{}).Run(t.Context(), json.RawMessage(args))
+		if err != nil || !strings.Contains(result, "engine: wikipedia") || !strings.Contains(result, "(no results found)") {
+			t.Fatalf("args %s, result %q, error %v", args, result, err)
+		}
+	}
+
+	searchEngines["wikipedia"] = failed
+	_, err := (Search{}).Run(t.Context(), json.RawMessage(`{"query":"no match"}`))
+	if err == nil || !strings.Contains(err.Error(), "all search engines failed") {
+		t.Fatalf("all failed error = %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = (Search{}).Run(ctx, json.RawMessage(`{"query":"cancelled"}`))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled search error = %v", err)
 	}
 }
 

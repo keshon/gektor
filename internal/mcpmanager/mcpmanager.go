@@ -49,6 +49,7 @@ type Manager struct {
 	reserved             map[string]bool
 	bundled              map[string]bool
 	closed               chan struct{}
+	draining             sync.WaitGroup
 }
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
@@ -249,8 +250,12 @@ func (m *Manager) Save(s Server) error {
 	m.mu.Lock()
 	var finish func()
 	defer func() {
+		if finish != nil {
+			m.draining.Add(1)
+		}
 		m.mu.Unlock()
 		if finish != nil {
+			defer m.draining.Done()
 			finish()
 		}
 	}()
@@ -348,8 +353,12 @@ func (m *Manager) Delete(id string) error {
 	m.mu.Lock()
 	var finish func()
 	defer func() {
+		if finish != nil {
+			m.draining.Add(1)
+		}
 		m.mu.Unlock()
 		if finish != nil {
+			defer m.draining.Done()
 			finish()
 		}
 	}()
@@ -450,6 +459,7 @@ func (m *Manager) Close() {
 	for _, finish := range finishes {
 		finish()
 	}
+	m.draining.Wait()
 	close(done)
 }
 

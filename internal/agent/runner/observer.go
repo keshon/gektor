@@ -92,6 +92,9 @@ func (o *sessionObserver) progress(p llm.Progress) {
 	if p.Transport != "" {
 		fields["transport"] = p.Transport
 	}
+	if p.Prefix != nil {
+		fields["prompt_prefix"] = *p.Prefix
+	}
 	if p.RetryReason != "" {
 		fields["retry_reason"] = p.RetryReason
 		if p.RetryCode != "" {

@@ -54,12 +54,15 @@ func (bucketProgressClient) Chat(_ context.Context, req llm.ChatRequest) (llm.Ch
 	for _, n := range []int{0, 1024, 2048} {
 		req.OnProgress(llm.Progress{Phase: "prefill", ProcessedTokens: n})
 	}
-	return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}}, nil
+	return llm.ChatResponse{
+		Message: llm.Message{Role: llm.RoleAssistant, Content: "done"},
+		Usage:   llm.Usage{PromptTokens: 2048, CacheReadKnown: true},
+	}, nil
 }
 
 func TestSessionDiagnosticsKeepsPrefillBuckets(t *testing.T) {
 	dir := t.TempDir()
-	s, err := New(Config{Env: testEnv(t, bucketProgressClient{}, nil), Task: "task", StateFile: filepath.Join(dir, "state.json")})
+	s, err := New(Config{Env: testEnv(t, bucketProgressClient{}, nil), Task: "SECRET task", StateFile: filepath.Join(dir, "state.json")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +74,7 @@ func TestSessionDiagnosticsKeepsPrefillBuckets(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := 0
+	var prefix map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		var record map[string]any
 		if err := json.Unmarshal([]byte(line), &record); err != nil {
@@ -79,9 +83,20 @@ func TestSessionDiagnosticsKeepsPrefillBuckets(t *testing.T) {
 		if record["event"] == "progress" && record["phase"] == "prefill" {
 			n++
 		}
+		if record["phase"] == "request_done" {
+			prefix, _ = record["prompt_prefix"].(map[string]any)
+			if record["prompt"] != float64(2048) || record["cached"] != float64(0) || record["cache_known"] != true {
+				t.Fatalf("known cache miss was not recorded: %v", record)
+			}
+		}
 	}
 	if n != 3 {
 		t.Fatalf("prefill buckets=%d, want 3", n)
+	}
+	system, _ := prefix["system"].(string)
+	tools, _ := prefix["tools"].(string)
+	if prefix["turn_start"] != true || system == "" || tools == "" || strings.Contains(string(raw), "SECRET") {
+		t.Fatalf("unsafe or missing prefix diagnostic: %v", prefix)
 	}
 }
 

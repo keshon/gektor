@@ -74,6 +74,7 @@ type ChatRequest struct {
 // Progress separates server-reported prompt processing from generated output.
 // Estimated counters are display-only; final Usage remains authoritative.
 type Progress struct {
+	Prefix                                                        *PromptPrefix
 	RetryReason                                                   string
 	RetryCode                                                     string
 	RetryStatus                                                   int
@@ -91,6 +92,21 @@ type Progress struct {
 	Estimated                                                     bool
 	Detail                                                        string
 	Subphase                                                      string
+}
+
+// PromptPrefix compares logical requests before provider formatting.
+// Message positions are one-based. Zero means no prior prefix changed.
+type PromptPrefix struct {
+	PreviousRequest     int    `json:"previous_request,omitempty"`
+	TurnStart           bool   `json:"turn_start"`
+	System              string `json:"system"`
+	Tools               string `json:"tools"`
+	SystemChanged       bool   `json:"system_changed"`
+	ToolsChanged        bool   `json:"tools_changed"`
+	PreviousMessages    int    `json:"previous_messages"`
+	Messages            int    `json:"messages"`
+	FirstChangedMessage int    `json:"first_changed_message,omitempty"`
+	MaxOutputTokens     int    `json:"max_output_tokens"`
 }
 
 const (

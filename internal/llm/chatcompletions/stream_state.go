@@ -45,16 +45,16 @@ type streamChunk struct {
 // streamAccumulator owns one response's deltas and usage estimates. It does not
 // read the connection or execute tool calls.
 type streamAccumulator struct {
-	content, reasoning                           strings.Builder
-	finish                                       string
-	complete                                     bool
-	calls                                        map[int]*deltaCall
-	promptTokens, completionTokens, cachedTokens int
-	progress                                     llm.Progress
-	promptKnown, generationKnown                 bool
-	generatedRunes                               int
-	cacheDetails                                 llm.CacheDetails
-	serviceTier                                  string
+	content, reasoning             strings.Builder
+	finish                         string
+	complete                       bool
+	calls                          map[int]*deltaCall
+	promptTokens, completionTokens int
+	progress                       llm.Progress
+	promptKnown, generationKnown   bool
+	generatedRunes                 int
+	cacheDetails                   llm.CacheDetails
+	serviceTier                    string
 }
 
 func (s *streamAccumulator) consume(chunk streamChunk, onProgress func(llm.Progress), onReasoning, onContent func(string)) {
@@ -63,7 +63,7 @@ func (s *streamAccumulator) consume(chunk streamChunk, onProgress func(llm.Progr
 	}
 	if chunk.Usage != nil {
 		u := chunk.Usage.usage(s.serviceTier)
-		s.promptTokens, s.completionTokens, s.cachedTokens = u.PromptTokens, u.CompletionTokens, u.CachedTokens
+		s.promptTokens, s.completionTokens = u.PromptTokens, u.CompletionTokens
 		s.cacheDetails = chunk.Usage.PromptTokensDetails
 	}
 	if p := chunk.PromptProgress; p != nil && p.Total > 0 {
@@ -129,9 +129,13 @@ func (s *streamAccumulator) consume(chunk streamChunk, onProgress func(llm.Progr
 		// During prefill prompt_n is only the work completed so far.
 		// Keep prompt_progress.total authoritative; infer a total from
 		// timings only after generation starts and no total was supplied.
-		if cached := chunk.Timings.Cached; !s.promptKnown && s.generatedRunes > 0 && cached != nil && chunk.Timings.Prompt+*cached > 0 {
-			s.progress.PromptTokens, s.promptKnown = chunk.Timings.Prompt+*cached, true
-			s.progress.CachedTokens = *cached
+		if cached := chunk.Timings.Cached; s.generatedRunes > 0 && cached != nil && chunk.Timings.Prompt+*cached > 0 {
+			if !s.promptKnown {
+				s.progress.PromptTokens, s.promptKnown = chunk.Timings.Prompt+*cached, true
+			}
+			if !s.progress.CacheKnown {
+				s.progress.CachedTokens, s.progress.CacheKnown = *cached, true
+			}
 		}
 		if generated := chunk.Timings.Predicted; generated != nil {
 			s.progress.CompletionTokens, s.generationKnown = *generated, true
@@ -140,7 +144,10 @@ func (s *streamAccumulator) consume(chunk streamChunk, onProgress func(llm.Progr
 	if chunk.Usage != nil && chunk.Usage.PromptTokens > 0 {
 		s.progress.PromptTokens, s.promptKnown = chunk.Usage.PromptTokens, true
 		s.progress.CompletionTokens = chunk.Usage.CompletionTokens
-		s.progress.CachedTokens = s.cachedTokens
+		if s.cacheDetails.Read != nil {
+			s.progress.CachedTokens = *s.cacheDetails.Read
+			s.progress.CacheKnown = true
+		}
 		s.generationKnown = true
 	}
 	s.progress.Estimated = !s.promptKnown || !s.generationKnown
@@ -178,7 +185,7 @@ func (s *streamAccumulator) usage(req llm.ChatRequest) llm.Usage {
 	estimated := false
 	if s.promptTokens == 0 {
 		if s.promptKnown {
-			s.promptTokens, s.cachedTokens = s.progress.PromptTokens, s.progress.CachedTokens
+			s.promptTokens = s.progress.PromptTokens
 		} else {
 			estimated = true
 			s.promptTokens = llm.EstimatePromptTokens(req)
@@ -192,7 +199,11 @@ func (s *streamAccumulator) usage(req llm.ChatRequest) llm.Usage {
 			s.completionTokens = (s.generatedRunes + 3) / 4
 		}
 	}
-	u := llm.Usage{PromptTokens: s.promptTokens, CompletionTokens: s.completionTokens, CachedTokens: s.cachedTokens, Estimated: estimated, ServiceTier: s.serviceTier}
+	u := llm.Usage{
+		PromptTokens: s.promptTokens, CompletionTokens: s.completionTokens,
+		CachedTokens: s.progress.CachedTokens, CacheReadKnown: s.progress.CacheKnown,
+		Estimated: estimated, ServiceTier: s.serviceTier,
+	}
 	s.cacheDetails.Apply(&u)
 	return u
 }

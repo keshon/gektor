@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,6 +207,65 @@ func managedCaseName(bundled, onLoad bool) string {
 		loading = "load"
 	}
 	return origin + "/" + loading
+}
+
+func TestCloseJoinsRetiredAdapter(t *testing.T) {
+	for _, action := range []string{"delete", "replace"} {
+		t.Run(action, func(t *testing.T) {
+			root := t.TempDir()
+			manager, err := New(filepath.Join(root, "mcp"), root, filepath.Join(root, "credentials"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := Server{ID: "fixture", Description: "Fixture", URL: "https://example.com/mcp", Enabled: true}
+			if err := manager.Save(server); err != nil {
+				t.Fatal(err)
+			}
+			entered := make(chan struct{})
+			release := make(chan struct{})
+			released := sync.OnceFunc(func() { close(release) })
+			defer released()
+			manager.sources[server.ID].Close = func() {
+				close(entered)
+				<-release
+			}
+
+			retired := make(chan error, 1)
+			go func() {
+				if action == "delete" {
+					retired <- manager.Delete(server.ID)
+					return
+				}
+				server.URL = "https://example.com/replacement"
+				retired <- manager.Save(server)
+			}()
+			select {
+			case <-entered:
+			case err := <-retired:
+				t.Fatalf("retirement returned without closing adapter: %v", err)
+			case <-time.After(time.Second):
+				t.Fatal("adapter close did not start")
+			}
+
+			closed := make(chan struct{})
+			go func() { manager.Close(); close(closed) }()
+			select {
+			case <-closed:
+				t.Fatal("manager closed while a retired adapter was still draining")
+			case <-time.After(50 * time.Millisecond):
+			}
+
+			released()
+			if err := <-retired; err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-closed:
+			case <-time.After(time.Second):
+				t.Fatal("manager did not close after its adapter drained")
+			}
+		})
+	}
 }
 
 func TestBundledExposureCanBeReadDuringConfigure(t *testing.T) {

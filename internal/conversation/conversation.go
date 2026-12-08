@@ -27,6 +27,17 @@ type Snapshot struct {
 	Browser        *BrowserProfile  `json:"browser,omitempty"`
 	Prompts        []PromptRevision `json:"prompt_revisions,omitempty"`
 	LastRequest    *RequestManifest `json:"last_request,omitempty"`
+	PromptSample   *PromptSample    `json:"prompt_sample,omitempty"`
+}
+
+// PromptSample records the last request's prefix and token calibration.
+type PromptSample struct {
+	Request  int      `json:"request"`
+	System   string   `json:"system"`
+	Tools    string   `json:"tools"`
+	Messages []string `json:"messages"`
+	Estimate int      `json:"estimate"`
+	Measured int      `json:"measured,omitempty"`
 }
 
 // BrowserProfile references browser-managed data outside the conversation.
