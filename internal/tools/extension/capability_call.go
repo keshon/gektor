@@ -46,6 +46,12 @@ func (t CallCapability) target(args json.RawMessage) (llm.ToolDef, json.RawMessa
 			return def, in.Arguments, nil
 		}
 	}
+	qualified := "mcp__" + state.ID + "__" + in.Tool
+	for _, def := range state.Tools {
+		if def.Name == qualified {
+			return def, in.Arguments, nil
+		}
+	}
 	return llm.ToolDef{}, nil, fmt.Errorf("capability %q has no tool %q", in.ID, in.Tool)
 }
 

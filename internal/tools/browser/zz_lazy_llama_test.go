@@ -72,7 +72,7 @@ func TestLazyBrowserWithLlama(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	navigate := func(url string) string {
-		return fmt.Sprintf(`Call call_capability with {"id":"browser","tool":"mcp__browser__browser_navigate","arguments":{"url":%q}}. Then answer with the page title from its result.`, url)
+		return fmt.Sprintf(`Call call_capability with {"id":"browser","tool":"browser_navigate","arguments":{"url":%q}}. Then answer with the page title from its result.`, url)
 	}
 	a := makeAgent()
 	answer, err := a.Run(ctx, `First call enable_capability with {"id":"browser"}. Once it succeeds, `+navigate(page.URL))

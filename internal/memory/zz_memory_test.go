@@ -36,6 +36,30 @@ func TestRecallSelectsOlderRelevantFactAndBoundsUnrelatedFallback(t *testing.T) 
 	}
 }
 
+func TestRecallRendersSameSelectionAcrossQueries(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fact := range []string{"Ledger uses JSON.", "Browser uses Playwright."} {
+		if _, _, err := store.Add(t.Context(), "", Input{Scope: User, Text: fact}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ledger, err := store.Recall(t.Context(), "ledger", DefaultBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser, err := store.Recall(t.Context(), "browser", DefaultBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ledger.Entries) != 2 || len(browser.Entries) != 2 ||
+		ledger.Entries[0].ID == browser.Entries[0].ID || ledger.Text != browser.Text {
+		t.Fatal("recall ranking changed the rendered order of the same entries")
+	}
+}
+
 func TestPersistenceScopesAndRevisions(t *testing.T) {
 	dir, projectA, projectB := t.TempDir(), t.TempDir(), t.TempDir()
 	store, err := Open(dir)

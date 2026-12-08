@@ -23,7 +23,7 @@ func (s *Store) Snapshot(ctx context.Context, workspace string, budget int) (Sna
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return renderSnapshot(entries, budget, len(entries))
+	return renderSnapshot(entries, budget, len(entries), false)
 }
 
 // Recall ranks global entries for the current turn before filling its budget.
@@ -63,7 +63,7 @@ func (s *Store) Recall(ctx context.Context, query string, budget int) (Snapshot,
 	for firstUnmatched < len(entries) && scores[entries[firstUnmatched].ID] != 0 {
 		firstUnmatched++
 	}
-	return renderSnapshot(entries[:min(len(entries), firstUnmatched+recentFallback)], budget, len(entries))
+	return renderSnapshot(entries[:min(len(entries), firstUnmatched+recentFallback)], budget, len(entries), true)
 }
 
 func recallTerms(text string) map[string]bool {
@@ -81,7 +81,7 @@ func recallTerms(text string) map[string]bool {
 	return terms
 }
 
-func renderSnapshot(entries []Entry, budget, total int) (Snapshot, error) {
+func renderSnapshot(entries []Entry, budget, total int, stableOrder bool) (Snapshot, error) {
 	if len(entries) == 0 {
 		return Snapshot{}, nil
 	}
@@ -111,6 +111,11 @@ func renderSnapshot(entries []Entry, budget, total int) (Snapshot, error) {
 		lines = append(lines, line)
 	}
 	omitted := total - len(selected)
+	if stableOrder {
+		// Ranking chooses what fits. A stable render preserves the prompt
+		// when different queries select the same entries.
+		slices.Sort(lines)
+	}
 	text := header + strings.Join(lines, "")
 	if omitted > 0 {
 		text += fmt.Sprintf("\n%d additional memories omitted; use memory_search to retrieve them or /memory to manage them.", omitted)
