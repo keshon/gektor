@@ -162,7 +162,10 @@ func TestLiveWorkflowAuthor(t *testing.T) {
 	if backend == "" {
 		backend = "http://127.0.0.1:9931"
 	}
-	client := newBackend("llama", backend, "local", "", "")
+	client, err := newBackend(t.Context(), "llama", backend, "local", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	facts, err := client.Inspect(ctx, backend, 0, true)
 	if err != nil {
 		fail(err)

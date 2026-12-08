@@ -10,6 +10,9 @@ import (
 )
 
 func distributionTargets(options Options) ([]string, error) {
+	if options.Version != "" && options.LocalZIP {
+		return nil, fmt.Errorf("local ZIP packaging requires a development distribution")
+	}
 	versionPattern := regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	if options.Version != "" && !versionPattern.MatchString(options.Version) {
 		return nil, fmt.Errorf("release version must be vMAJOR.MINOR.PATCH")

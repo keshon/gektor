@@ -102,7 +102,7 @@ func checkPackageLayers(t *testing.T, r *repo) {
 		"workflow/agenttools":      {"agent", "workflow/recipe", "workflow", "workflow/service", "workflow/store", "workflow/records", "workspace", "capabilities/images/contract"},
 		"capabilities/social":      {"httptransport"},
 		"httptransport":            {},
-		"release":                  {},
+		"release":                  {"filelock"},
 		"subprocess":               {},
 		"capabilities/documents":   {"subprocess", "workspace"},
 		"capabilities/files":       {"workspace", "httptransport"},

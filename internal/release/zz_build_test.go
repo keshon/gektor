@@ -85,4 +85,25 @@ func TestBuildReleaseFromCleanRepository(t *testing.T) {
 			t.Fatal("frozen skill bytes differ", skillErr)
 		}
 	}
+
+	platform := filepath.Join(root, "dist", "windows-amd64")
+	err = os.Remove(filepath.Join(platform, distributionMarker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs, err = Build(t.Context(), Options{Root: root, Target: "windows-amd64", LocalZIP: true})
+	if err != nil || len(outputs) != 3 {
+		t.Fatalf("local distribution = %v, err = %v", outputs, err)
+	}
+	if filepath.Base(outputs[0]) != "gektor-windows-amd64" {
+		t.Fatalf("unexpected local distribution path %q", outputs[0])
+	}
+	_, err = os.Stat(filepath.Join(platform, "gektor.exe"))
+	if err != nil {
+		t.Fatalf("local ZIP touched the sibling platform directory: %v", err)
+	}
+	_, err = Build(t.Context(), Options{Root: root, Target: "windows-amd64"})
+	if err == nil || !strings.Contains(err.Error(), "not a GEKTOR-owned distribution") {
+		t.Fatalf("unowned platform directory error = %v", err)
+	}
 }

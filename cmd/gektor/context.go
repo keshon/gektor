@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/app"
@@ -20,16 +19,9 @@ func inspectStartup(o resolvedLaunch, out io.Writer) error {
 	if o.resume != "" || o.fork != "" {
 		return fmt.Errorf("-context-report previews a fresh run; resumed requests report their breakdown at runtime")
 	}
-	var config toolextension.CapabilityConfig
-	if o.capabilities != "" {
-		path, err := filepath.Abs(o.capabilities)
-		if err != nil {
-			return err
-		}
-		config, err = toolextension.LoadCapabilityConfig(path)
-		if err != nil {
-			return err
-		}
+	config, err := loadAgentCapabilities(o)
+	if err != nil {
+		return err
 	}
 	ws, err := workspace.NewWithSkillRoots(o.workspace, append(workspace.DefaultSkillRoots(), config.SkillRoots...))
 	if err != nil {

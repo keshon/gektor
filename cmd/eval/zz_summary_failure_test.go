@@ -20,7 +20,7 @@ func TestEvaluationSummaryFailureProcess(t *testing.T) {
 	}
 	flag.CommandLine = flag.NewFlagSet("eval", flag.ExitOnError)
 	os.Args = []string{"eval", "-probes", os.Getenv("GEKTOR_TEST_PROBES"), "-out", os.Getenv("GEKTOR_TEST_RESULTS"), "-backend-kind", "llama", "-backend", os.Getenv("GEKTOR_TEST_BACKEND")}
-	os.Exit(runEvaluation())
+	os.Exit(runEvaluation(t.Context()))
 }
 
 func TestSummaryWriteFailureReturnsAndReleasesRunLock(t *testing.T) {
@@ -58,13 +58,15 @@ func TestSummaryWriteFailureReturnsAndReleasesRunLock(t *testing.T) {
 	defer server.Close()
 	command := exec.Command(os.Args[0], "-test.run=^TestEvaluationSummaryFailureProcess$")
 	command.Dir = dir
-	command.Env = append(os.Environ(), "GEKTOR_SUMMARY_FAILURE_TEST=1", "GEKTOR_TEST_PROBES="+probes, "GEKTOR_TEST_RESULTS="+out, "GEKTOR_TEST_BACKEND="+server.URL)
+	command.Env = append(os.Environ(), "GEKTOR_SUMMARY_FAILURE_TEST=1", "GEKTOR_TEST_PROBES="+probes, "GEKTOR_TEST_RESULTS="+out, "GEKTOR_TEST_BACKEND="+server.URL, "HOME="+dir, "USERPROFILE="+dir)
 	output, err := command.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(output), "write summary:") {
 		t.Fatalf("exit=%v output=%s", err, output)
 	}
-	if _, err := os.Stat(filepath.Join(out, ".eval-lock")); !os.IsNotExist(err) {
+	release, err := lockBackend(filepath.Join(dir, ".gektor", "eval-locks"), server.URL, false)
+	if err != nil {
 		t.Fatalf("run lock was not released: %v", err)
 	}
+	release()
 }
