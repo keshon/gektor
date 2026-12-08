@@ -63,6 +63,10 @@ func (t CallCapability) ResolveCall(args json.RawMessage) (string, json.RawMessa
 	return def.Name, input, nil
 }
 
+func (CallCapability) SchemaRetryHint() string {
+	return "Call call_capability again with the same id and tool, omitting arguments entirely to inspect the exact schema. Then retry with a corrected arguments object."
+}
+
 func (t CallCapability) Run(_ context.Context, args json.RawMessage) (string, error) {
 	def, input, err := t.target(args)
 	if err != nil {

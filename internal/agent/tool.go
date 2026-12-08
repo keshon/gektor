@@ -143,6 +143,7 @@ type StreamingTool interface {
 // An empty target leaves the call with the router itself.
 type ToolRouter interface {
 	ResolveCall(json.RawMessage) (string, json.RawMessage, error)
+	SchemaRetryHint() string
 }
 
 // ToolCallID identifies the currently executing call without adding model arguments.

@@ -101,6 +101,9 @@ func (a *Agent) validateToolCalls(entries []toolExecution, finishReason string, 
 			name, args, err := router.ResolveCall(call.Arguments)
 			if err == nil && name != "" {
 				err = a.cfg.Tools.ValidateCall(name, args)
+				if err != nil && strings.HasPrefix(err.Error(), "invalid_arguments:") {
+					err = fmt.Errorf("%w\n%s", err, router.SchemaRetryHint())
+				}
 				if err == nil {
 					call.Name, call.Arguments = name, args
 					entry.call = call

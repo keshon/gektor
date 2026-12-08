@@ -29,8 +29,8 @@ func TestNativeWebActivationCompactResumeAndPlan(t *testing.T) {
 	routed, _ := json.Marshal(map[string]any{"id": tools.NativeWeb, "tool": "check_url", "arguments": json.RawMessage(args)})
 	steps := &seqStub{steps: []llm.ChatResponse{
 		extensionCall("enable", "enable_capability", `{"id":"native_web"}`),
-		extensionCall("schema", "call_capability", `{"id":"native_web","tool":"check_url"}`),
 		extensionCall("bad", "call_capability", `{"id":"native_web","tool":"check_url","arguments":{}}`),
+		extensionCall("schema", "call_capability", `{"id":"native_web","tool":"check_url"}`),
 		extensionCall("read", "call_capability", string(routed)), extensionAnswer(),
 	}}
 	var advertised []llm.ToolDef
@@ -68,8 +68,9 @@ func TestNativeWebActivationCompactResumeAndPlan(t *testing.T) {
 	if len(saved.Capabilities) != 1 || saved.Capabilities[0].ID != tools.NativeWeb || !saved.Capabilities[0].Routed {
 		t.Fatal("native activation not saved")
 	}
-	if len(results) != 4 || results[1].Failed || !strings.Contains(results[1].Output, "Parameters") ||
-		!results[2].Failed || !strings.Contains(results[2].Output, "invalid_arguments") || results[3].Failed {
+	if len(results) != 4 || !results[1].Failed || results[1].Status != "invalid_arguments" ||
+		!strings.Contains(results[1].Output, "omitting arguments entirely to inspect the exact schema") ||
+		results[2].Failed || !strings.Contains(results[2].Output, "Parameters") || results[3].Failed {
 		t.Fatalf("routed results: %+v", results)
 	}
 	if _, _, _, err := agent.CompactFile(state, 1); err != nil {
