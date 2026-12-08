@@ -5,7 +5,12 @@ The storage and bounded buffers belong to `internal/tools/output`.
 
 ## Reading path
 
-- `readoutput.go`: `read_output`, byte paging and the next-offset result.
+- `readoutput.go`: `read_output`, byte paging and literal search.
+
+Pass `{"id":"<saved output id>","query":"FAIL"}` to find matching lines.
+Search ignores case and returns short excerpts with match byte offsets.
+Use the returned `next_offset` with the same query to find more matches,
+or pass a match offset without the query to read the log from that match.
 
 ## Contracts to preserve
 
@@ -18,5 +23,5 @@ The storage and bounded buffers belong to `internal/tools/output`.
 
 ## Tests
 
-`zz_readoutput_test.go` covers validation, paging and missing output. Run
+`zz_readoutput_test.go` covers paging, search and session isolation. Run
 `go test ./internal/tools/readoutput`.
