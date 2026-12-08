@@ -97,6 +97,20 @@ func (a *Agent) validateToolCalls(entries []toolExecution, finishReason string, 
 			entry.err = err
 			continue
 		}
+		if router, ok := lookupAs[ToolRouter](a.cfg.Tools, call.Name); ok {
+			name, args, err := router.ResolveCall(call.Arguments)
+			if err == nil && name != "" {
+				err = a.cfg.Tools.ValidateCall(name, args)
+				if err == nil {
+					call.Name, call.Arguments = name, args
+					entry.call = call
+				}
+			}
+			if err != nil {
+				entry.err = err
+				continue
+			}
+		}
 		if !a.mayRunCall(call.Name, call.Arguments) {
 			entry.err = fmt.Errorf(
 				"this run is read-only: %s is unavailable and nothing was changed - "+

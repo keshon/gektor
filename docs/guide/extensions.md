@@ -142,16 +142,18 @@ failures remain visible without blocking unrelated tools; retry activation when 
 
 The agent searches `discover_capabilities` by ID or description, then calls
 `enable_capability` with the selected ID. Discovery returns metadata only.
-Activation adds the enabled tools and their schemas to the model tool list.
-The reply lists tool names and operational instructions without copying the
-schemas into history. Tools are called directly; validation and permission
-checks use each tool and its resources. Activation does not execute a requested
-tool action. Executable activation starts no process; MCP activation connects
-to discover the remote catalog.
+For on-demand packs, the activation reply lists tool names and instructions.
+The agent uses `call_capability` with the pack ID and tool name. It can omit
+`arguments` to inspect the schema, or pass an object to execute the tool.
+Validation and permission rules apply to the underlying tool and its resources.
 
-Enabling a pack changes the prompt prefix and can require fresh model processing
-of existing context. Later calls reuse the cache until another activation
-changes the definitions. Inactive packs add no tool schemas to startup.
+On-demand activation keeps the request's tool list fixed, so the model can
+reuse its cached prompt prefix. The active catalog is saved with the session
+and restored after compaction or reopening. On-load tools expose their
+individual schemas and are called by name.
+
+Executable activation registers tools. MCP activation connects to discover the
+remote catalog. A separate call executes the requested tool action.
 
 Executable tools are named `cap__<pack>__<tool>`. MCP tools use
 `mcp__<server>__<tool>`. The existing `-mcp` flag still connects eagerly.

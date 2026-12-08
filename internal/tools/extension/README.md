@@ -10,6 +10,7 @@ feature packages.
   close and cached tool names.
 - `capabilities.go`: one session's activation catalog, save/restore and unload.
 - `capability_tools.go`: `discover_capabilities` and `enable_capability`.
+- `capability_call.go`: schema inspection and routing for `call_capability`.
 - `capability_config.go`: saved configuration types and validation.
 - `capability_build.go`: builds adapters from validated configuration.
 - `capability_id.go`: capability IDs and bounded tool names.
@@ -27,6 +28,8 @@ feature packages.
 
 - Discovery never executes a requested tool action. Activation publishes tools;
   only a later tool call performs work.
+- Lazy tools stay in the execution registry. The fixed dispatcher resolves
+  their calls before the agent applies schema validation and permissions.
 - An adapter source is launch-owned; activation state is session-owned. Do not
   share concrete tool instances between agents.
 - Saved catalogs reconnect only when used, and a changed schema or configuration

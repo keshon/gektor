@@ -14,6 +14,7 @@ import (
 )
 
 func sameCapability(a, b conversation.Capability) bool {
+	a.Routed, b.Routed = false, false
 	// JSON round trips can alter whitespace in RawMessage schemas.
 	x, ex := json.Marshal(a)
 	y, ey := json.Marshal(b)
@@ -32,7 +33,12 @@ func (c *Capabilities) publish(ctx context.Context, state conversation.Capabilit
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	err := c.Registry.Add(list...)
+	state.Routed = c.Registry.Has(callCapabilityName) && (state.Routed || c.lazy(state.ID))
+	add := c.Registry.Add
+	if state.Routed {
+		add = c.Registry.AddHidden
+	}
+	err := add(list...)
 	if err != nil {
 		return err
 	}
@@ -41,6 +47,13 @@ func (c *Capabilities) publish(ctx context.Context, state conversation.Capabilit
 	}
 	c.active[state.ID] = state
 	return nil
+}
+
+func (c *Capabilities) lazy(id string) bool {
+	if p := c.native(id); p != nil {
+		return p.Exposure == Lazy
+	}
+	return !c.source(id).Eager()
 }
 
 // Prepare publishes eager native packages after archive restoration. Native

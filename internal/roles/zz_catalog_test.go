@@ -3,7 +3,6 @@ package roles
 import (
 	"context"
 	"encoding/json"
-	"github.com/keshon/gektor/internal/tools"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/permission"
+	"github.com/keshon/gektor/internal/tools"
 	toolaskuser "github.com/keshon/gektor/internal/tools/askuser"
 	toolextension "github.com/keshon/gektor/internal/tools/extension"
 )
@@ -25,7 +26,30 @@ func TestNativeWebActivationCompactResumeAndPlan(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("native fixture")) }))
 	defer server.Close()
 	args, _ := json.Marshal(map[string]string{"url": server.URL})
-	e.Client = &seqStub{steps: []llm.ChatResponse{extensionCall("enable", "enable_capability", `{"id":"native_web"}`), extensionCall("read", "check_url", string(args)), extensionAnswer()}}
+	routed, _ := json.Marshal(map[string]any{"id": tools.NativeWeb, "tool": "check_url", "arguments": json.RawMessage(args)})
+	steps := &seqStub{steps: []llm.ChatResponse{
+		extensionCall("enable", "enable_capability", `{"id":"native_web"}`),
+		extensionCall("schema", "call_capability", `{"id":"native_web","tool":"check_url"}`),
+		extensionCall("bad", "call_capability", `{"id":"native_web","tool":"check_url","arguments":{}}`),
+		extensionCall("read", "call_capability", string(routed)), extensionAnswer(),
+	}}
+	var advertised []llm.ToolDef
+	e.Client = extensionInspectClient(func(req llm.ChatRequest) llm.ChatResponse {
+		if advertised == nil {
+			advertised = req.Tools
+		} else if !reflect.DeepEqual(advertised, req.Tools) {
+			t.Error("lazy activation changed the advertised schemas")
+		}
+		for _, def := range req.Tools {
+			if def.Name == "check_url" {
+				t.Error("lazy definition leaked into provider tools")
+			}
+		}
+		response, _ := steps.Chat(t.Context(), req)
+		return response
+	})
+	var results []agent.ToolResult
+	e.OnResult = func(r agent.ToolResult) { results = append(results, r) }
 	state := filepath.Join(t.TempDir(), "state.json")
 	a, aErr := Interactive(e, "", state, nil, nil)
 	if aErr != nil {
@@ -41,8 +65,12 @@ func TestNativeWebActivationCompactResumeAndPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Capabilities) != 1 || saved.Capabilities[0].ID != tools.NativeWeb {
+	if len(saved.Capabilities) != 1 || saved.Capabilities[0].ID != tools.NativeWeb || !saved.Capabilities[0].Routed {
 		t.Fatal("native activation not saved")
+	}
+	if len(results) != 4 || results[1].Failed || !strings.Contains(results[1].Output, "Parameters") ||
+		!results[2].Failed || !strings.Contains(results[2].Output, "invalid_arguments") || results[3].Failed {
+		t.Fatalf("routed results: %+v", results)
 	}
 	if _, _, _, err := agent.CompactFile(state, 1); err != nil {
 		t.Fatal(err)
@@ -53,9 +81,17 @@ func TestNativeWebActivationCompactResumeAndPlan(t *testing.T) {
 	}
 	// Restore before eager preparation, and enforce Plan on the same catalog.
 	e.NativeExposure = nil
-	var failures []bool
-	e.OnResult = func(r agent.ToolResult) { failures = append(failures, r.Failed) }
-	e.Client = &seqStub{steps: []llm.ChatResponse{extensionCall("read-again", "check_url", string(args)), extensionCall("write", "write_file", `{"path":"forbidden.txt","content":"no"}`), extensionAnswer()}}
+	e.Policy = permission.Default().WithExtra([]permission.Rule{{Tool: "check_url", Pattern: server.URL + "/protected", Effect: permission.Deny}})
+	protected, _ := json.Marshal(map[string]any{
+		"id": tools.NativeWeb, "tool": "check_url", "arguments": map[string]string{"url": server.URL + "/protected"},
+	})
+	results = nil
+	e.Client = &seqStub{steps: []llm.ChatResponse{
+		extensionCall("read-again", "call_capability", string(routed)),
+		extensionCall("protected", "call_capability", string(protected)),
+		extensionCall("escape", "call_capability", `{"id":"native_web","tool":"write_file","arguments":{"path":"forbidden.txt","content":"no"}}`),
+		extensionAnswer(),
+	}}
 	plannerAgent, plannerAgentErr := Planner(e, "", state, nil)
 	if plannerAgentErr != nil {
 		t.Fatal(plannerAgentErr)
@@ -63,8 +99,9 @@ func TestNativeWebActivationCompactResumeAndPlan(t *testing.T) {
 	if _, err := plannerAgent.Resume(t.Context(), saved.Context(), "Inspect only"); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(failures, []bool{false, true}) {
-		t.Fatalf("Plan outcomes: %v", failures)
+	if len(results) != 3 || results[0].Failed || !results[1].Failed || !strings.Contains(results[1].Output, "blocked by policy") ||
+		!results[2].Failed || !strings.Contains(results[2].Output, "has no tool") {
+		t.Fatalf("Plan outcomes: %v", results)
 	}
 	if _, err := os.Stat(filepath.Join(e.WS.Root(), "forbidden.txt")); !os.IsNotExist(err) {
 		t.Fatal("Plan wrote a file", err)

@@ -144,7 +144,7 @@ compiled into GEKTOR. GEKTOR stages workspace inputs and authorizes output paths
 before publication. Inspect, compare and optimization reports use the
 `gektor.images.v1` schema.
 
-Enable `native_images` through `enable_capability` to load these schemas:
+Enable `native_images` to access these tools:
 
 | Tool | Purpose | Writes |
 |---|---|---|
@@ -222,7 +222,7 @@ definition. The returned hash identifies the version actually executed.
 ## File downloads and archives
 
 These Go-native operations are also Agent tools in the optional `native_files`
-pack. Enable that pack for direct tool calls. Workflow execution uses the same
+pack. Enable that pack to call its tools. Workflow execution uses the same
 implementation and does not need a separate capability activation.
 
 ### Download a file

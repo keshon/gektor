@@ -13,9 +13,10 @@ import (
 
 // Registry holds tools looked up by name. An exclusive tool may add capabilities.
 type Registry struct {
-	mu    sync.RWMutex
-	tools map[string]Tool
-	err   error
+	mu     sync.RWMutex
+	tools  map[string]Tool
+	hidden map[string]bool
+	err    error
 }
 
 func NewRegistry(tools ...Tool) *Registry {
@@ -63,7 +64,9 @@ func (r *Registry) Defs() []llm.ToolDef {
 	defer r.mu.RUnlock()
 	names := make([]string, 0, len(r.tools))
 	for name := range r.tools {
-		names = append(names, name)
+		if !r.hidden[name] {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 
@@ -81,6 +84,15 @@ func (r *Registry) Defs() []llm.ToolDef {
 
 // Add installs a complete batch atomically. Existing names cannot be replaced.
 func (r *Registry) Add(tools ...Tool) error {
+	return r.add(false, tools)
+}
+
+// AddHidden installs tools for execution without advertising their schemas.
+func (r *Registry) AddHidden(tools ...Tool) error {
+	return r.add(true, tools)
+}
+
+func (r *Registry) add(hidden bool, tools []Tool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.err != nil {
@@ -101,6 +113,12 @@ func (r *Registry) Add(tools ...Tool) error {
 	}
 	for _, t := range tools {
 		r.tools[t.Name()] = t
+		if hidden {
+			if r.hidden == nil {
+				r.hidden = make(map[string]bool)
+			}
+			r.hidden[t.Name()] = true
+		}
 	}
 	return nil
 }
@@ -111,6 +129,7 @@ func (r *Registry) Remove(names []string) {
 	defer r.mu.Unlock()
 	for _, name := range names {
 		delete(r.tools, name)
+		delete(r.hidden, name)
 	}
 }
 

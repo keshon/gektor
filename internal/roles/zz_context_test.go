@@ -52,9 +52,9 @@ func TestBrowserEnabledStartupStaysWithinPromptBudget(t *testing.T) {
 		t.Fatal(aErr)
 	}
 	report := a.StartupContext("Explain this project")
-	// Memory tools are included in the startup budget.
-	if report.EstimatedTokens > 5350 {
-		t.Fatalf("startup estimate %d exceeds 5350; keep instructions dense and optional tools deferred", report.EstimatedTokens)
+	// Budget includes memory tools and the fixed capability dispatcher.
+	if report.EstimatedTokens > 5450 {
+		t.Fatalf("startup estimate %d exceeds 5450; keep instructions dense and optional tools deferred", report.EstimatedTokens)
 	}
 	if _, err := a.Run(t.Context(), "Explain this project"); err != nil {
 		t.Fatal(err)

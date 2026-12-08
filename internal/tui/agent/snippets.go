@@ -144,6 +144,8 @@ func toolSummary(text string) (name, action, target string) {
 		action, target = "Find capabilities", value("query")
 	case "enable_capability":
 		action, target = "Enable capability", value("id")
+	case "call_capability":
+		action, target = "Capability tool", value("tool")
 	case "load_skill":
 		action, target = "Load skill", strings.TrimSpace(value("id")+" "+value("resource"))
 	case "history_read":

@@ -139,6 +139,12 @@ type StreamingTool interface {
 	RunStreaming(context.Context, json.RawMessage, func(string)) (string, error)
 }
 
+// ToolRouter resolves a model-visible call before validation and authorization.
+// An empty target leaves the call with the router itself.
+type ToolRouter interface {
+	ResolveCall(json.RawMessage) (string, json.RawMessage, error)
+}
+
 // ToolCallID identifies the currently executing call without adding model arguments.
 type toolCallIDKey struct{}
 

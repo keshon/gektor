@@ -60,7 +60,7 @@ func (c *Capabilities) Enable(ctx context.Context, id string, note func(string))
 		if err := c.publish(ctx, state, p.Tools); err != nil {
 			return "", err
 		}
-		return activationText(state), nil
+		return activationText(c.active[id]), nil
 	}
 	source := c.source(id)
 	list, err := source.load(ctx, note)
@@ -74,7 +74,7 @@ func (c *Capabilities) Enable(ctx context.Context, id string, note func(string))
 	if err := c.install(ctx, source, state); err != nil {
 		return "", err
 	}
-	return activationText(state), nil
+	return activationText(c.active[id]), nil
 }
 
 // Unload withdraws one conversation's tools; the launch-owned adapter stays connected.

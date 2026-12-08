@@ -51,6 +51,7 @@ type BrowserProfile struct {
 // Definitions are compared to the current adapter before any tool executes.
 type Capability struct {
 	Unloaded     bool          `json:"unloaded,omitempty"`
+	Routed       bool          `json:"routed,omitempty"`
 	ID           string        `json:"id"`
 	Version      string        `json:"version"`
 	Fingerprint  string        `json:"fingerprint"`

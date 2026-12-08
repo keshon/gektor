@@ -120,7 +120,7 @@ func (t EnableCapability) CatalogFingerprint(result string) (string, bool) {
 	}
 	for _, state := range t.Catalog.Save() {
 		if result == agent.CapabilityCatalog(state) {
-			return state.Fingerprint, true
+			return agent.CapabilityCatalogFingerprint(state), true
 		}
 	}
 	return "", false
