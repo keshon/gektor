@@ -113,6 +113,10 @@ func TestSearchWeb_UnsupportedEngineRejected(t *testing.T) {
 	}
 }
 
+// A persistent challenge on all attempts must surface as an error naming
+// the retry count, not as an empty result set. The fallback to Wikipedia
+// cannot be exercised here because search_wikipedia dials its own client;
+// this test pins the retry-exhaustion contract.
 func TestDuckDuckGoChallengeIsNotAnEmptySearch(t *testing.T) {
 	fetchRawTransport = &mockTransport{
 		body:   `<html><div data-testid="anomaly-modal">Challenge</div></html>`,
@@ -120,10 +124,54 @@ func TestDuckDuckGoChallengeIsNotAnEmptySearch(t *testing.T) {
 	}
 	defer func() { fetchRawTransport = nil }()
 
-	_, err := (Search{}).Run(context.Background(), json.RawMessage(`{"query":"Go programming language"}`))
-	if err == nil || !strings.Contains(err.Error(), "bot challenge") {
-		t.Fatalf("expected a challenge error, got %v", err)
+	_, err := searchDuckDuckGo(context.Background(), "Go programming language")
+	if err == nil || !strings.Contains(err.Error(), "bot challenge") || !strings.Contains(err.Error(), "3 attempts") {
+		t.Fatalf("expected a challenge error after retries, got %v", err)
 	}
+}
+
+// A challenge on the first attempt followed by a good page must yield the
+// parsed results: the retry loop exists to clear transient challenges.
+func TestDuckDuckGoRetriesPastTransientChallenge(t *testing.T) {
+	fetchRawTransport = &retryThenOKTransport{
+		failures: 1,
+		good: `<html><body>
+			<a rel="nofollow" class="result__a" href="https://example.com/after-retry">Title R</a>
+			<a class="result__snippet" href="https://example.com/after-retry">Snippet R</a>
+		</body></html>`,
+	}
+	defer func() { fetchRawTransport = nil }()
+
+	results, err := searchDuckDuckGo(context.Background(), "retry test")
+	if err != nil {
+		t.Fatalf("searchDuckDuckGo failed: %v", err)
+	}
+	if len(results) != 1 || results[0].URL != "https://example.com/after-retry" {
+		t.Fatalf("got %+v, want one unwrapped result", results)
+	}
+}
+
+// retryThenOKTransport serves the anomaly modal for the first `failures`
+// requests, then the canned good body.
+type retryThenOKTransport struct {
+	failures int
+	good     string
+	served   int
+}
+
+func (r *retryThenOKTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := r.good
+	status := http.StatusOK
+	if r.served < r.failures {
+		body = `<html><div data-testid="anomaly-modal">Challenge</div></html>`
+		status = 202
+	}
+	r.served++
+	return &http.Response{
+		StatusCode: status,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}, nil
 }
 
 func TestWikipediaSearchResults(t *testing.T) {

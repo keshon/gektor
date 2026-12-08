@@ -74,6 +74,14 @@ func (Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("unsupported engine: %s (supported: %s)", engine, searchEngineNames())
 	}
 	results, err := search(ctx, in.Query)
+	if err != nil && engine != "wikipedia" {
+		// The default engine fails often enough (bot challenges, rate
+		// limits) that falling back to Wikipedia beats returning an error.
+		results, err = searchWikipedia(ctx, in.Query)
+		if err == nil && len(results) > 0 {
+			engine = "wikipedia (fallback after " + defaultSearchEngine + ")"
+		}
+	}
 	if err != nil {
 		return "", err
 	}

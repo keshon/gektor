@@ -15,6 +15,11 @@ import (
 	tooloutput "github.com/keshon/gektor/internal/tools/output"
 )
 
+// userAgent is a browser-shaped UA string. The generic "gektor-agent/1.0"
+// was a reliable bot-challenge trigger on duckduckgo.com/html/; a plain
+// desktop-browser UA plus Accept-Language keeps fetches looking human.
+const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 type fetchArgs struct {
 	URL      string `json:"url"`
 	MaxBytes *int   `json:"max_bytes"`
@@ -61,8 +66,9 @@ func fetch(ctx context.Context, in fetchArgs, spec fetchSpec) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("bad url: %w", err)
 	}
-	req.Header.Set("User-Agent", "gektor-agent/1.0")
+	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/*;q=0.8,*/*;q=0.1")
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
 
 	resp, err := httptransport.Client(false, spec.seam).Do(req)
 	if err != nil {

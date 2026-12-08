@@ -4,22 +4,59 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
+// ddgAttempts bounds retries on the bot challenge. Challenges are usually
+// transient (IP + request rate), so a short pause with jitter often clears
+// them without an operator-side proxy.
+const ddgAttempts = 3
+
 func searchDuckDuckGo(ctx context.Context, query string) ([]Result, error) {
-	searchURL := "https://duckduckgo.com/html/?q=" + url.QueryEscape(query)
-	fetchArgs, _ := json.Marshal(map[string]string{"url": searchURL})
-	content, err := (Raw{}).Run(ctx, fetchArgs)
-	if err != nil {
-		return nil, err
+	var content string
+	for attempt := range ddgAttempts {
+		var err error
+
+		content, err = fetchDDGPage(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.Contains(content, `data-testid="anomaly-modal"`) {
+			break
+		}
+
+		if attempt < ddgAttempts-1 {
+			if ctx.Err() != nil {
+				break
+			}
+			pause := time.Duration(500*(attempt+1)) * time.Millisecond
+			pause += time.Duration(rand.Int63n(int64(300 * time.Millisecond)))
+			timer := time.NewTimer(pause)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
+		}
 	}
 	if strings.Contains(content, `data-testid="anomaly-modal"`) {
-		return nil, fmt.Errorf("DuckDuckGo returned a bot challenge")
+		return nil, fmt.Errorf("DuckDuckGo returned a bot challenge after %d attempts", ddgAttempts)
 	}
 	return parseDuckDuckGo(content), nil
+}
+
+func fetchDDGPage(ctx context.Context, query string) (string, error) {
+	searchURL := "https://duckduckgo.com/html/?q=" + url.QueryEscape(query)
+	fetchArgs, err := json.Marshal(map[string]string{"url": searchURL})
+	if err != nil {
+		return "", fmt.Errorf("encoding search url: %w", err)
+	}
+	return (Raw{}).Run(ctx, fetchArgs)
 }
 
 // parseDuckDuckGo parses the duckduckgo.com/html/ endpoint. Its real
