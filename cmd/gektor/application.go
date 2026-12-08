@@ -43,6 +43,12 @@ type launchRequest struct {
 }
 
 func runApplication(args []string) error {
+	if len(args) > 1 && args[0] == "workflow" {
+		switch args[1] {
+		case "internal-document-worker", "internal-script-worker":
+			return runWorkflow(args[1:])
+		}
+	}
 	if len(args) > 0 && args[0] == "ssh" {
 		return runSSH(args[1:], os.Stdout)
 	}

@@ -11,8 +11,8 @@ and subprocesses. The caller owns the progress writer and published output paths
 - `source.go`: inspect repository identity, cleanliness, revision, timestamp, and tracked files.
 - `manifest.go`: select runtime payloads and rewrite links to omitted source files.
   Skill bytes remain frozen. Manifest lists and compiled patterns are local to each call.
-- `staging.go`: copy selected payloads, build the target executable, verify the source
-  revision, then replace that target directory.
+- `staging.go`: build payloads in private staging and publish into owned directories.
+- `local_zip.go`: stage and verify the build helper's local folder, ZIP, and checksum.
 - `archive.go`: write ZIP or TAR.GZ directly, finish writers, and publish verified archives.
 - `verify.go`: check member names, duplicates, modes, contents, and compressed-stream completion.
 
@@ -21,6 +21,10 @@ line endings do not change payload bytes. Development builds may include tracked
 working-tree changes. Payload selection follows tracked paths and required Windows
 launchers; arbitrary working-tree files are not added. Root `.env`, internal plans,
 and design documents are excluded.
+
+Packaging commands serialize against the same `dist` directory. Existing target
+folders require the GEKTOR ownership marker. Move older unmarked folders aside
+before packaging into the same path.
 
 Publication is per target, not a transaction over the entire release. A later failure
 may leave an earlier target published. Failed archive creation retains an existing

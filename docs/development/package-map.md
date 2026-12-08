@@ -163,8 +163,8 @@ other package emits through it. Consumers: `internal/agent/runner`, TUI, RPC.
 
 ### internal/filelock
 
-Serializes writers in a directory with a hidden `.lock` file. Leaf support for
-versioned local state. Consumers: `internal/memory`, `internal/spend`.
+Serializes writers with OS-backed file locks. Consumers include
+`internal/memory`, `internal/spend`, `internal/release` and `cmd/eval`.
 
 ## Local state
 
@@ -216,5 +216,5 @@ Model scenarios and scoring against the same loop. Not shipped in releases.
 
 ### internal/release, cmd/release
 
-Release packaging: stage, verify and publish payloads. Imports no runtime
-packages.
+Release packaging stages, verifies and publishes payloads. It uses
+`internal/filelock` to serialize packaging in the same output directory.

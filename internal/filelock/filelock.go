@@ -15,7 +15,21 @@ const (
 	wait = 5 * time.Second
 )
 
-var errLocked = errors.New("file lock is in use")
+var ErrLocked = errors.New("file lock is in use")
+
+// Try acquires path without waiting. Closing the returned file releases the
+// lock. Keep the file on disk so other processes always lock the same file.
+func Try(path string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	err = lockFile(file)
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
+}
 
 // With runs fn while holding the directory's exclusive lock. It waits for up
 // to five seconds or until ctx is done.
@@ -30,12 +44,7 @@ func With(ctx context.Context, directory string, fn func() error) error {
 			return err
 		}
 
-		file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
-		if err != nil {
-			return err
-		}
-
-		err = lockFile(file)
+		file, err := Try(path)
 		if err == nil {
 			err = ctx.Err()
 			if err != nil {
@@ -45,12 +54,8 @@ func With(ctx context.Context, directory string, fn func() error) error {
 			return errors.Join(fn(), file.Close())
 		}
 
-		closeErr := file.Close()
-		if !errors.Is(err, errLocked) {
-			return errors.Join(err, closeErr)
-		}
-		if closeErr != nil {
-			return closeErr
+		if !errors.Is(err, ErrLocked) {
+			return err
 		}
 
 		timer := time.NewTimer(10 * time.Millisecond)

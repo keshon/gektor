@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ import (
 // next run lists them as the user's own sessions. Redirect the home.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == "workflow" && (os.Args[2] == "internal-script-worker" || os.Args[2] == "internal-document-worker") {
-		err := runWorkflow(os.Args[2:])
+		err := runApplication(os.Args[1:])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -39,6 +40,34 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)
+}
+
+func TestInternalWorkerDoesNotReadApplicationPreferences(t *testing.T) {
+	home := t.TempDir()
+	settings := filepath.Join(home, ".gektor")
+	err := os.Mkdir(settings, 0700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = os.WriteFile(filepath.Join(settings, "application.json"), []byte("{"), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	command := exec.CommandContext(t.Context(), os.Args[0], "workflow", "internal-script-worker")
+	command.Env = append(os.Environ(), "HOME="+home, "USERPROFILE="+home)
+	command.Stdin = strings.NewReader(`{"code":"return input + 1;","input":41}`)
+	got, err := command.CombinedOutput()
+	if err != nil || string(got) != "42" {
+		t.Fatalf("worker output = %q, err = %v", got, err)
+	}
+}
+
+func TestContextReportRejectsInvalidMCP(t *testing.T) {
+	err := runApplication([]string{"-context-report", "-mcp", "=invalid", "preview"})
+	if err == nil || !strings.Contains(err.Error(), "invalid MCP entry") {
+		t.Fatalf("preview error = %v", err)
+	}
 }
 
 func TestCLIForkUsesTheSubmittedTask(t *testing.T) {

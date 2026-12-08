@@ -8,11 +8,263 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/roles"
+	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	"github.com/keshon/gektor/internal/workspace"
 )
+
+const defaultTimeout = 15 * time.Minute
+
+func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend, model string,
+	contextLimit, maxTokens int, drySampler bool, apiKey, apiKeyEnv string, deadlineAware bool, toolProfile string, keepWorkspaces bool, budgets ...config.Harness) (res Result) {
+
+	res = Result{
+		Probe:   p.Name,
+		Run:     run,
+		Errored: true,
+	}
+	started := time.Now()
+	defer func() { res.Seconds = time.Since(started).Seconds() }()
+
+	// OS-gated probes decline before touching anything: no temp dir, no
+	// backend call, no trace file. A skip is recorded, not scored.
+	if skip, reason := osSkipReason(p.Oses); skip {
+		res.Skipped = true
+		res.Errored = false
+		res.RunError = reason
+
+		return res
+	}
+
+	timeout := time.Duration(p.TimeoutSec) * time.Second
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	// A fresh copy per run. Without it the second run starts from the
+	// first run's output and measures nothing.
+	workspaceParent := ""
+	if keepWorkspaces {
+		var err error
+		workspaceParent, err = filepath.Abs(filepath.Join(runDir, "_workspaces"))
+		if err != nil {
+			res.RunError = "resolve workspace directory: " + err.Error()
+			return res
+		}
+		err = os.MkdirAll(workspaceParent, 0700)
+		if err != nil {
+			res.RunError = "create workspace directory: " + err.Error()
+			return res
+		}
+	}
+	tempRoot, err := os.MkdirTemp(workspaceParent, "gektor-eval-")
+	if err != nil {
+		res.RunError = "mkdir temp: " + err.Error()
+		return res
+	}
+
+	if !keepWorkspaces {
+		defer os.RemoveAll(tempRoot)
+	}
+
+	work := filepath.Join(tempRoot, "workspace")
+	if keepWorkspaces {
+		res.Workspace = work
+	}
+	if err := os.Mkdir(work, 0700); err != nil {
+		res.RunError = "mkdir workspace: " + err.Error()
+		return res
+	}
+
+	if err := seedProbeWorkspace(p, work); err != nil {
+		res.RunError = err.Error()
+		return res
+	}
+
+	ws, err := workspace.New(work)
+	if err != nil {
+		res.RunError = "workspace: " + err.Error()
+		return res
+	}
+
+	defer ws.Close()
+
+	kobold, err := newBackend(runCtx, backendKind, backend, model, apiKey, apiKeyEnv)
+	if err != nil {
+		res.RunError = err.Error()
+		return res
+	}
+	kobold.SetDRY(drySampler)
+	client := kobold
+	var images []string
+	if len(p.Attachments) > 0 {
+		vision, err := kobold.SupportsVision(runCtx)
+		if err != nil || !vision {
+			res.Skipped = true
+			res.Errored = false
+			res.RunError = "probe requires confirmed image support"
+
+			return res
+		}
+
+		images, err = prepareProbeAttachments(p, work, tempRoot)
+		if err != nil {
+			res.RunError = err.Error()
+			return res
+		}
+	}
+
+	// Keep verbatim model calls so regressions can be traced to a request.
+	tracePath := filepath.Join(runDir, fmt.Sprintf("%s-run%d.log", p.Name, run))
+	tf, err := os.Create(tracePath)
+	if err != nil {
+		res.RunError = "create trace: " + err.Error()
+		return res
+	}
+	defer tf.Close()
+	kobold.SetDebug(tf)
+	res.Trace = tracePath
+
+	counter := &countingClient{inner: client}
+
+	// Probe 18 machinery: one synthetic overflow on the first model call,
+	// then the live backend. Wrapping outside the counter keeps
+	// counter.reached() honest — the backend is still reached.
+	var modelClient llm.Client = counter
+	if p.InjectOverflowOnce {
+		modelClient = &overflowInjector{inner: counter}
+	}
+
+	// Probe 19 machinery: the throwaway workspace becomes a git repo so
+	if p.Git {
+		if err := gitInit(runCtx, work); err != nil {
+			res.RunError = "git init: " + err.Error()
+			return res
+		}
+	}
+
+	procs := toolbackground.New()
+	// A probe that leaves a dev server running holds its temp workspace
+	// open, so the next run inherits a directory that won't delete and a
+	// port that's taken. Both look like model failures and are neither.
+	defer procs.StopAll()
+
+	var calls []call
+	record := func(step int, msg llm.Message) {
+		if step+1 > res.Steps {
+			res.Steps = step + 1
+		}
+
+		for _, tc := range msg.ToolCalls {
+			calls = append(calls, call{
+				id:   tc.ID,
+				tool: tc.Name,
+				args: string(tc.Arguments),
+			})
+		}
+	}
+
+	var answer string
+	env := evalEnv(modelClient, ws, procs, contextLimit, maxTokens, record, func(kind string) {
+		res.Nudges = append(res.Nudges, kind)
+	})
+	env.NativeExposure, err = nativeToolExposure(toolProfile)
+	if err != nil {
+		res.RunError = err.Error()
+		return res
+	}
+	env.WorkflowDir = workflowStoreDir(ws)
+	if len(budgets) > 0 {
+		env.DelegateSteps, env.DelegateMaxSteps = budgets[0].DelegateSteps, budgets[0].DelegateMaxSteps
+	}
+
+	env.Vision = len(images) > 0
+	env = observeProbeResults(env, &res, &calls, started)
+	if deadlineAware {
+		env.RunTimeout = timeout
+	}
+
+	answer = executeProbeAgent(runCtx, p, env, images, &res)
+	res.Requests = counter.timings
+	recordProbeUsage(&res, counter, contextLimit, calls)
+	res.Errored = !counter.reached() && !p.InjectOverflowOnce
+	if keepWorkspaces {
+		snapshot := filepath.Join(tempRoot, "model-workspace")
+		err = os.CopyFS(snapshot, os.DirFS(work))
+		if err != nil {
+			if res.RunError != "" {
+				res.RunError += "; "
+			}
+			res.RunError += "snapshot model workspace: " + err.Error()
+			res.Errored = true
+			return res
+		}
+		res.ModelWorkspace = snapshot
+	}
+
+	// The backend was never reached, so the workspace checks below would
+	// only be measuring the seed. Report it as an error rather than
+	// scoring it.
+	//
+	// Probes that inject their own first-call failure are exempt: with
+	// recovery broken, probe 18 dies on step 0 having never reached the
+	// backend, and ERR would misreport a harness regression as "check the
+	// backend". Scored, it fails honestly on its trace and answer checks.
+	if !counter.reached() && res.RunError != "" && !p.InjectOverflowOnce {
+		res.Errored = true
+		return res
+	}
+
+	// The agent ran but did not finish — it hit MaxSteps, or the backend
+	// died mid-run. The workspace may still satisfy every check by luck,
+	// which is how probe 06 scored green on a run whose own error said
+	// "reached max steps (25) without finishing". A run the harness had
+	// to cut off is not a pass.
+	if res.RunError != "" {
+		res.Failures = append(res.Failures, "run did not complete: "+res.RunError)
+	}
+
+	checkProbeOutcome(ctx, p, ws, images, calls, answer, &res)
+
+	if p.MaxSteps > 0 && res.Steps > p.MaxSteps {
+		res.EfficiencyFailures = append(res.EfficiencyFailures,
+			fmt.Sprintf("took %d steps, probe allows %d", res.Steps, p.MaxSteps))
+		res.Failures = append(res.Failures, res.EfficiencyFailures...)
+	}
+
+	res.Passed = len(res.Failures) == 0
+
+	return res
+}
+
+// evalEnv adapts the harness's step recorder, which ignores labels
+// because a probe scores one agent at a time, to the labelled callback
+// roles.Env hands out.
+//
+// nudge receives the kind of every harness notice the run produced. It
+// is measurement, not control: the count is what tells us whether a
+// nudge earns the step it costs, per model, instead of us guessing which
+// ones to keep.
+func evalEnv(client llm.Client, ws *workspace.Workspace, procs *toolbackground.Processes,
+	contextLimit, maxTokens int, record func(int, llm.Message), nudge func(kind string)) roles.Env {
+
+	return roles.Env{
+		Client:       client,
+		WS:           ws,
+		Procs:        procs,
+		MemoryDir:    filepath.Join(filepath.Dir(ws.Root()), "eval-memory-"+filepath.Base(ws.Root())),
+		MaxTokens:    maxTokens,
+		ContextLimit: contextLimit,
+		OnStep:       func(_ string, step int, msg llm.Message) { record(step, msg) },
+		OnNudge:      func(kind, _ string) { nudge(kind) },
+	}
+}
 
 func prepareProbeAttachments(p Probe, work, tempRoot string) ([]string, error) {
 	var images []string

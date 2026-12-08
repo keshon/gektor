@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/keshon/gektor/internal/filelock"
 )
 
 // Options selects a repository and distribution targets. Build borrows Log;
@@ -19,7 +21,9 @@ type Options struct {
 	Version string
 	// Target selects one development target; versioned releases build both.
 	Target string
-	Log    io.Writer
+	// LocalZIP writes the native build helper's named folder and ZIP.
+	LocalZIP bool
+	Log      io.Writer
 }
 
 // Build stages distributions and returns their output paths. It replaces target
@@ -62,17 +66,42 @@ func Build(ctx context.Context, options Options) ([]string, error) {
 		return nil, fmt.Errorf("dist must be a real directory")
 	}
 
+	var outputs []string
+	err = filelock.With(ctx, out, func() error {
+		var buildErr error
+		outputs, buildErr = buildDistributions(ctx, src, options, targets, log)
+		return buildErr
+	})
+	return outputs, err
+}
+
+func buildDistributions(ctx context.Context, src source, options Options, targets []string, log io.Writer) ([]string, error) {
+	out := filepath.Join(src.root, "dist")
+	for _, target := range targets {
+		name := target
+		if options.LocalZIP {
+			name = "gektor-" + target
+		}
+		err := checkDestination(filepath.Join(out, name))
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	var outputs, archives []string
 
 	for _, target := range targets {
 		files := runtimeFiles(src.tracked, target)
+		if options.LocalZIP {
+			return localDistribution(ctx, src, target, files, log)
+		}
 		directory, stageErr := stage(ctx, src, target, files, log)
 		if stageErr != nil {
 			return nil, fmt.Errorf("stage %s: %w", target, stageErr)
 		}
 
 		outputs = append(outputs, directory)
-		if !versioned {
+		if options.Version == "" {
 			continue
 		}
 
@@ -84,7 +113,7 @@ func Build(ctx context.Context, options Options) ([]string, error) {
 		}
 
 		archive := filepath.Join(out, "gektor-"+options.Version+"-"+target+suffix)
-		err = writeArchive(archive, directory, files, src.timestamp)
+		err := writeArchive(archive, directory, files, src.timestamp)
 		if err != nil {
 			return nil, err
 		}

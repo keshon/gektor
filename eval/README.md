@@ -206,9 +206,10 @@ Automated runs copy fixtures, create requested Git seeds, and supply scripted
 replies; prefer them over editing the checked-in fixture manually.
 
 The runner accepts backend/auth/context flags like the agent. `-jobs` defaults
-to 1; exclusive probes hold their shared resource alone. The runner locks its
-output directory against another invocation; `-force` bypasses that lock only
-when you deliberately accept overlapping runs. `-out` changes the result root.
+to 1; exclusive probes hold their shared resource alone. The runner locks the
+backend address across output directories. `-force` allows contention without
+releasing another run's lock. `-out` changes the result root, and each
+invocation gets its own results directory.
 `-probes` selects another probe directory, `-max-tokens` sets the response
 budget, and `-dry-sampler` enables DRY for a controlled comparison. Exact flags
 are available with `go run ./cmd/eval -h`.
