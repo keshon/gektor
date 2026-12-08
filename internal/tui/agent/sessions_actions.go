@@ -211,13 +211,13 @@ func (m *Model) deleteSelected(targets []sessionEntry) {
 
 	deleted := 0
 	for i, entry := range targets {
-		if sameSession(entry.dir, m.stateFile) {
-			m.newTask()
-		}
-		err := os.RemoveAll(paths[i])
+		err := removeSavedSession(paths[i])
 		if err != nil {
 			s.flash = fmt.Sprintf("Deleted %d of %d. Cannot delete %s: %v", deleted, len(targets), entry.id, err)
 			break
+		}
+		if sameSession(entry.dir, m.stateFile) {
+			m.newTask()
 		}
 		deleted++
 		delete(s.marked, entry.dir)

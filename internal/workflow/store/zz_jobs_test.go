@@ -4,11 +4,46 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestJobReadsDoNotNeedTheQueueWriteLock(t *testing.T) {
+	db, _, _ := testStore(t)
+	job, err := db.Enqueue(t.Context(), "task.json", json.RawMessage(`{}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.UpdateJob(t.Context(), job.ID, func(j *Job) error { j.RunID = "linked"; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other, err := openDatabase(filepath.Join(db.path, "workflow.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	tx, err := other.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	jobs, err := db.Jobs(ctx)
+	if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
+		t.Fatalf("jobs = %+v, error = %v", jobs, err)
+	}
+	linked, err := db.JobForRun(ctx, "linked")
+	if err != nil || linked == nil || linked.ID != job.ID {
+		t.Fatalf("linked job = %+v, error = %v", linked, err)
+	}
+}
 
 func TestPointJobUpdatesAndIndexedClaimsPreserveSnapshotsAndNanosecondOrder(t *testing.T) {
 	db, _, _ := testStore(t)

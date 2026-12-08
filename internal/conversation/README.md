@@ -8,8 +8,8 @@ not a background session service.
 
 ## Reading path
 
-- `storage.go`: load, decode, validate, and atomically replace snapshots; read
-  archive or context.
+- `storage.go`: load, validate, acquire a session write lease, and atomically
+  replace snapshots; read archive or context.
 - `inspection.go`: prompt revisions, section offsets, and the latest request
   manifest.
 - `history.go`: bounded archive paging/search and archived message text.
@@ -28,7 +28,10 @@ validation intact. Source labels and the snapshot filename are exported because
 tools and frontends read and write the same saved format; do not duplicate those
 literals elsewhere. Construction and context projection copy message slices, not
 every nested value; callers must not assume a deep copy of attachment or tool-call
-data. Saving stages a complete candidate before replacing the destination. Child
+data. Checkpoints hold a writer lease for the run, and metadata edits acquire the
+same lease before loading the current snapshot. The lock is outside the session
+directory so deletion can hold it too. Saving stages a complete candidate before
+replacing the destination. Child
 archive paths stay under the parent session directory and hash the parent filename
 plus the opaque call ID.
 

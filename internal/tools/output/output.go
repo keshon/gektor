@@ -6,15 +6,16 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/keshon/gektor/internal/filelock"
 	"github.com/keshon/gektor/internal/userdirs"
 )
 
@@ -22,10 +23,8 @@ const outputFileLimit = 16 * 1024 * 1024
 const outputSessionLimit = 128 * 1024 * 1024
 
 type Store struct {
-	dir      string
-	session  string
-	mu       sync.Mutex
-	reserved int64
+	dir     string
+	session string
 }
 type contextKey struct{}
 
@@ -47,7 +46,6 @@ func FromContext(ctx context.Context) *Store {
 func randomOutputID() string { var b [16]byte; _, _ = rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 
 type Writer struct {
-	store   *Store
 	id      string
 	file    *os.File
 	written int
@@ -55,37 +53,85 @@ type Writer struct {
 }
 
 func (s *Store) Create() (*Writer, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := os.MkdirAll(s.dir, 0700); err != nil {
 		return nil, err
 	}
+	var writer *Writer
+	err := filelock.With(context.Background(), s.dir, func() error {
+		var createErr error
+		writer, createErr = s.create()
+		return createErr
+	})
+	if err != nil && writer != nil {
+		_ = writer.file.Close() // Drop the reservation if directory lock cleanup failed.
+		_ = writer.Discard()
+		writer = nil
+	}
+	return writer, err
+}
+
+func (s *Store) create() (*Writer, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return nil, err
 	}
 	var used int64
 	for _, entry := range entries {
-		info, err := entry.Info()
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".log") {
+			continue
+		}
+		size, err := retainedBytes(filepath.Join(s.dir, entry.Name()))
 		if err != nil {
-			continue
+			return nil, err
 		}
-		if time.Since(info.ModTime()) > 7*24*time.Hour {
-			_ = os.Remove(filepath.Join(s.dir, entry.Name()))
-			continue
-		}
-		used += info.Size()
+		used += size
 	}
-	if used+s.reserved > outputSessionLimit-outputFileLimit {
+	if used > outputSessionLimit-outputFileLimit {
 		return nil, fmt.Errorf("session output quota reached; existing output was retained")
 	}
 	id := randomOutputID()
-	f, err := os.OpenFile(filepath.Join(s.dir, id+".log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(filepath.Join(s.dir, id+".log"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
-	s.reserved += outputFileLimit
-	return &Writer{store: s, id: id, file: f}, nil
+	err = filelock.TryFile(f)
+	if err != nil {
+		return nil, errors.Join(err, f.Close(), os.Remove(f.Name()))
+	}
+	return &Writer{id: id, file: f}, nil
+}
+
+// An open writer reserves the full file limit. Closing it releases the
+// reservation even after a crash, leaving only the retained bytes on disk.
+func retainedBytes(path string) (int64, error) {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	err = filelock.TryFile(f)
+	if errors.Is(err, filelock.ErrLocked) {
+		return outputFileLimit, f.Close()
+	}
+	if err != nil {
+		return 0, errors.Join(err, f.Close())
+	}
+
+	info, err := f.Stat()
+	closeErr := f.Close()
+	err = errors.Join(err, closeErr)
+	if err != nil {
+		return 0, err
+	}
+	if time.Since(info.ModTime()) > 7*24*time.Hour {
+		err = os.Remove(path)
+		if err == nil || os.IsNotExist(err) {
+			return 0, nil
+		}
+	}
+	return info.Size(), nil
 }
 func (f *Writer) Write(p []byte) (int, error) {
 	n := len(p)
@@ -108,9 +154,6 @@ func (f *Writer) Finish() string {
 	if err := f.file.Close(); err != nil && f.problem == nil {
 		f.problem = err
 	}
-	f.store.mu.Lock()
-	f.store.reserved -= outputFileLimit
-	f.store.mu.Unlock()
 	note := fmt.Sprintf("Full output: read_output {\"id\":%q} (%d bytes retained; expires after 7 days). Add query to search.", f.id, f.written)
 	if f.problem != nil {
 		note += "\nOutput storage warning: " + f.problem.Error()

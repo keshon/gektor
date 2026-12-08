@@ -33,5 +33,11 @@ func (g *Group) Kill(cmd *exec.Cmd) error {
 	return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
 
+// Finish stops remaining group members immediately after Wait.
+func (g *Group) Finish(cmd *exec.Cmd) { _ = g.Kill(cmd) }
+
+// Stop signals the group while the managed command is active.
+func (g *Group) Stop(cmd *exec.Cmd) error { return g.Kill(cmd) }
+
 // Release is a no-op; Unix process groups hold no parent-owned handle.
 func (g *Group) Release() {}

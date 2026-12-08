@@ -24,12 +24,15 @@ func Try(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = lockFile(file)
+	err = TryFile(file)
 	if err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
 	return file, nil
 }
+
+// TryFile locks an open file without waiting. Its caller owns the handle.
+func TryFile(file *os.File) error { return lockFile(file) }
 
 // With runs fn while holding the directory's exclusive lock. It waits for up
 // to five seconds or until ctx is done.

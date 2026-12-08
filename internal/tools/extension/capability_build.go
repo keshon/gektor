@@ -117,10 +117,12 @@ func BuildCapabilities(config CapabilityConfig, dir string) ([]*Capability, func
 		list = append(list, source)
 	}
 	return list, func() {
+		finishes := make([]func(), 0, len(connections))
 		for _, conn := range connections {
-			conn.source.mu.Lock()
-			conn.source.Close()
-			conn.source.mu.Unlock()
+			finishes = append(finishes, conn.source.Disable())
+		}
+		for _, finish := range finishes {
+			finish()
 		}
 	}
 }

@@ -2,14 +2,56 @@ package conversation
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/keshon/gektor/internal/filelock"
 	"github.com/keshon/gektor/internal/llm"
 )
+
+func TestSessionWriterExcludesEditsAndPreservesSavedTurns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), SnapshotFile)
+	writer, err := OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+
+	saved := New([]llm.Message{{Role: llm.RoleUser, Content: "task"}})
+	err = writer.Save(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := func(snapshot *Snapshot) error {
+		snapshot.LaunchProfile = "profile.json"
+		return nil
+	}
+	err = Update(path, edit)
+	if !errors.Is(err, filelock.ErrLocked) {
+		t.Fatalf("concurrent edit error = %v", err)
+	}
+	saved.History = append(saved.History, llm.Message{Role: llm.RoleAssistant, Content: "answer"})
+	err = writer.Save(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = writer.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Update(path, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil || len(got.History) != 2 || got.LaunchProfile != "profile.json" {
+		t.Fatalf("updated snapshot = %+v, error = %v", got, err)
+	}
+}
 
 func TestSnapshotRetainsArchiveAndRoundTripsContext(t *testing.T) {
 	history := []llm.Message{{Role: llm.RoleSystem, Content: "sys"}, {Role: llm.RoleUser, Content: "task"}, {Role: llm.RoleAssistant, Content: "old answer"}, {Role: llm.RoleUser, Content: "old question"}, {Role: llm.RoleAssistant, Content: "latest answer"}}

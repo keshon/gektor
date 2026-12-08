@@ -85,7 +85,7 @@ func checkPackageLayers(t *testing.T, r *repo) {
 		"tui/clipboard":            {},
 		"contentcheck":             {"workspace"},
 		"events":                   {},
-		"conversation":             {"llm"},
+		"conversation":             {"llm", "filelock", "userdirs"},
 		"inbox":                    {"llm"},
 		"agent":                    {"llm", "prompts", "permission", "conversation", "inbox"},
 		"agent/rpc":                {"agent", "events", "permission", "agent/runner", "workspace", "conversation"},
@@ -115,7 +115,7 @@ func checkPackageLayers(t *testing.T, r *repo) {
 	allowed["capabilities/media/apps"] = []string{"process"}
 	allowed["process"] = nil
 	allowed["tools/command"] = []string{"process", "tools/output"}
-	allowed["tools/output"] = []string{"userdirs"}
+	allowed["tools/output"] = []string{"userdirs", "filelock"}
 	allowed["tools/ranking"] = nil
 	for _, feature := range []string{"documents", "files", "images", "media", "social", "ssh"} {
 		base := "capabilities/" + feature

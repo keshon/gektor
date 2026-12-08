@@ -86,15 +86,48 @@ func (s *Store) EnqueueOnce(ctx context.Context, path string, source json.RawMes
 	return j, err
 }
 func (s *Store) Jobs(ctx context.Context) ([]Job, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, record FROM jobs")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	var jobs []Job
-	err := s.control(ctx, func(c *control) error {
-		for _, j := range c.Jobs {
-			jobs = append(jobs, j)
+	for rows.Next() {
+		var id string
+		var raw []byte
+		err = rows.Scan(&id, &raw)
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
+		job, err := decodeJob(id, raw)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, job)
+	}
+	err = rows.Err()
 	sort.Slice(jobs, func(i, j int) bool { return jobs[i].Created.Before(jobs[j].Created) })
 	return jobs, err
+}
+
+// JobForRun finds the linked queue entry without decoding unrelated jobs.
+func (s *Store) JobForRun(ctx context.Context, runID string) (*Job, error) {
+	var id string
+	var raw []byte
+	row := s.db.QueryRowContext(ctx, `SELECT id, record FROM jobs
+		WHERE json_extract(CAST(record AS TEXT), '$.run_id') = ? LIMIT 1`, runID)
+	err := row.Scan(&id, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	job, err := decodeJob(id, raw)
+	if err != nil {
+		return nil, err
+	}
+	return &job, nil
 }
 
 // Job reads one saved job without loading schedules or unrelated recipe snapshots.
@@ -112,8 +145,12 @@ func readJob(row *sql.Row, id string) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
+	return decodeJob(id, raw)
+}
+
+func decodeJob(id string, raw []byte) (Job, error) {
 	var job Job
-	err = json.Unmarshal(raw, &job)
+	err := json.Unmarshal(raw, &job)
 	if err != nil {
 		return Job{}, err
 	}

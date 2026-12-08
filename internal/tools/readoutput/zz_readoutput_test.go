@@ -18,11 +18,11 @@ func TestOutputCanBePagedOnlyByItsSession(t *testing.T) {
 	if !strings.Contains(preview, "read_output") || len(preview) > 2048 {
 		t.Fatal("missing bounded output handle", len(preview))
 	}
-	entries, _ := os.ReadDir(store.Scope())
-	if len(entries) != 1 {
-		t.Fatal(entries)
+	logs, err := filepath.Glob(filepath.Join(store.Scope(), "*.log"))
+	if err != nil || len(logs) != 1 {
+		t.Fatal(logs, err)
 	}
-	id := strings.TrimSuffix(entries[0].Name(), ".log")
+	id := strings.TrimSuffix(filepath.Base(logs[0]), ".log")
 	offset := 0
 	var full strings.Builder
 	for {
@@ -67,18 +67,18 @@ func TestSearchFindsHiddenFailuresAndResumes(t *testing.T) {
 		t.Fatal("the regression must search beyond the visible preview")
 	}
 
-	entries, err := os.ReadDir(store.Scope())
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("expected one saved log: %v, %v", entries, err)
+	logs, err := filepath.Glob(filepath.Join(store.Scope(), "*.log"))
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("expected one saved log: %v, %v", logs, err)
 	}
-	path := filepath.Join(store.Scope(), entries[0].Name())
+	path := logs[0]
 	t.Cleanup(func() {
 		err := os.Remove(path)
 		if err != nil {
 			t.Error(err)
 		}
 	})
-	id := strings.TrimSuffix(entries[0].Name(), ".log")
+	id := strings.TrimSuffix(filepath.Base(path), ".log")
 	args := struct {
 		ID     string `json:"id"`
 		Offset int    `json:"offset"`

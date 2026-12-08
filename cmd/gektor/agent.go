@@ -230,20 +230,17 @@ func persistSwitchedWorkspace(launch launchRequest, root string) error {
 		return nil
 	}
 	path := filepath.Join(launch.directory, conversation.SnapshotFile)
-	snapshot, err := conversation.Load(path)
+	err := conversation.Update(path, func(snapshot *conversation.Snapshot) error {
+		snapshot.Workspace = root
+		_, err := snapshot.ResolveWorkspace()
+		return err
+	})
 	if os.IsNotExist(err) {
 		// A fresh conversation can have a reserved directory but no archive yet.
 		// Its first persistence will record the newly composed workspace.
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	snapshot.Workspace = root
-	if _, err := snapshot.ResolveWorkspace(); err != nil {
-		return err
-	}
-	return snapshot.Save(path)
+	return err
 }
 
 func verificationCommand(command, directory string) func(context.Context) (string, error) {

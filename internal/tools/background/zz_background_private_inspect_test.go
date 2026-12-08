@@ -1,15 +1,42 @@
 package background
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	commandrun "github.com/keshon/gektor/internal/tools/command"
 	tooloutput "github.com/keshon/gektor/internal/tools/output"
 )
+
+func TestStopRetainsExitedProcessWithoutCallingItsGroup(t *testing.T) {
+	procs := New()
+	cmd := exec.Command(os.Args[0], "--literal-args", "done")
+	cmd.Env = append(os.Environ(), "GEKTOR_EXEC_HELPER=1")
+	id, _ := procs.start(t.Context(), cmd)
+	proc := procs.procs[id]
+	select {
+	case <-proc.done:
+	case <-time.After(5 * time.Second):
+		procs.StopAll()
+		t.Fatal("finite command did not finish")
+	}
+	// Any attempt to signal this retired group after Wait panics.
+	proc.cmd = nil
+	err := procs.Stop(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	procs.StopAll()
+	info, output, err := procs.Inspect(id)
+	if err != nil || !info.Exited || info.Stopped || !strings.Contains(output, "done") {
+		t.Fatalf("retired process = %+v, output = %q, err = %v", info, output, err)
+	}
+}
 
 func TestBackgroundManagerSnapshotAndConcurrentStop(t *testing.T) {
 	home := t.TempDir()

@@ -104,6 +104,7 @@ type Config struct {
 
 // Agent owns the state of sequential runs and borrows the services in Config.
 type Agent struct {
+	writer        *conversation.Writer
 	cfg           Config
 	snapshot      conversation.Snapshot
 	checkpointLen int
@@ -175,6 +176,12 @@ func (a *Agent) ToolNames() []string {
 // (absolute paths) to the opening user message for vision-capable
 // backends; imageless runs are unchanged.
 func (a *Agent) Run(ctx context.Context, task string, images ...string) (string, error) {
+	err := a.openWriter()
+	if err != nil {
+		return "", err
+	}
+	defer a.closeWriter()
+
 	history := []llm.Message{
 		{Role: llm.RoleSystem, Content: a.cfg.System},
 		{
@@ -184,7 +191,7 @@ func (a *Agent) Run(ctx context.Context, task string, images ...string) (string,
 		},
 	}
 	// A new conversation can already have tool and browser selections.
-	_, err := a.restoreHistory(nil)
+	_, err = a.restoreHistory(nil)
 	if err != nil {
 		return "", err
 	}
@@ -202,7 +209,12 @@ func (a *Agent) Resume(ctx context.Context, history []llm.Message, note string, 
 }
 
 func (a *Agent) resume(ctx context.Context, history []llm.Message, note llm.Message) (string, error) {
-	var err error
+	err := a.openWriter()
+	if err != nil {
+		return "", err
+	}
+	defer a.closeWriter()
+
 	history, err = a.restoreHistory(history)
 	if err != nil {
 		return "", err
@@ -227,7 +239,12 @@ type ResumeAnswer struct {
 // ResumeWithAnswer closes the pending tool group before appending new user
 // instructions or images. The answer remains a matching role:tool message.
 func (a *Agent) ResumeWithAnswer(ctx context.Context, history []llm.Message, input ResumeAnswer) (string, error) {
-	var err error
+	err := a.openWriter()
+	if err != nil {
+		return "", err
+	}
+	defer a.closeWriter()
+
 	history, err = a.restoreHistory(history)
 	if err != nil {
 		return "", err

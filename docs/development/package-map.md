@@ -164,7 +164,8 @@ other package emits through it. Consumers: `internal/agent/runner`, TUI, RPC.
 ### internal/filelock
 
 Serializes writers with OS-backed file locks. Consumers include
-`internal/memory`, `internal/spend`, `internal/release` and `cmd/eval`.
+`internal/conversation`, `internal/tools/output`, `internal/memory`,
+`internal/spend`, `internal/release` and `cmd/eval`.
 
 ## Local state
 

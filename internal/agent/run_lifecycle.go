@@ -90,7 +90,7 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 			Error:               conversation.FailureText(runErr),
 		}
 		a.snapshot.Runs = append(a.snapshot.Runs, run)
-		err := a.snapshot.Save(a.cfg.StateFile)
+		err := a.writeSnapshot()
 		if err != nil {
 			a.report.Warnings = append(a.report.Warnings, "run boundary persistence failed: "+err.Error())
 		}

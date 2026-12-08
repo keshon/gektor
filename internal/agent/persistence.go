@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -50,7 +52,28 @@ func (a *Agent) persistState() error {
 	if a.cfg.Browser != nil {
 		a.snapshot.Browser = a.cfg.Browser.Reference()
 	}
-	return a.snapshot.Save(a.cfg.StateFile)
+	return a.writeSnapshot()
+}
+
+func (a *Agent) openWriter() error {
+	writer, err := conversation.OpenWriter(a.cfg.StateFile)
+	if err != nil {
+		return err
+	}
+	a.writer = writer
+	return nil
+}
+
+func (a *Agent) closeWriter() {
+	_ = a.writer.Close() // Checkpoint errors are reported by writeSnapshot.
+	a.writer = nil
+}
+
+func (a *Agent) writeSnapshot() error {
+	if a.writer == nil {
+		return a.snapshot.Save(a.cfg.StateFile)
+	}
+	return a.writer.Save(a.snapshot)
 }
 
 func (a *Agent) restoreHistory(history []llm.Message) ([]llm.Message, error) {
@@ -62,6 +85,8 @@ func (a *Agent) restoreHistory(history []llm.Message) ([]llm.Message, error) {
 			a.snapshot.LaunchProfile = s.LaunchProfile
 			if sameHistory(history, s.History) || sameHistory(history, s.Context()) {
 				a.snapshot = s
+			} else if a.writer != nil && len(s.History) != 0 {
+				return nil, fmt.Errorf("saved session changed; reopen it before continuing")
 			}
 			// A draft can save tool selections before it has a conversation.
 			// Established sessions change attachment only by explicit selection.
@@ -94,9 +119,18 @@ func (a *Agent) restoreHistory(history []llm.Message) ([]llm.Message, error) {
 
 func sameHistory(a, b []llm.Message) bool {
 	if len(a) > 0 && len(b) > 0 && a[0].Role == llm.RoleSystem && b[0].Role == llm.RoleSystem {
-		return reflect.DeepEqual(a[1:], b[1:])
+		a, b = a[1:], b[1:]
 	}
-	return reflect.DeepEqual(a, b)
+	if reflect.DeepEqual(a, b) {
+		return true
+	}
+	if len(a) != len(b) {
+		return false
+	}
+	// Writing a snapshot indents embedded tool arguments and provider JSON.
+	left, leftErr := json.Marshal(a)
+	right, rightErr := json.Marshal(b)
+	return leftErr == nil && rightErr == nil && bytes.Equal(left, right)
 }
 
 func (a *Agent) captureHistory(history []llm.Message) {

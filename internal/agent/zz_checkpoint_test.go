@@ -16,6 +16,27 @@ import (
 	"github.com/keshon/gektor/internal/llm/chatcompletions"
 )
 
+func TestResumeRejectsStaleHistoryBeforeCallingModel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), conversation.SnapshotFile)
+	stale := []llm.Message{{Role: llm.RoleUser, Content: "task"}}
+	latest := append(slices.Clone(stale), llm.Message{Role: llm.RoleAssistant, Content: "new answer"})
+	err := conversation.WriteSnapshot(path, latest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := &stubClient{}
+	a := New(Config{Client: client, StateFile: path})
+	_, err = a.Resume(t.Context(), stale, "continue")
+	if err == nil || !strings.Contains(err.Error(), "saved session changed") || client.calls != 0 {
+		t.Fatalf("resume error = %v, model calls = %d", err, client.calls)
+	}
+	saved, err := conversation.ReadHistory(path)
+	if err != nil || len(saved) != 2 || saved[1].Content != "new answer" {
+		t.Fatalf("saved history = %+v, error = %v", saved, err)
+	}
+}
+
 func TestCheckpointKeepsSavedProfileAttachment(t *testing.T) {
 	history := []llm.Message{{Role: llm.RoleUser, Content: "task"}}
 	for _, tc := range []struct {
