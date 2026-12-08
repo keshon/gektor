@@ -48,7 +48,7 @@ type Config struct {
 	MaxToolCalls int
 	// RunTimeout includes work and a short tool-free closing phase. Zero disables it.
 	RunTimeout       time.Duration
-	CompactKeepSteps int
+	CompactKeepSteps int // Optional group cap. Negative disables threshold compaction.
 	CompactAtPercent int
 
 	// Tools and policy.
@@ -137,9 +137,6 @@ func New(cfg Config) *Agent {
 		cfg.MaxTokens = 8192
 	}
 
-	if cfg.CompactKeepSteps == 0 {
-		cfg.CompactKeepSteps = DefaultCompactKeepSteps
-	}
 	if cfg.CompactAtPercent == 0 {
 		cfg.CompactAtPercent = defaultCompactAtPercent
 	}

@@ -350,6 +350,16 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 		if reporter != nil {
 			effectMutations, effectPaths = reporter.Effects(entry.content)
 		}
+		var changedPaths []string
+		if entry.executed && !entry.withheld && entry.err == nil && a.callMutates(call) {
+			args := parseToolArguments(call.Arguments)
+			changedPaths = args.changedPaths()
+		}
+		for _, path := range effectPaths {
+			if !slices.Contains(changedPaths, path) {
+				changedPaths = append(changedPaths, path)
+			}
+		}
 
 		content := entry.content
 		if entry.err != nil {
@@ -362,8 +372,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 				// Embedders may omit the workspace observer.
 				if a.callMutates(call) {
 					st.mutationCount++
-					args := parseToolArguments(call.Arguments)
-					st.addPaths(args.changedPaths())
+					st.addPaths(changedPaths)
 				}
 			}
 		}
@@ -406,7 +415,7 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 				Content:      content,
 				ToolFailed:   &failed,
 				ToolStatus:   status,
-				ChangedPaths: slices.Clone(effectPaths),
+				ChangedPaths: changedPaths,
 			}
 			if entry.executed && !failed && a.cfg.Catalog != nil {
 				activator := a.cfg.Tools.CatalogActivatorOf(call.Name)

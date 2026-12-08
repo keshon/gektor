@@ -143,6 +143,46 @@ func TestCheckpointEvidenceNeverInfersUnknownExecutionSuccess(t *testing.T) {
 	}
 }
 
+func TestCheckpointKeepsRecordedChangesAndChecksThroughReadNoise(t *testing.T) {
+	const summary = `{"goal":"task","decisions":[],"completed":[],"remaining":[],"evidence":[]}`
+	client := &repeatSeqClient{responses: []llm.ChatResponse{say(summary)}}
+	a := New(Config{Client: client, ContextLimit: 16000, MaxTokens: 1024})
+	history := historyWithSteps(0)
+	failed := true
+	history = append(history,
+		llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
+			{ID: "check", Name: "run_program", Arguments: json.RawMessage(`{"program":"go","args":["test","./..."]}`)},
+		}},
+		llm.Message{Role: llm.RoleTool, ToolCallID: "check", ToolFailed: &failed, Content: "FAIL missing route"},
+		llm.Message{Role: llm.RoleAssistant, Content: "edit"},
+		llm.Message{Role: llm.RoleTool, ChangedPaths: []string{"routes,new.go"}, Content: "edited"},
+	)
+	for range 8 {
+		history = append(history, assistantStep("read")...)
+	}
+	a.snapshot = conversation.New(history)
+	a.snapshot.Runs = []conversation.Run{{
+		Start: 1, End: 6, ChangedPaths: []string{"measured.go"},
+		VerificationReceipt: &conversation.VerificationReceipt{
+			Disposition: conversation.VerificationFailed, Command: "go vet ./...", Output: "unused import",
+		},
+	}}
+	projected, err := retainArchivedInstructions(a.snapshot, compactHistory(history, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err = a.checkpoint(t.Context(), history, projected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _, _ := strings.Cut(client.reqs[0].Messages[1].Content, "\nSession excerpts")
+	for _, want := range []string{"routes,new.go", "measured.go", "unused import", "FAIL missing route"} {
+		if !strings.Contains(req, want) || !strings.Contains(projected[2].Content, want) {
+			t.Errorf("missing %q from checkpoint input or output", want)
+		}
+	}
+}
+
 // Opt-in semantic smoke test against the operator's local model. Deterministic
 // tests above establish harness guarantees; this checks one model's summaries.
 func TestCheckpointContinuityLive(t *testing.T) {

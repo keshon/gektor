@@ -61,7 +61,7 @@ func (a *Agent) compactionCooldown() int {
 // may run again later in a long run, bounded by compactionCooldown; an
 // unchanged history stops it from repeating to no effect.
 func (a *Agent) maybeCompact(ctx context.Context, history *[]llm.Message, usage llm.Usage, st *runState) bool {
-	if a.cfg.ContextLimit <= 0 || a.cfg.CompactKeepSteps <= 0 || usage.PromptTokens <= 0 {
+	if a.cfg.ContextLimit <= 0 || a.cfg.CompactKeepSteps < 0 || usage.PromptTokens <= 0 {
 		return false
 	}
 	if usage.PromptTokens*100/a.cfg.ContextLimit < a.cfg.CompactAtPercent {
@@ -77,14 +77,9 @@ func (a *Agent) maybeCompact(ctx context.Context, history *[]llm.Message, usage 
 	if st.lastCompactTokens > 0 && usage.PromptTokens < a.cfg.ContextLimit-256 && usage.PromptTokens < st.lastCompactTokens+a.compactionCooldown() {
 		return false
 	}
-	compacted := compactHistory(*history, a.cfg.CompactKeepSteps)
-	// A few large results can exceed the window before eight groups exist.
-	// Reduce the retained tail only when its estimate is already at the limit.
 	inputBudget := a.compactInputBudget()
-	for keep := a.cfg.CompactKeepSteps / 2; keep > 0 && llm.EstimatePromptTokens(a.modelRequest(compacted)) > inputBudget; keep /= 2 {
-		compacted = compactHistory(*history, keep)
-	}
-	if len(compacted) >= len(*history) {
+	compacted := a.compactRecent(*history, false)
+	if !compactionChanged(*history, compacted) {
 		return false
 	}
 	a.captureHistory(*history)
@@ -102,6 +97,48 @@ func (a *Agent) maybeCompact(ctx context.Context, history *[]llm.Message, usage 
 		a.notifyNudge(NudgeCompact, compacted[2].Content)
 	}
 	return true
+}
+
+func compactionChanged(previous, next []llm.Message) bool {
+	return len(next) < len(previous) || len(next) == len(previous) &&
+		len(next) > 2 && next[2].Content != previous[2].Content
+}
+
+// Keep a bounded recent tail even when the model offers a much larger window.
+const compactRecentTokens = 20000
+
+func (a *Agent) compactRecent(history []llm.Message, overflow bool) []llm.Message {
+	if len(history) <= 2 {
+		return history
+	}
+	facts, rest := splitNotice(history[2:])
+	groups := stepGroups(rest)
+	keep := len(groups)
+	target := compactRecentTokens
+	if a.cfg.ContextLimit > 0 {
+		target = min(target, max(1, a.compactInputBudget()/2))
+	}
+	if overflow {
+		target = max(1, target/2)
+		keep = max(0, keep-1)
+	}
+	if limit := a.cfg.CompactKeepSteps; limit > 0 {
+		if overflow {
+			limit = max(1, limit/2)
+		}
+		keep = min(keep, limit)
+	}
+
+	cut := len(groups)
+	for cut > len(groups)-keep {
+		cost := llm.EstimatePromptTokens(llm.ChatRequest{Messages: groups[cut-1]})
+		if cost > target {
+			break
+		}
+		target -= cost
+		cut--
+	}
+	return compactGroups(history, facts, groups, cut)
 }
 
 func (a *Agent) compactInputBudget() int {

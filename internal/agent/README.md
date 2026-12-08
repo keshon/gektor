@@ -22,6 +22,9 @@ sessions through these owners.
    and `capability_prompt.go`. `compact.go` holds the whole compaction pipeline:
    when to compact, response token headroom, complete history-group selection,
    carried extractive facts, and the explicit `/compact` entry point.
+   Automatic compaction and overflow recovery size the recent tail by estimated
+   tokens. Checkpoints carry recorded changed paths and verification receipts
+   alongside archive references for command results.
    `checkpoint.go` handles model-produced checkpoints separately.
 5. For persistence and continuation, read `persistence.go`, `questions.go` (which also
    owns the ask_user budget), `inbox.go`, and `suspend.go`.
