@@ -53,6 +53,14 @@ func TestSaveDeduplicatesAndRejectsLongEntries(t *testing.T) {
 			t.Fatalf("unexpected save receipt: %s", result)
 		}
 	}
+	atLimit, err := json.Marshal(map[string]string{"text": strings.Repeat("界", memory.MaxTextRunes)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tool.Run(t.Context(), atLimit)
+	if err != nil {
+		t.Fatalf("agent-facing guidance blocked the accepted limit: %v", err)
+	}
 	long, err := json.Marshal(map[string]string{"text": strings.Repeat("界", memory.MaxTextRunes+1)})
 	if err != nil {
 		t.Fatal(err)

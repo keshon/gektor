@@ -28,7 +28,7 @@ func (Update) Description() string {
 	return "Correct a fact by ID and revision. On conflict, refresh by ID and retry the update."
 }
 func (Update) Schema() json.RawMessage {
-	return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"text":{"type":"string","minLength":1,"maxLength":%d}},"required":["id","revision","text"],"additionalProperties":false}`, memory.MaxTextRunes))
+	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"text":` + memoryTextSchema + `},"required":["id","revision","text"],"additionalProperties":false}`)
 }
 
 func (t Update) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -38,8 +38,11 @@ func (t Update) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if in.ID == "" || in.Revision < 1 || in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
-		return "", fmt.Errorf("provide the memory ID, current revision, and text of 1–%d characters", memory.MaxTextRunes)
+	if in.ID == "" || in.Revision < 1 {
+		return "", fmt.Errorf("provide the memory ID and current revision")
+	}
+	if in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
+		return "", fmt.Errorf("use nonempty memory text of at most 500 characters")
 	}
 	t.Edits.reject(in.ID, in.Text)
 	directory := t.Directory

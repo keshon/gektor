@@ -45,7 +45,7 @@ func TestMemoryEditConflictCanBeRefreshedWithoutCreatingDuplicate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	replacement := "Account tag is indigo. " + strings.Repeat("界", 700)
+	replacement := "Account tag is indigo. " + strings.Repeat("界", 557)
 	state := filepath.Join(t.TempDir(), conversation.SnapshotFile)
 	call := func(id, tool string, fields map[string]any) llm.ChatResponse {
 		t.Helper()

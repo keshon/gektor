@@ -21,7 +21,7 @@ type Scope string
 const (
 	User          Scope = "user"
 	Project       Scope = "project"
-	MaxTextRunes        = 2000
+	MaxTextRunes        = 600
 	DefaultBudget       = 6000
 )
 

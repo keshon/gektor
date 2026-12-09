@@ -16,13 +16,15 @@ type Save struct {
 	Edits                    *PendingEdits
 }
 
+const memoryTextSchema = `{"type":"string","minLength":1,"description":"Use at most 500 characters."}`
+
 func (Save) Name() string         { return "memory_save" }
 func (Save) Mode() agent.ToolMode { return agent.Exclusive }
 func (Save) Description() string {
 	return "Save one concise durable fact. Never save secrets, transient state, or guesses. Use memory_update for corrections, including after a conflict. Report what was saved."
 }
 func (Save) Schema() json.RawMessage {
-	return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":%d}},"required":["text"],"additionalProperties":false}`, memory.MaxTextRunes))
+	return json.RawMessage(`{"type":"object","properties":{"text":` + memoryTextSchema + `},"required":["text"],"additionalProperties":false}`)
 }
 
 func (t Save) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -33,7 +35,7 @@ func (t Save) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
-		return "", fmt.Errorf("memory text must contain 1–%d characters", memory.MaxTextRunes)
+		return "", fmt.Errorf("use nonempty memory text of at most 500 characters")
 	}
 	if err = ctx.Err(); err != nil {
 		return "", err

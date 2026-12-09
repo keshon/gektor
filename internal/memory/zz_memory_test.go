@@ -60,6 +60,44 @@ func TestRecallRendersSameSelectionAcrossQueries(t *testing.T) {
 	}
 }
 
+func TestMemoryWriteLimitKeepsOlderLongEntriesReadable(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldText := strings.Repeat("界", MaxTextRunes+1)
+	atLimit := strings.Repeat("界", MaxTextRunes)
+	entry, _, err := store.Add(t.Context(), "", Input{Scope: User, Text: atLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Entries[0].Text = oldText
+	err = store.write(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := store.List(t.Context(), "", "")
+	if err != nil || len(entries) != 1 || entries[0].Text != oldText {
+		t.Fatalf("older entry was lost: %v", err)
+	}
+	_, _, err = store.Add(t.Context(), "", Input{Scope: User, Text: oldText})
+	if err == nil {
+		t.Fatal("accepted a new entry above the write limit")
+	}
+	_, err = store.Update(t.Context(), "", entry.ID, entry.Revision, Input{Scope: User, Text: oldText})
+	if err == nil {
+		t.Fatal("accepted an edit above the write limit")
+	}
+	updated, err := store.Update(t.Context(), "", entry.ID, entry.Revision, Input{Scope: User, Text: atLimit})
+	if err != nil || updated.Text != atLimit {
+		t.Fatalf("could not shorten the older entry: %v", err)
+	}
+}
+
 func TestPersistenceScopesAndRevisions(t *testing.T) {
 	dir, projectA, projectB := t.TempDir(), t.TempDir(), t.TempDir()
 	store, err := Open(dir)
@@ -201,7 +239,7 @@ func TestSnapshotBoundedWholeEntriesAndLocalSearch(t *testing.T) {
 	}
 
 	ctx := t.Context()
-	for _, text := range []string{strings.Repeat("界", 1000), "Tiny useful fact", "Another fact"} {
+	for _, text := range []string{strings.Repeat("界", MaxTextRunes), "Tiny useful fact", "Another fact"} {
 		_, _, err = store.Add(ctx, "", Input{Scope: User, Text: text})
 		if err != nil {
 			t.Fatal(err)

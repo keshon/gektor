@@ -173,8 +173,7 @@ The Agent can save a durable fact on its own. New turns recall relevant facts
 with their IDs and revisions. When `memory_update` finds a newer revision,
 the Agent can refresh that entry with `memory_search` by exact ID and retry
 the update. Gektor blocks saving the failed replacement as a new entry in the
-same session. Keep facts concise. Saves and updates accept up to 2,000 Unicode
-characters.
+same session. New and updated facts accept up to 600 Unicode characters.
 
 Automatic recall reflects edits and deletions on the next turn. Deleting a
 memory leaves the original conversation intact. Current instructions and

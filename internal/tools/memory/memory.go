@@ -38,7 +38,7 @@ type recalledEntry struct {
 	Revision int64  `json:"revision"`
 }
 
-// Escaped control characters can make one valid 2000-rune entry exceed the
+// Escaped control characters and older long entries can exceed the
 // startup snapshot budget. Search must still return it whole and advance.
 const searchBudget = 16 * 1024
 

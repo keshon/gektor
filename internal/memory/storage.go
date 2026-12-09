@@ -192,6 +192,8 @@ func (s storeState) validate() error {
 		paths[project.Path] = true
 	}
 
+	// Existing stores can contain longer entries from the previous write limit.
+	const maxStoredTextRunes = 2000
 	ids := make(map[string]bool, len(s.Entries))
 	active := make(map[string]bool, len(s.Entries))
 	for _, entry := range s.Entries {
@@ -203,7 +205,7 @@ func (s storeState) validate() error {
 		if entry.Scope != User && entry.Scope != Project {
 			return fmt.Errorf("invalid memory scope %q", entry.Scope)
 		}
-		if entry.Text == "" || !utf8.ValidString(entry.Text) || utf8.RuneCountInString(entry.Text) > MaxTextRunes || strings.ContainsRune(entry.Text, 0) {
+		if entry.Text == "" || !utf8.ValidString(entry.Text) || utf8.RuneCountInString(entry.Text) > maxStoredTextRunes || strings.ContainsRune(entry.Text, 0) {
 			return fmt.Errorf("invalid memory text")
 		}
 		if entry.Created.IsZero() || entry.Updated.IsZero() || entry.Revision < 1 {
