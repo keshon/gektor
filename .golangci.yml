@@ -1,7 +1,6 @@
 # Project lint configuration for GEKTOR.
 #
-# Scope: cmd/ and internal/ — the same trees go vet and go build cover in
-# cmd/build (check mode) and CI. pkg/ is public and follows its own rules.
+# Local and CI lint cover cmd/ and internal/. Public pkg/ checks run separately.
 #
 # Conservative by design: enable a linter, run it, fix or justify the
 # findings before widening the set. The list grows when a finding earns it,
@@ -21,11 +20,6 @@ linters:
     - noctx       # outbound requests without a context
     - rowserrcheck # sql.Rows.Err must be checked
   settings:
-    unused:
-      # Test helpers (fakeMCPServer, scriptClient, clickHit, ...) are part of
-      # a table's vocabulary even when one case stops calling them. The check
-      # stays for production code, where an unused function is dead weight.
-      tests: true
     errorlint:
       # fmt.Errorf wrapping is fine; the point is that errors.Is/As work.
       errorf: false
@@ -45,7 +39,6 @@ linters:
           - noctx
           - bodyclose
           - errorlint
-          - gofmt
       # zz_ files are fixtures and harness helpers: they build synthetic
       # servers, stub clients and recorded payloads. The production lint
       # bar (no unchecked errors, always a context) does not apply to them,
@@ -64,143 +57,454 @@ linters:
       - text: "QF1"
         linters:
           - staticcheck
-      # --- Known-backlog baseline -------------------------------------
-      # Recorded so CI stays green while the findings are fixed, and so a
-      # new occurrence of the same issue still fails. Remove entries as
-      # they are fixed; do not add paths beyond this list without a reason
-      # stated in review.
-      #
-      # Baseline recorded 2026-12-09 from golangci-lint v2.12.2 on
-      # ./cmd/... ./internal/. Biggest groups:
-      #   - noctx x24: workflow/store SQL calls without Context variants
-      #     (artifacts, callbacks, publication, runs, sqlite, store), eval
-      #     exec.Command, openai oauth net.Listen, workflow api server Listen.
-      #   - errcheck x20: unchecked windows.LocalFree/CloseHandle, tx.Rollback
-      #     in defer paths, credentials.Delete, fmt.Sscanf in eval delegation.
-      #   - unused x9: dead TUI helpers (renderBox, popupRow, noticeStyles,
-      #     graphStyles, rawHeaderItems, dialogScrollbarMouse, inspectConnection,
-      #     truncate) and one unused contract field.
-      #   - staticcheck x7: deprecated tar.TypeRegA/SetModTime, capitalized
-      #     error strings in web search, one loop-to-append, one dead assignment.
-      #   - errorlint x6, ineffassign x3, gofmt x3, bodyclose x1: small fixes.
-      # Fix order suggestion: gofmt (mechanical) -> bodyclose/errorlint (real
-      # bugs) -> noctx SQL (mechanical, touches store) -> errcheck -> dead code.
-      - path: internal/workflow/store/.*\.go$
+      # --- Known-backlog baseline ---
+      # Each rule matches one existing diagnostic and source line. Remove it
+      # when fixing the underlying finding. Generated from Windows and Linux
+      # runs of v2.12.2 with both issue limits disabled.
+      - path: "^cmd/eval/delegation\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `fmt\\.Sscanf` is not checked$"
+        source: "^\\s*fmt\\.Sscanf\\(line, \"elapsed_ms: %d\", &m\\.ElapsedMS\\)\\s*$"
+      - path: "^cmd/eval/delegation\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `fmt\\.Sscanf` is not checked$"
+        source: "^\\s*fmt\\.Sscanf\\(line, \"steps: %d/%d\", &m\\.Steps, &m\\.MaxSteps\\)\\s*$"
+      - path: "^cmd/eval/delegation\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `fmt\\.Sscanf` is not checked$"
+        source: "^\\s*fmt\\.Sscanf\\(line, \"tokens: prompt=%d completion=%d cached=%d estimated=%t\", &m\\.PromptTokens, &m\\.CompletionTokens, &m\\.CachedTokens, &m\\.Estimated\\)\\s*$"
+      - path: "^cmd/eval/metadata\\.go$"
         linters: [noctx]
-      - path: cmd/eval/(metadata|source)\.go$
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*if revision, err := exec\\.Command\\(\"git\", \"rev-parse\", \"HEAD\"\\)\\.Output\\(\\); err == nil \\{\\s*$"
+      - path: "^cmd/eval/metadata\\.go$"
         linters: [noctx]
-      - path: internal/providers/openai/oauth\.go$
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*if status, err := exec\\.Command\\(\"git\", \"status\", \"--porcelain\", \"--untracked-files=normal\"\\)\\.Output\\(\\); err == nil \\{\\s*$"
+      - path: "^cmd/eval/source\\.go$"
         linters: [noctx]
-      - path: cmd/gektor/auth\.go$
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*files, err := exec\\.Command\\(\"git\", \"-C\", strings\\.TrimSpace\\(string\\(root\\)\\), \"ls-files\", \"-z\", \"--cached\", \"--others\", \"--exclude-standard\"\\)\\.Output\\(\\)\\s*$"
+      - path: "^cmd/eval/source\\.go$"
         linters: [noctx]
-      - path: internal/workflow/api/server\.go$
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*root, err := exec\\.Command\\(\"git\", \"rev-parse\", \"--show-toplevel\"\\)\\.Output\\(\\)\\s*$"
+      - path: "^cmd/gektor/auth\\.go$"
         linters: [noctx]
-      - path: internal/credentials/protect_windows\.go$
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*cmd = exec\\.Command\\(\"open\", url\\)\\s*$"
+      - path: "^cmd/gektor/auth\\.go$"
+        linters: [noctx]
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*cmd = exec\\.Command\\(\"rundll32\", \"url\\.dll,FileProtocolHandler\", url\\)\\s*$"
+      - path: "^cmd/gektor/auth\\.go$"
+        linters: [noctx]
+        text: "^os/exec\\.Command must not be called\\. use os/exec\\.CommandContext$"
+        source: "^\\s*cmd = exec\\.Command\\(\"xdg-open\", url\\)\\s*$"
+      - path: "^cmd/release/main\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err == flag\\.ErrHelp \\{\\s*$"
+      - path: "^internal/capabilities/documents/docx\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if e == io\\.EOF \\{\\s*$"
+      - path: "^internal/capabilities/documents/office\\.go$"
+        linters: [staticcheck]
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Office XML exceeds 16 MiB budget or is not a regular part\"\\)\\s*$"
+      - path: "^internal/capabilities/documents/office\\.go$"
+        linters: [staticcheck]
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Office XML exceeds 16 MiB budget\"\\)\\s*$"
+      - path: "^internal/capabilities/documents/office\\.go$"
+        linters: [staticcheck]
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Office ZIP exceeds 10000 entries\"\\)\\s*$"
+      - path: "^internal/capabilities/documents/office\\.go$"
+        linters: [staticcheck]
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Office ZIP metadata exceeds limit\"\\)\\s*$"
+      - path: "^internal/capabilities/documents/xlsx\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if e == io\\.EOF \\{\\s*$"
+      - path: "^internal/capabilities/files/archive_formats\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if e == io\\.EOF \\{\\s*$"
+      - path: "^internal/capabilities/files/archive_formats\\.go$"
+        linters: [staticcheck]
+        text: "^SA1019: tar\\.TypeRegA has been deprecated since Go 1\\.11 and an alternative has been available since Go 1\\.1: Use TypeReg instead\\. $"
+        source: "^\\s*special := h\\.Typeflag != tar\\.TypeReg && h\\.Typeflag != tar\\.TypeRegA && !directory\\s*$"
+      - path: "^internal/capabilities/images/contract/contract\\.go$"
+        linters: [unused]
+        text: "^field output is unused$"
+        source: "^\\s*output      string\\s*$"
+      - path: "^internal/config/json\\.go$"
+        linters: [errorlint]
+        text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err != io\\.EOF \\{\\s*$"
+      - path: "^internal/credentials/protect_windows\\.go$"
         linters: [errcheck]
-      - path: internal/providers/openai/store_windows\.go$
-        linters: [errcheck]
-      - path: internal/process/group_windows\.go$
-        linters: [errcheck]
-      - path: internal/tui/clipboard/read_windows\.go$
-        linters: [errcheck]
-      - path: internal/mcpmanager/mcpmanager\.go$
-        linters: [errcheck]
-      - path: internal/tools/files/read\.go$
-        linters: [errcheck]
-      - path: internal/workflow/credentials/credentials\.go$
-        linters: [errcheck]
-      - path: internal/workflow/nodes/model/model\.go$
-        linters: [errcheck]
-      - path: cmd/eval/delegation\.go$
-        linters: [errcheck]
-      - path: internal/workflow/store/.*\.go$
-        linters: [errcheck]
-      - path: internal/httptransport/proxy\.go$
+        text: "^Error return value of `windows\\.LocalFree` is not checked$"
+        source: "^\\s*defer windows\\.LocalFree\\(windows\\.Handle\\(unsafe\\.Pointer\\(output\\.Data\\)\\)\\)\\s*$"
+      - path: "^internal/httptransport/proxy\\.go$"
         linters: [bodyclose]
-      - path: internal/mcpmanager/zz_bindings_test\.go$
+        text: "^response body must be closed$"
+        source: "^\\s*response, err := http\\.ReadResponse\\(reader, req\\)\\s*$"
+      - path: "^internal/mcpmanager/mcpmanager\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `m\\.credentials\\.Delete` is not checked$"
+        source: "^\\s*m\\.credentials\\.Delete\\(r\\)\\s*$"
+      - path: "^internal/process/group_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `windows\\.CloseHandle` is not checked$"
+        source: "^\\s*defer windows\\.CloseHandle\\(h\\)\\s*$"
+      - path: "^internal/process/group_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `windows\\.CloseHandle` is not checked$"
+        source: "^\\s*windows\\.CloseHandle\\(g\\.job\\)\\s*$"
+      - path: "^internal/process/group_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `windows\\.CloseHandle` is not checked$"
+        source: "^\\s*windows\\.CloseHandle\\(job\\)\\s*$"
+      - path: "^internal/providers/openai/oauth\\.go$"
+        linters: [noctx]
+        text: "^net\\.Listen must not be called\\. use \\(\\*net\\.ListenConfig\\)\\.Listen$"
+        source: "^\\s*listener, err := net\\.Listen\\(\"tcp4\", \"127\\.0\\.0\\.1:0\"\\)\\s*$"
+      - path: "^internal/providers/openai/store_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `windows\\.LocalFree` is not checked$"
+        source: "^\\s*defer windows\\.LocalFree\\(windows\\.Handle\\(unsafe\\.Pointer\\(output\\.Data\\)\\)\\)\\s*$"
+      - path: "^internal/providers/openai/store_windows\\.go$"
         linters: [errorlint]
-      - path: internal/tools/memory/zz_memory_test\.go$
-        linters: [errorlint]
-      - path: internal/capabilities/documents/(docx|xlsx)\.go$
-        linters: [errorlint]
-      - path: internal/providers/openai/store_windows\.go$
-        linters: [errorlint]
-      - path: internal/workflow/credentials/credentials\.go$
-        linters: [errorlint]
-      - path: internal/workflow/store/callbacks\.go$
-        linters: [errorlint]
-      - path: cmd/release/main\.go$
-        linters: [errorlint]
-      - path: internal/tools/command/zz_native_test\.go$
-        linters: [errorlint]
-      - path: internal/tools/files/utf16\.go$
-        linters: [errorlint]
-      - path: internal/agent/runner/zz_session_test\.go$
-        linters: [errorlint]
-      - path: internal/capabilities/files/archive_formats\.go$
-        linters: [errorlint]
-      - path: internal/llm/responses/zz_responses_test\.go$
-        linters: [errorlint]
-      - path: internal/tui/zz_console_windows_test\.go$
-        linters: [errorlint]
-      - path: internal/config/json\.go$
-        linters: [errorlint]
-      - path: internal/workflow/api/callbacks\.go$
-        linters: [errorlint]
-      - path: internal/tui/agent/suggestions\.go$
-        linters: [errorlint]
-      - path: internal/tui/agent/zz_session_copy_test\.go$
-        linters: [errorlint]
-      - path: internal/workflow/api/server\.go$
-        linters: [errorlint]
-      - path: internal/workflow/nodes/http/zz_request_test\.go$
-        linters: [errorlint]
-      - path: internal/tui/agent/snippets\.go$
-        linters: [ineffassign]
-      - path: internal/tui/tools\.go$
-        linters: [ineffassign]
-      - path: internal/tui/workflow/view\.go$
-        linters: [ineffassign]
-      - path: cmd/eval/backend\.go$
-        linters: [gofmt]
-      - path: internal/tools/documents/documents\.go$
-        linters: [gofmt]
-      - path: internal/workflow/nodes/workflow/zz_join_test\.go$
-        linters: [gofmt]
-      - path: internal/providers/koboldcpp/zz_inspection_test\.go$
-        linters: [gofmt]
-      - path: internal/workflow/credentials/zz_store_test\.go$
-        linters: [gofmt]
-      - path: internal/workflow/store/jobs\.go$
-        linters: [gofmt]
-      - path: internal/mcpmanager/zz_(bindings|manager)_test\.go$
-        linters: [gofmt]
-      - path: internal/providers/llamacpp/zz_inspection_test\.go$
-        linters: [gofmt]
-      - path: internal/providers/openai/.*\.go$
-        linters: [gofmt]
-      - path: internal/capabilities/files/archive_formats\.go$
+        text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err != windows\\.ERROR_LOCK_VIOLATION \\{\\s*$"
+      - path: "^internal/release/archive\\.go$"
         linters: [staticcheck]
-      - path: internal/release/archive\.go$
+        text: "^SA1019: header\\.SetModTime has been deprecated since Go 1\\.10: Use \\[Modified\\] instead\\. $"
+        source: "^\\s*header\\.SetModTime\\(timestamp\\)\\s*$"
+      - path: "^internal/tools/files/read\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `r\\.Discard` is not checked$"
+        source: "^\\s*r\\.Discard\\(2\\)\\s*$"
+      - path: "^internal/tools/files/utf16\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err == io\\.EOF && written > 0 \\{\\s*$"
+      - path: "^internal/tools/files/utf16\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err == io\\.EOF \\{\\s*$"
+      - path: "^internal/tools/web/search_bing\\.go$"
         linters: [staticcheck]
-      - path: internal/tools/web/search_(bing|brave|wikipedia)\.go$
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Bing search returned HTTP %d\", resp\\.StatusCode\\)\\s*$"
+      - path: "^internal/tools/web/search_brave\\.go$"
         linters: [staticcheck]
-      - path: internal/tui/agent/agent\.go$
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return \"\", resp\\.StatusCode, fmt\\.Errorf\\(\"Brave search returned HTTP %d\", resp\\.StatusCode\\)\\s*$"
+      - path: "^internal/tools/web/search_wikipedia\\.go$"
         linters: [staticcheck]
-      - path: internal/tui/agent/tools\.go$
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Wikipedia search API error: %q\", response\\.Error\\.Code\\)\\s*$"
+      - path: "^internal/tools/web/search_wikipedia\\.go$"
         linters: [staticcheck]
-      - path: internal/capabilities/documents/office\.go$
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Wikipedia search response exceeds 256 KiB\"\\)\\s*$"
+      - path: "^internal/tools/web/search_wikipedia\\.go$"
         linters: [staticcheck]
-      - path: internal/tui/workflow/view\.go$
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Wikipedia search response is missing results\"\\)\\s*$"
+      - path: "^internal/tools/web/search_wikipedia\\.go$"
         linters: [staticcheck]
-      - path: internal/tui/agent/session_open\.go$
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Wikipedia search returned HTTP %d\", resp\\.StatusCode\\)\\s*$"
+      - path: "^internal/tui/agent/agent\\.go$"
         linters: [staticcheck]
-      - path: internal/capabilities/images/contract/contract\.go$
+        text: "^S1011: should replace loop with m\\.policyDetails = append\\(m\\.policyDetails, cfg\\.Env\\.Policy\\.Rules\\.\\.\\.\\)$"
+        source: "^\\s*for _, rule := range cfg\\.Env\\.Policy\\.Rules \\{\\s*$"
+      - path: "^internal/tui/agent/dialog\\.go$"
         linters: [unused]
-      - path: internal/tui/agent/(dialog|header|mouse|session_edit|styles)\.go$
+        text: "^func renderBox is unused$"
+        source: "^\\s*func renderBox\\(rows \\[\\]string, availW, availH int\\) string \\{\\s*$"
+      - path: "^internal/tui/agent/header\\.go$"
         linters: [unused]
-      - path: internal/tui/workflow/text\.go$
+        text: "^func \\(\\*Model\\)\\.rawHeaderItems is unused$"
+        source: "^\\s*func \\(m \\*Model\\) rawHeaderItems\\(\\) \\[\\]screen\\.MenuItem \\{\\s*$"
+      - path: "^internal/tui/agent/mouse\\.go$"
         linters: [unused]
+        text: "^func \\(\\*Model\\)\\.dialogScrollbarMouse is unused$"
+        source: "^\\s*func \\(m \\*Model\\) dialogScrollbarMouse\\(msg tea\\.MouseMsg\\) bool \\{\\s*$"
+      - path: "^internal/tui/agent/session_edit\\.go$"
+        linters: [unused]
+        text: "^func \\(\\*Model\\)\\.inspectConnection is unused$"
+        source: "^\\s*func \\(m \\*Model\\) inspectConnection\\(\\) \\{\\s*$"
+      - path: "^internal/tui/agent/session_open\\.go$"
+        linters: [staticcheck]
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Workspace missing; CTRL\\+W\"\\)\\s*$"
+      - path: "^internal/tui/agent/session_open\\.go$"
+        linters: [staticcheck]
+        text: "^ST1005: error strings should not be capitalized$"
+        source: "^\\s*return nil, fmt\\.Errorf\\(\"Workspace unassigned; CTRL\\+W\"\\)\\s*$"
+      - path: "^internal/tui/agent/snippets\\.go$"
+        linters: [ineffassign]
+        text: "^ineffectual assignment to action$"
+        source: "^\\s*action, target = \"System info\", value\\(\"group\"\\)\\s*$"
+      - path: "^internal/tui/agent/styles\\.go$"
+        linters: [unused]
+        text: "^func \\(\\*Model\\)\\.graphStyles is unused$"
+        source: "^\\s*func \\(m \\*Model\\) graphStyles\\(\\) graph\\.Styles \\{\\s*$"
+      - path: "^internal/tui/agent/styles\\.go$"
+        linters: [unused]
+        text: "^func \\(\\*Model\\)\\.noticeStyles is unused$"
+        source: "^\\s*func \\(m \\*Model\\) noticeStyles\\(\\) pane\\.NoticeStyles \\{\\s*$"
+      - path: "^internal/tui/agent/styles\\.go$"
+        linters: [unused]
+        text: "^func popupRow is unused$"
+        source: "^\\s*func popupRow\\(style lipgloss\\.Style, text string, width int\\) string \\{\\s*$"
+      - path: "^internal/tui/agent/suggestions\\.go$"
+        linters: [errorlint]
+        text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err != nil && err != io\\.EOF \\{\\s*$"
+      - path: "^internal/tui/agent/tools\\.go$"
+        linters: [staticcheck]
+        text: "^SA4006: this value of snapshot is never used$"
+        source: "^\\s*snapshot := conversation\\.New\\(nil\\)\\s*$"
+      - path: "^internal/tui/clipboard/read_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `closeClipboard\\.Call` is not checked$"
+        source: "^\\s*defer closeClipboard\\.Call\\(\\)\\s*$"
+      - path: "^internal/tui/clipboard/read_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `globalUnlock\\.Call` is not checked$"
+        source: "^\\s*globalUnlock\\.Call\\(handle\\)\\s*$"
+      - path: "^internal/tui/clipboard/read_windows\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `moveMemory\\.Call` is not checked$"
+        source: "^\\s*moveMemory\\.Call\\(uintptr\\(unsafe\\.Pointer\\(&data\\[0\\]\\)\\), ptr, size\\)\\s*$"
+      - path: "^internal/tui/tools\\.go$"
+        linters: [ineffassign]
+        text: "^ineffectual assignment to value$"
+        source: "^\\s*value = \"\"\\s*$"
+      - path: "^internal/tui/workflow/text\\.go$"
+        linters: [unused]
+        text: "^func truncate is unused$"
+        source: "^\\s*func truncate\\(s string, n int\\) string              \\{ return cell\\.Truncate\\(s, n\\) \\}\\s*$"
+      - path: "^internal/workflow/api/callbacks\\.go$"
+        linters: [errorlint]
+        text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err != io\\.EOF \\{\\s*$"
+      - path: "^internal/workflow/api/server\\.go$"
+        linters: [errorlint]
+        text: "^comparing with == will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err == nil \\|\\| err == context\\.Canceled \\|\\| err == http\\.ErrServerClosed \\{\\s*$"
+      - path: "^internal/workflow/api/server\\.go$"
+        linters: [noctx]
+        text: "^net\\.Listen must not be called\\. use \\(\\*net\\.ListenConfig\\)\\.Listen$"
+        source: "^\\s*return net\\.Listen\\(\"tcp\", address\\)\\s*$"
+      - path: "^internal/workflow/credentials/credentials\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `root\\.Remove` is not checked$"
+        source: "^\\s*defer root\\.Remove\\(temporary\\) // Rename consumes the temporary file on success\\.\\s*$"
+      - path: "^internal/workflow/credentials/credentials\\.go$"
+        linters: [errorlint]
+        text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err != io\\.EOF \\{\\s*$"
+      - path: "^internal/workflow/nodes/model/model\\.go$"
+        linters: [errcheck]
+        text: "^Error return value is not checked$"
+        source: "^\\s*defer conn\\.Close\\(\\)\\s*$"
+      - path: "^internal/workflow/store/artifacts\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Query must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryContext$"
+        source: "^\\s*rows, err := w\\.store\\.db\\.Query\\(\"SELECT id, record FROM artifacts WHERE run_id = \\? AND status = 'published' ORDER BY id\", w\\.id\\)\\s*$"
+      - path: "^internal/workflow/store/artifacts\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryRowContext$"
+        source: "^\\s*err := w\\.store\\.db\\.QueryRow\\(\"SELECT record FROM artifacts WHERE run_id = \\? AND id = \\? AND status = 'published'\", w\\.id, id\\)\\.Scan\\(&raw\\)\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\)\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [errorlint]
+        text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
+        source: "^\\s*if err != io\\.EOF \\{\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"UPDATE callbacks SET state='consumed' WHERE run_id=\\? AND wait_id=\\? AND state='accepted'\", id, p\\.ID\\)\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(`INSERT INTO callbacks\\(run_id,wait_id,step_id,channel,expires,state\\)\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryRowContext$"
+        source: "^\\s*err := tx\\.QueryRow\\(\"SELECT count\\(\\*\\) FROM callbacks WHERE run_id=\\? AND wait_id!=\\?\", id, p\\.ID\\)\\.Scan\\(&count\\)\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryRowContext$"
+        source: "^\\s*err := tx\\.QueryRow\\(\"SELECT state,event_id,payload FROM callbacks WHERE run_id=\\? AND wait_id=\\?\", id, p\\.ID\\)\\.Scan\\(&state, &p\\.EventID, &payload\\)\\s*$"
+      - path: "^internal/workflow/store/callbacks\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryRowContext$"
+        source: "^\\s*err = tx\\.QueryRow\\(\"SELECT step_id,channel,expires FROM callbacks WHERE run_id=\\? AND wait_id=\\?\", id, p\\.ID\\)\\.Scan\\(&stepID, &channel, &expires\\)\\s*$"
+      - path: "^internal/workflow/store/control\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\)\\s*$"
+      - path: "^internal/workflow/store/jobs\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\) // Commit ends the transaction; earlier returns leave the job unchanged\\.\\s*$"
+      - path: "^internal/workflow/store/jobs\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\) // The immediate transaction owns selection through status update\\.\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.DB\\)\\.ExecContext$"
+        source: "^\\s*_, err = w\\.store\\.db\\.Exec\\(\"DELETE FROM artifacts WHERE run_id = \\? AND id = \\? AND status != 'published'\", w\\.id, id\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.DB\\)\\.ExecContext$"
+        source: "^\\s*_, err = w\\.store\\.db\\.Exec\\(\"DELETE FROM artifacts WHERE run_id = \\? AND status != 'published'\", w\\.id\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Query must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryContext$"
+        source: "^\\s*rows, err := w\\.store\\.db\\.Query\\(\"SELECT id, status FROM artifacts WHERE run_id = \\? AND status != 'published'\", w\\.id\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryRowContext$"
+        source: "^\\s*err := w\\.store\\.db\\.QueryRow\\(\"SELECT status FROM artifacts WHERE run_id = \\? AND id = \\?\", w\\.id, id\\)\\.Scan\\(&status\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryRowContext$"
+        source: "^\\s*err = w\\.store\\.db\\.QueryRow\\(\"SELECT count\\(\\*\\) FROM artifacts WHERE run_id = \\? AND id = \\? AND status != 'published'\", w\\.id, id\\)\\.Scan\\(&remaining\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryRowContext$"
+        source: "^\\s*err = w\\.store\\.db\\.QueryRow\\(\"SELECT count\\(\\*\\) FROM artifacts WHERE run_id = \\? AND status != 'published'\", w\\.id\\)\\.Scan\\(&remaining\\)\\s*$"
+      - path: "^internal/workflow/store/publication\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryRowContext$"
+        source: "^\\s*err = w\\.store\\.db\\.QueryRow\\(\"SELECT count\\(\\*\\) FROM artifacts WHERE run_id = \\? AND status = 'published'\", w\\.id\\)\\.Scan\\(&published\\)\\s*$"
+      - path: "^internal/workflow/store/retention\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\) // The run and linked job history disappear together\\.\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Begin must not be called\\. use \\(\\*database/sql\\.DB\\)\\.BeginTx$"
+        source: "^\\s*tx, err := w\\.store\\.db\\.Begin\\(\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"DELETE FROM invocations WHERE run_id = \\? AND position = \\?\", w\\.id, position\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"DELETE FROM invocations WHERE run_id = \\? AND position >= \\? AND position < \\?\", w\\.id, position\\+\"/\", position\\+\"0\"\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"DELETE FROM invocations WHERE run_id = \\?\", w\\.id\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"DELETE FROM scopes WHERE run_id = \\? AND position >= \\? AND position < \\?\", w\\.id, position\\+\"/\", position\\+\"0\"\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"DELETE FROM scopes WHERE run_id = \\?\", w\\.id\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"INSERT INTO attempts VALUES \\(\\?, \\?, \\?, \\?\\)\", id, position, attempt\\.Number, record\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"INSERT INTO invocations VALUES \\(\\?, \\?, \\?, \\?, \\?\\)\", id, position, parent, ordinal, record\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"INSERT INTO scopes VALUES \\(\\?, \\?, \\?, \\?, \\?\\)\", id, scopePosition, childScope\\.Status, finished, record\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"UPDATE runs SET status = \\?, finished = \\? WHERE id = \\?\", r\\.Status, finished, w\\.id\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"UPDATE scopes SET status = \\?, finished = \\? WHERE run_id = \\? AND position = \\?\", scope\\.run\\.Status, finish, w\\.id, scope\\.position\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(`INSERT INTO runs \\(id, status, finished, record\\) VALUES \\(\\?, \\?, \\?, \\?\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(`UPDATE invocations SET record = json_set\\(record, '\\$\\.status', \\?\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Query must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryContext$"
+        source: "^\\s*rows, err := db\\.Query\\(\"SELECT position, record FROM invocations WHERE run_id = \\? ORDER BY length\\(position\\) DESC\", id\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Query must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryContext$"
+        source: "^\\s*rows, err = db\\.Query\\(\"SELECT position, record FROM attempts WHERE run_id = \\? ORDER BY number\", id\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Query must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryContext$"
+        source: "^\\s*rows, err = db\\.Query\\(\"SELECT position, status, finished, record FROM scopes WHERE run_id = \\?\", id\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryRowContext$"
+        source: "^\\s*err := db\\.QueryRow\\(\"SELECT status, finished, record FROM runs WHERE id = \\?\", id\\)\\.Scan\\(&status, &finished, &record\\)\\s*$"
+      - path: "^internal/workflow/store/runs\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryRowContext$"
+        source: "^\\s*err = db\\.QueryRow\\(\"SELECT due FROM wakeups WHERE run_id = \\?\", id\\)\\.Scan\\(&due\\)\\s*$"
+      - path: "^internal/workflow/store/sqlite\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.DB\\)\\.ExecContext$"
+        source: "^\\s*_, err = db\\.Exec\\(`\\s*$"
+      - path: "^internal/workflow/store/status\\.go$"
+        linters: [errcheck]
+        text: "^Error return value of `tx\\.Rollback` is not checked$"
+        source: "^\\s*defer tx\\.Rollback\\(\\) // No observations should change saved state\\.\\s*$"
+      - path: "^internal/workflow/store/store\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.DB\\)\\.Query must not be called\\. use \\(\\*database/sql\\.DB\\)\\.QueryContext$"
+        source: "^\\s*rows, err := s\\.db\\.Query\\(\"SELECT id FROM runs ORDER BY id\"\\)\\s*$"
+      - path: "^internal/workflow/store/waits\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err := tx\\.Exec\\(\"DELETE FROM wakeups WHERE run_id = \\?\", id\\)\\s*$"
+      - path: "^internal/workflow/store/waits\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"INSERT INTO wakeups VALUES \\(\\?, \\?\\) ON CONFLICT\\(run_id\\) DO UPDATE SET due=min\\(wakeups\\.due,excluded\\.due\\)\", id, r\\.WakeAt\\.UnixMilli\\(\\)\\)\\s*$"
+      - path: "^internal/workflow/store/waits\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.Exec must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.ExecContext$"
+        source: "^\\s*_, err = tx\\.Exec\\(\"UPDATE callbacks SET state='closed' WHERE run_id=\\? AND state IN \\('pending','accepted'\\)\", id\\)\\s*$"
+      - path: "^internal/workflow/store/waits\\.go$"
+        linters: [noctx]
+        text: "^\\(\\*database/sql\\.Tx\\)\\.QueryRow must not be called\\. use \\(\\*database/sql\\.Tx\\)\\.QueryRowContext$"
+        source: "^\\s*err := tx\\.QueryRow\\(\"SELECT count\\(\\*\\) FROM wakeups WHERE run_id != \\?\", id\\)\\.Scan\\(&count\\)\\s*$"
 
 # gofmt is intentionally not enabled here. Windows checkouts store CRLF
 # working trees (text=auto in .gitattributes), so gofmt inside golangci-lint

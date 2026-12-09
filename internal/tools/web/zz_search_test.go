@@ -198,9 +198,9 @@ const cannedBraveInterstitial = `
 // and a canned SERP for everything else, so the unwrap path is exercised
 // without dialing.
 type interstitialTransport struct {
-	serp    string
-	dest    string
-	served  int
+	serp   string
+	dest   string
+	served int
 }
 
 func (m *interstitialTransport) RoundTrip(req *http.Request) (*http.Response, error) {

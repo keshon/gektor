@@ -74,9 +74,8 @@ func workflowValue(raw json.RawMessage) string {
 }
 
 func (m *Model) page(key string) {
-	_, height := m.canvasSize()
 	if m.inspect {
-		height = m.inspectorCapacity()
+		height := m.inspectorCapacity()
 		switch key {
 		case "home":
 			m.offset = 0

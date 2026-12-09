@@ -4,6 +4,7 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -23,7 +24,7 @@ func lockStore(ctx context.Context, path string) (func(), error) {
 		if err == nil {
 			return func() { _ = unix.Flock(int(f.Fd()), unix.LOCK_UN); _ = f.Close() }, nil
 		}
-		if err != unix.EWOULDBLOCK {
+		if !errors.Is(err, unix.EWOULDBLOCK) {
 			_ = f.Close()
 			return nil, err
 		}

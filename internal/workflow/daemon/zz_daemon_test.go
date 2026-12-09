@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -12,6 +13,28 @@ import (
 	"github.com/keshon/gektor/internal/workflow/store"
 	"github.com/keshon/gektor/internal/workspace"
 )
+
+func TestCancellationOnlyKeepsJoinedFailures(t *testing.T) {
+	persist := errors.New("writer close failed")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"cancelled", context.Canceled, true},
+		{"wrapped deadline", fmt.Errorf("worker: %w", context.DeadlineExceeded), true},
+		{"joined cancellation", errors.Join(context.Canceled, context.DeadlineExceeded), true},
+		{"cleanup failure", persist, false},
+		{"joined cleanup failure", errors.Join(context.Canceled, persist), false},
+		{"wrapped joined cleanup failure", fmt.Errorf("worker: %w", errors.Join(context.Canceled, persist)), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := cancellationOnly(tc.err); got != tc.want {
+				t.Fatalf("cancellationOnly(%v) = %t, want %t", tc.err, got, tc.want)
+			}
+		})
+	}
+}
 
 func TestServiceCancellationAndRunLink(t *testing.T) {
 	ws, err := workspace.New(t.TempDir())

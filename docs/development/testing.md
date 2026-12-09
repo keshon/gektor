@@ -13,7 +13,7 @@ On Windows, `build.cmd check` runs the local suite. See the [eval runner](../../
 
 `build.cmd lint` runs golangci-lint over `cmd/` and `internal/` with the
 repository configuration in `.golangci.yml`. Install the tool with
-`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`;
+`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`;
 without it the command reports how to install and exits with an error rather
 than passing silently.
 

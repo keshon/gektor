@@ -68,7 +68,7 @@ func Serve(ctx context.Context, s *store.Store, svc service.Service, cfg Config)
 
 	for range cfg.MaxJobs + 1 {
 		err = <-done
-		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		if err != nil && !cancellationOnly(err) {
 			resultErr = errors.Join(resultErr, err)
 		}
 		stop()
@@ -78,6 +78,26 @@ func Serve(ctx context.Context, s *store.Store, svc service.Service, cfg Config)
 	defer finish()
 	reconcileErr := s.RecoverJobs(persistCtx)
 	return errors.Join(resultErr, ctx.Err(), reconcileErr)
+}
+
+// A joined shutdown error can carry a cleanup failure alongside cancellation.
+func cancellationOnly(err error) bool {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		errs := joined.Unwrap()
+		if len(errs) == 0 {
+			return false
+		}
+		for _, cause := range errs {
+			if !cancellationOnly(cause) {
+				return false
+			}
+		}
+		return true
+	}
+	if cause := errors.Unwrap(err); cause != nil {
+		return cancellationOnly(cause)
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func advanceSchedules(ctx context.Context, s *store.Store) error {

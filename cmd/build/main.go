@@ -232,7 +232,10 @@ func tests(ctx context.Context, args ...string) error {
 func lintRun(ctx context.Context) error {
 	_, err := exec.LookPath("golangci-lint")
 	if err != nil {
-		return fmt.Errorf("main: golangci-lint is missing; install with go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest")
+		return fmt.Errorf("main: golangci-lint is missing; install with go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2")
+	}
+	if err := command(ctx, nil, "golangci-lint", "config", "verify"); err != nil {
+		return err
 	}
 	return command(ctx, nil, "golangci-lint", "run", "./cmd/...", "./internal/...")
 }
@@ -258,7 +261,7 @@ func check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Project check: dry eval probes")
+	fmt.Println("[5/5] Project check: dry eval probes")
 	err = command(ctx, nil, "go", "run", "./cmd/eval", "-dry")
 	if err != nil {
 		return err
