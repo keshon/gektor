@@ -37,9 +37,8 @@ The inspector opens beside history, or fills the screen in a narrow terminal.
 `Tab` changes focus. Arrow keys, page keys and the mouse wheel scroll it.
 `Esc` closes the focused inspector; its close button works too.
 
-Scrolling up lets you read without following new messages. When Agent is
-idle, Modern shows **Scrolled up** and the **Latest** shortcut above the draft.
-Press `Ctrl+End` or `F7` to return to the latest message.
+Scrolling up lets you read without following new messages. Press `Ctrl+End`
+or `F7` to return to the latest message in either UI style.
 
 The **View** menu controls how history looks:
 
@@ -70,8 +69,10 @@ conversation keeps the original Markdown.
 
 ## Web search
 
-Agent uses DuckDuckGo for general web search. Ask it to search Wikipedia to
-look up articles in English Wikipedia. Both options work without an API key.
+For general web search, Agent tries DuckDuckGo, Brave Search, Bing, then English
+Wikipedia in that order. It moves to the next engine when a search fails or
+finds no results. Ask for a specific engine, such as Wikipedia, to search only
+that source. These integrations work without API keys.
 
 ## Stop, retry and continue
 
@@ -121,8 +122,9 @@ have not started; turning it off lets the current batch finish first. Neither
 setting cancels an active generation or an already admitted tool, and sending a
 message never grants permission.
 
-`429 RETRY` means the provider is temporarily rate-limiting the request. When
-an automatic retry is scheduled, the badge shows the remaining wait if known.
+`RETRY` means Agent is trying a request again. `429 RETRY` identifies rate
+limiting. The badge shows the remaining wait when known. For the transport and
+specific retry cause, see [session diagnostics](troubleshooting.md).
 A provider quota or billing denial is not retried automatically. If a stream
 already produced partial output, GEKTOR does not automatically replay it.
 After a failed turn, `/retry` continues from the saved checkpoint; it does not

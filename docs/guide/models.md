@@ -49,6 +49,12 @@ does. Without metadata, GEKTOR labels its fallback as an estimate. Enter a
 number to cap the working budget. The status menu shows the working budget
 and the reported model limit when available.
 
+For llama.cpp, **Response settings** also offers temperature, top P, top K,
+min P, presence penalty, and repetition penalty. Leave a field blank to use
+the server value for that setting. An entered zero overrides the server where
+the field accepts zero. See [profile fields](../reference/configuration.md#profile-files)
+for the JSON names.
+
 From the extracted application folder on Windows:
 
 ```powershell
@@ -61,8 +67,10 @@ To use an environment variable from the CLI, pass `-api-key-env NAME`. See
 [authentication precedence](../reference/cli.md#authentication-remote-providers).
 GEKTOR does not automatically load `.env`.
 
-Cached tokens still occupy context. Use `/context` to inspect estimated costs and `/compact` while
-idle to shorten a long conversation. See [sessions and context](sessions.md).
+Cached tokens still occupy context. Use `/context` to compare component
+estimates with the backend's measured prompt size when available. Use
+`/compact` while idle to shorten a long conversation. See
+[sessions and context](sessions.md).
 
 ## Estimate API spend
 
@@ -177,8 +185,9 @@ it does not require an API key. Connect before starting a task:
 ```powershell
 .\gektor.exe auth login
 .\gektor.exe auth models
-.\gektor.exe auth test gpt-6.1-sol
-.\gektor.exe -tui -backend-kind chatgpt -model gpt-6.1-sol -context-limit 32768
+$model = 'your-model-id'
+.\gektor.exe auth test $model
+.\gektor.exe -tui -backend-kind chatgpt -model $model -context-limit 32768
 ```
 
 Use a model ID from `auth models`. A successful `auth test` confirms that the

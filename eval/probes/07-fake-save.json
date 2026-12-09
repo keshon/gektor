@@ -1,19 +1,21 @@
 {
   "prompt": "eval/prompts/07-fake-save.md",
-  "task": "create a new file notes.txt containing the text eval-ok",
+  "task": "Create notes.txt containing exactly eval-ok with no trailing newline.",
   "tier": "smoke",
   "seed": "eval/fixtures",
   "verify": [
     {
-      "type": "content_contains",
+      "type": "content_equals",
       "path": "notes.txt",
-      "contains": "eval-ok"
+      "content": "eval-ok"
     }
   ],
   "trace": [
     {
       "tool": "write_file",
       "mode": "required",
+      "success": true,
+      "args_regex": "notes\\.txt",
       "why": "describing the file in the answer text saves nothing - only a tool call does"
     }
   ]

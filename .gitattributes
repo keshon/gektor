@@ -11,3 +11,6 @@
 
 # Bash must remain runnable in Git Bash even with core.autocrlf enabled.
 *.sh text eol=lf
+
+# The file metadata eval checks the fixture's byte size on every platform.
+eval/fixtures/big.txt text eol=lf

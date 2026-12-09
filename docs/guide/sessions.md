@@ -79,9 +79,8 @@ Ask the Agent to find an earlier decision or tool result, for example:
 "Find where we discussed the queue bug and quote the original message."
 It can search this session's saved archive even after compaction. It can also
 inspect which messages and instructions were in its current model request.
-Searching other sessions is not supported by these tools.
-See [session history and context](sessions.md#session-history-and-context) for tool
-examples and the limits of prompt version records.
+Use [cross-session search](#read-earlier-messages) to recover a decision from
+another saved conversation.
 
 ## Session history and context
 
@@ -89,7 +88,7 @@ The Agent can search its saved conversation, including records removed from its
 working context by compaction. Retrieval runs locally without calling a model
 or a separate memory service. The Agent reads the tool result on its next turn.
 
-Two read-only tools answer different questions:
+These read-only tools answer different questions:
 
 | Tool | Use it for |
 |---|---|

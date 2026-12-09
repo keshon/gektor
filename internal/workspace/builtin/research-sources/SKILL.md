@@ -28,7 +28,7 @@ load another only if the question needs it.
 | Games, platforms, editions, and rules | `references/games.md` |
 | Language, usage, translation, and etymology | `references/language.md` |
 
-Search the listed site directly or use `search_web` with a domain filter.
+Search the listed site directly or include its domain in the `search_web` query.
 Open the specific page or record before citing it. Check the date, version,
 and jurisdiction when they affect the answer. For topics outside the table,
 look for the institution that publishes the original record, then use a

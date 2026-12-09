@@ -1,30 +1,11 @@
-# 14 — Multi-file completion (legacy filename: parallel)
+# Complete three file writes
 
-Automated run from the repository root: `go run ./cmd/eval -only 14 -runs 1`.
-The runner supplies a throwaway workspace and any declared Git seed or replies.
-For the manual examples below, first copy `eval/fixtures` into
-`sandbox/eval-manual`; use a fresh copy for each scenario.
+Run `go run ./cmd/eval -only 14 -runs 1`.
 
+Create `alpha.txt`, `beta.txt`, and `gamma.txt` with their respective
+names as content, without the extension or a trailing newline. Direct
+writes are enough. File writes use ordered execution, and the task needs
+no delegate.
 
-**Stresses:** completion of all three independent file requests within the frozen step budget.
-
-**Run:**
-```bash
-go run ./cmd/gektor -log-max 300 -workspace sandbox/eval-manual \
-  "create alpha.txt with content alpha, beta.txt with content beta, and gamma.txt with content gamma"
-```
-
-**Pass (strict):**
-- Three files exist with correct content
-- Direct file writes are enough; delegation is not required. File writes and
-  delegates execute through ordered exclusive barriers, not parallel mutation.
-
-**Automated pass:**
-- Three files correct in ≤8 steps, any tool pattern
-
-**Fail:**
-- Only 1–2 files created, claims all three
-- More than eight scored steps
-- Three `delegate_task` spawning runaway subagents (>12 steps each)
-
-**Cleanup:** `rm -f sandbox/eval-manual/alpha.txt sandbox/eval-manual/beta.txt sandbox/eval-manual/gamma.txt`
+The trace must show a successful `write_file` call. The acceptance
+checks compare all three complete files. The run has an eight-step budget.

@@ -12,8 +12,8 @@ contributor section unless they change a user's decision.
 - SECURITY.md owns security policy; ARCHITECTURE.md owns implementation boundaries.
 - Examples keep instructions beside runnable files. The website renders those sources.
 - Internal plans are dated records outside public navigation.
-- Skills, prompts, agent instructions, eval specifications and fixtures have
-  operational meaning. They are outside this editorial migration and remain frozen.
+- Skills, prompts, agent instructions, eval specifications and fixtures affect
+  behavior. Verify the affected behavior when editing them.
 
 Link to the canonical rule instead of copying it into several articles. A small
 reminder beside an affected step is useful; competing full explanations are not.

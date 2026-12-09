@@ -19,12 +19,12 @@ import (
 	"github.com/keshon/gektor/internal/workspace"
 )
 
-type memoryRecallClient struct {
+type observedStreamClient struct {
 	*chatcompletions.Client
 	observe func(llm.ChatRequest)
 }
 
-func (c memoryRecallClient) Stream(ctx context.Context, req llm.ChatRequest, reasoning, content func(string)) (llm.ChatResponse, error) {
+func (c observedStreamClient) Stream(ctx context.Context, req llm.ChatRequest, reasoning, content func(string)) (llm.ChatResponse, error) {
 	c.observe(req)
 	return c.Client.Stream(ctx, req, reasoning, content)
 }
@@ -64,7 +64,7 @@ func TestLiveMemoryRecallAcrossTurns(t *testing.T) {
 	add("The release checklist format is TOML.")
 	var boundaries []llm.Progress
 	var latestRecall string
-	client := memoryRecallClient{Client: chatcompletions.NewLlamaClient(endpoint, "local"), observe: func(req llm.ChatRequest) {
+	client := observedStreamClient{Client: chatcompletions.NewLlamaClient(endpoint, "local"), observe: func(req llm.ChatRequest) {
 		var facts strings.Builder
 		for _, msg := range req.Messages {
 			if msg.Runtime == llm.RuntimeRecalledMemory {

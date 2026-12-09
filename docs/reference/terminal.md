@@ -182,8 +182,9 @@ Click the top menus, or press `F9` and use the arrow keys.
 Choose **Settings > Appearance > UI style** for **Commander** or **Modern**.
 Commander shows the bottom hotkey strip when the terminal has at least
 40 columns and 14 rows. Modern uses controls inside dialogs and beside the
-draft. In Modern, mode, model and context sit below the
-input. **Borders > Visible / Hidden** controls panel outlines independently of
+draft. In Modern, mode, model and context sit below the input. The transport
+label shows `WS` or `HTTP` after a model request reports which it used.
+**Borders > Visible / Hidden** controls panel outlines independently of
 the UI style. The default style is Commander.
 **Caret > Block / Vertical bar / Underline** selects the blinking native terminal
 caret for all editable inputs, including pickers and filters. It defaults to

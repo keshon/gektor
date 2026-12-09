@@ -44,7 +44,7 @@ type Read struct {
 
 func (Read) Name() string { return "read_file" }
 func (Read) Description() string {
-	return "Read text with a FILE metadata header. Page by offset+limit (lines) or the returned normalized UTF-8 byte_offset; never combine offset with byte_offset. max_bytes caps bytes, not lines. metadata_only returns the header. Pictures attach only with image input enabled; paging does not apply."
+	return "Read file text or metadata. Use metadata_only for the exact on-disk byte size and text/binary detection without returning the body. Page text by offset+limit (lines) or the returned normalized UTF-8 byte_offset; never combine the offsets. max_bytes caps bytes. Pictures attach only with image input enabled and cannot be paged."
 }
 func (Read) Mode() agent.ToolMode { return agent.Concurrent }
 
@@ -95,7 +95,7 @@ func (Read) Schema() json.RawMessage {
 			"limit": {"type":"integer","minimum":1,"maximum":10000,"description":"Lines from offset; output capped at 48 KiB"},
 			"metadata_only": {
 				"type": "boolean",
-				"description": "Header only; omit content"
+				"description": "Return file metadata, including exact byte size and binary detection, without the body"
 			},
 			"max_bytes": {
 				"type": "integer",
@@ -386,8 +386,8 @@ func streamReadFile(ctx context.Context, f *os.File, path string, limit, offset,
 		fmt.Fprintf(&b, "encoding: %s (decoded for display; patches are refused — convert to UTF-8 first)\n", encoding)
 	}
 	fmt.Fprintf(&b, "truncated: %t\n", truncated || (limit == 0 && info.Size() > readMaxBytes))
-	if binary {
-		b.WriteString("binary: true\n")
+	if binary || limit == 0 {
+		fmt.Fprintf(&b, "binary: %t\n", binary)
 	}
 	if limit == 0 {
 		return b.String(), nil

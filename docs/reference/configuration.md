@@ -229,7 +229,11 @@ The repository includes two profiles under `profiles/`:
 You can also set `-backend` and `-model` without loading a profile.
 
 A profile carries three blocks. `provider` names the protocol, endpoint and
-model. `generation` sets the response budget, context cap and temperature.
+model. `generation` sets the response budget, context cap and sampling.
+A llama.cpp profile can set `generation.sampling` fields `temperature`,
+`top_p`, `top_k`, `min_p`, `presence_penalty`, and `repeat_penalty`.
+Omitted fields use the server values. An explicit `generation.temperature`
+override takes precedence over `generation.sampling.temperature`.
 A `context_limit` of `0` selects Auto. `identity` sets the persona:
 `user_name`, `share_user_name`, `system_prompt`, `post_history`, `name`,
 `user_persona` and `prompt_preset`.

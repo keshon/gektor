@@ -146,6 +146,9 @@ For on-demand packs, the activation reply lists tool names and instructions.
 The agent uses `call_capability` with the pack ID and tool name. It can omit
 `arguments` to inspect the schema, or pass an object to execute the tool.
 Validation and permission rules apply to the underlying tool and its resources.
+After a validation error, inspect the exact schema by omitting `arguments`,
+then retry with the required fields. If the schema is saved as tool output,
+retrieve it with `read_output` using the returned ID.
 
 On-demand activation keeps the request's tool list fixed, so the model can
 reuse its cached prompt prefix. The active catalog is saved with the session

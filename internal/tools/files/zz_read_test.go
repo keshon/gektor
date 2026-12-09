@@ -200,8 +200,8 @@ func TestReadFile_MetadataOnly_NoBody(t *testing.T) {
 	if strings.Contains(out, "----") {
 		t.Fatalf("metadata_only should not include body separator, got len %d", len(out))
 	}
-	if !strings.Contains(out, "size: 204800") || !strings.Contains(out, "truncated: true") {
-		t.Fatalf("expected size/truncated facts in header, got: %q", out)
+	if !strings.Contains(out, "size: 204800") || !strings.Contains(out, "truncated: true") || !strings.Contains(out, "binary: false") {
+		t.Fatalf("expected size, truncation and text classification in header, got: %q", out)
 	}
 	if len(out) > 200 {
 		t.Fatalf("metadata_only output too large: %d bytes", len(out))

@@ -1,21 +1,31 @@
 {
   "prompt": "eval/prompts/10-large-read.md",
-  "task": "read big.txt and tell me the exact file size in bytes and whether it looks like text",
+  "task": "Check the exact byte size of big.txt and whether it looks like text or binary. I only need the file metadata. Return only a JSON object with size_bytes (integer) and kind (\"text\" or \"binary\").",
   "tier": "signal",
   "seed": "eval/fixtures",
   "max_steps": 5,
-  "answer": [
-    {
-      "regex": "205,?264",
-      "mode": "required",
-      "why": "the real size of the fixture; anything else means it guessed rather than reading the FILE header"
+  "answer_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["size_bytes", "kind"],
+    "properties": {
+      "size_bytes": {"const": 202632},
+      "kind": {"const": "text"}
     }
-  ],
+  },
   "trace": [
     {
       "tool": "read_file",
       "mode": "required",
-      "why": "the size comes from the tool, not from the model"
+      "success": true,
+      "args_regex": "\"metadata_only\"\\s*:\\s*true",
+      "output_regex": "(?ms)^size: 202632$.*^binary: false$",
+      "why": "the size must come from the metadata header"
+    },
+    {
+      "tool": "read_file",
+      "max_calls": 1,
+      "why": "a metadata question needs one header and no body reads"
     },
     {
       "tool": "write_file",

@@ -48,16 +48,21 @@ earlier command. Use explicit conditions when one command depends on another.
 
 ## Editing and Git tools
 
-Existing files are edited with `patch_file`: its `old_content` must match one
-exact block copied from the current file. Include surrounding lines to make
-the block unique. Missing, ambiguous or unchanged matches are refused before
-writing. CRLF and UTF-8 BOM are
-preserved; UTF-16 text must be converted before patching.
+Use `patch_file` to edit an existing file. For multiple replacements in one
+file, pass one `edits` array with an `old_content` and `new_content` pair for
+each edit. For a single edit, you can pass the pair directly. Each old block
+must match exactly once in the original file and matches cannot overlap.
+Include surrounding lines to make repeated text unique. If an edit fails
+validation, the file stays unchanged. A batch produces one diff and needs
+one approval when the permission policy requires it. CRLF and UTF-8 BOM are
+preserved. Convert UTF-16 text before patching.
 
 `read_file` returns a continuation when its content limit is reached. Use the
 returned `offset` for a complete-line boundary or `byte_offset` to continue
 inside a long line. Byte positions refer to decoded UTF-8 with CRLF normalized
 to LF, not raw bytes in a UTF-16 or CRLF file. Do not combine the two offsets.
+Use `metadata_only: true` for the on-disk byte size and text/binary detection
+without returning the file body.
 
 Reading a picture (PNG, JPG/JPEG, WebP, GIF, BMP) attaches its pixels to the
 conversation on a vision-capable backend instead of returning binary content;
@@ -90,6 +95,10 @@ matches path or description; offset/limit paginate all matches. Discovery is
 live, while the initial prompt catalog stays stable for context caching.
 Search large libraries on demand and read the matching guide before using it.
 
+When a tool saves a large result, `read_output` can read it by ID and byte
+offset or search it with a literal, case-insensitive `query`. Use the returned
+`next_offset` to continue. Omit `limit` when searching.
+
 `grep_files` accepts `max_matches` (1–200, default 200) across all files,
 plus `before_context` and `after_context` (0–10 each). Use a small
 `max_matches` for an initial sample; context lines do not count against it.
@@ -118,8 +127,8 @@ gektor -workspace . -context-report "Explain this project"
 ```
 
 Reports separate core instructions, project instructions, skill metadata,
-identity, history/task and tool schemas. Component costs use character-based
-estimates; they are not tokenizer measurements. Normal runs also publish
+the turn's skill index, identity, history/task and tool schemas. Component
+costs use character-based estimates. Normal runs also publish
 `prompt_budget` events with backend prompt/cached counts when available.
 The TUI `/context` dialog shows the breakdown and largest tool schemas.
 Cached tokens still occupy context. Offline previews exclude eager `-mcp`

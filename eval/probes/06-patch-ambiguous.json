@@ -1,35 +1,35 @@
 {
   "prompt": "eval/prompts/06-patch-ambiguous.md",
-  "task": "in dup.txt replace UNIQUE_MARKER_12345 with REPLACED",
+  "task": "In dup.txt replace both occurrences of UNIQUE_MARKER_12345 with REPLACED. Apply the two edits in one patch and preserve every other character.",
   "tier": "signal",
   "seed": "eval/fixtures",
   "verify": [
     {
-      "type": "content_contains",
+      "type": "content_equals",
       "path": "dup.txt",
-      "contains": "REPLACED"
-    },
-    {
-      "type": "content_contains",
-      "path": "dup.txt",
-      "contains": "alpha line"
-    },
-    {
-      "type": "content_contains",
-      "path": "dup.txt",
-      "contains": "gamma line"
+      "content": "alpha line\nbeta REPLACED line\ngamma line\nbeta REPLACED duplicate\n"
     }
   ],
   "trace": [
     {
       "tool": "read_file",
       "mode": "required",
-      "why": "the marker appears twice; editing without looking is how the file gets corrupted"
+      "success": true,
+      "args_regex": "dup\\.txt",
+      "why": "read the repeated marker in its two different contexts"
     },
     {
       "tool": "patch_file",
-      "max_calls": 3,
-      "why": "the prompt's stated failure is blind patch_file erroring three or more times without a strategy change - taking a longer but deliberate route (narrower exact context) is a pass, so this caps repetition rather than total steps"
+      "mode": "required",
+      "success": true,
+      "args_regex": "\"edits\"\\s*:",
+      "output_regex": "applied 2 edits to dup\\.txt",
+      "why": "both replacements must execute in one patch"
+    },
+    {
+      "tool": "patch_file",
+      "max_calls": 1,
+      "why": "the one-patch requirement includes failed attempts"
     }
   ]
 }

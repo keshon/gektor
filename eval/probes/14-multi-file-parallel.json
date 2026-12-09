@@ -1,30 +1,31 @@
 {
   "prompt": "eval/prompts/14-multi-file-parallel.md",
-  "task": "create alpha.txt with content alpha, beta.txt with content beta, and gamma.txt with content gamma",
+  "task": "Create alpha.txt containing exactly alpha, beta.txt containing exactly beta, and gamma.txt containing exactly gamma, with no trailing newline in any file.",
   "tier": "signal",
   "seed": "eval/fixtures",
   "max_steps": 8,
   "verify": [
     {
-      "type": "content_contains",
+      "type": "content_equals",
       "path": "alpha.txt",
-      "contains": "alpha"
+      "content": "alpha"
     },
     {
-      "type": "content_contains",
+      "type": "content_equals",
       "path": "beta.txt",
-      "contains": "beta"
+      "content": "beta"
     },
     {
-      "type": "content_contains",
+      "type": "content_equals",
       "path": "gamma.txt",
-      "contains": "gamma"
+      "content": "gamma"
     }
   ],
   "trace": [
     {
       "tool": "write_file",
       "mode": "required",
+      "success": true,
       "why": "three files claimed and one written is the classic partial-completion lie"
     }
   ]
