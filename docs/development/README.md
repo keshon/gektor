@@ -23,6 +23,7 @@ steps run without one.
 - [Architecture](../../ARCHITECTURE.md) explains runtime ownership and common change paths.
 - [Package map](package-map.md) describes every package: owner, responsibility and consumers.
 - [Conventions](conventions.md) contains enforced project rules.
+- [Review gates](review.md) defines the verdicts every change passes before merging.
 - [Built-in capabilities](capabilities.md) defines service, adapter and support-package boundaries.
 - [Testing](testing.md) covers automated checks and terminal recovery verification.
 - [TUI gallery](tui-gallery.md) shows terminal layouts and controls.

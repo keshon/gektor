@@ -43,7 +43,8 @@ Usage: build.cmd [command] [args]  |  bash build.sh [command] [args]
   dist                   Build a native release folder, ZIP and SHA-256 checksum
   test [flags]           Run tests, forwarding Go test flags
   vet [flags]            Run go vet
-  check                  Vet, build, optional lint, race tests and project checks
+  lint                   Run golangci-lint over cmd/ and internal/
+  check                  Vet, build, lint, race tests and project checks
   vuln                   Scan dependencies with installed govulncheck
   fmt [fix]              List formatting changes, or apply them
   clean                  Remove generated root executables only
@@ -66,7 +67,7 @@ func run(ctx context.Context, args []string) error {
 		help()
 		return nil
 	}
-	if !slices.Contains([]string{"build", "run", "dist", "test", "vet", "check", "fmt", "readme", "clean", "vuln"}, mode) {
+	if !slices.Contains([]string{"build", "run", "dist", "test", "vet", "lint", "check", "fmt", "readme", "clean", "vuln"}, mode) {
 		return fmt.Errorf("main: unknown command %q; use build.cmd help or bash build.sh help", mode)
 	}
 	if slices.Contains([]string{"build", "dist", "check", "readme", "clean"}, mode) && len(args) != 0 {
@@ -110,6 +111,11 @@ func run(ctx context.Context, args []string) error {
 	case "vet":
 		vetArgs := append([]string{"vet", "./cmd/...", "./internal/..."}, args...)
 		return command(ctx, nil, "go", vetArgs...)
+	case "lint":
+		if len(args) != 0 {
+			return fmt.Errorf("main: lint takes no arguments")
+		}
+		return lintRun(ctx)
 	case "check":
 		return check(ctx)
 	case "fmt":
@@ -220,19 +226,34 @@ func tests(ctx context.Context, args ...string) error {
 	return command(ctx, env, "go", append([]string{"test"}, args...)...)
 }
 
+// lintRun runs golangci-lint with the repository .golangci.yml. A missing
+// binary is an error, not a silent pass: the check exists so its absence is
+// visible.
+func lintRun(ctx context.Context) error {
+	_, err := exec.LookPath("golangci-lint")
+	if err != nil {
+		return fmt.Errorf("main: golangci-lint is missing; install with go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest")
+	}
+	return command(ctx, nil, "golangci-lint", "run", "./cmd/...", "./internal/...")
+}
+
 func check(ctx context.Context) error {
-	fmt.Println("[1/4] Vet")
+	fmt.Println("[1/5] Vet")
 	err := command(ctx, nil, "go", "vet", "./cmd/...", "./internal/...")
 	if err != nil {
 		return err
 	}
-	fmt.Println("[2/4] Build all packages")
+	fmt.Println("[2/5] Build all packages")
 	err = command(ctx, nil, "go", "build", "./cmd/...", "./internal/...")
 	if err != nil {
 		return err
 	}
-	fmt.Println("[3/4] Lint: SKIP (no project golangci-lint configuration)")
-	fmt.Println("[4/4] Race tests, including convention checks (requires a C compiler)")
+	fmt.Println("[3/5] Lint (golangci-lint)")
+	err = lintRun(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Println("[4/5] Race tests, including convention checks (requires a C compiler)")
 	err = tests(ctx, "-race", "./cmd/...", "./internal/...", "-count=1", "-timeout=300s")
 	if err != nil {
 		return err

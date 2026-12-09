@@ -127,7 +127,7 @@ func workflowQueue(ctx context.Context, args []string, out io.Writer, directory 
 			return err
 		}
 		err = decoder.Decode(new(any))
-		if err != io.EOF {
+		if !errors.Is(err, io.EOF) {
 			return fmt.Errorf("recovery file must contain one JSON object")
 		}
 

@@ -11,6 +11,12 @@ go run ./cmd/eval -dry
 
 On Windows, `build.cmd check` runs the local suite. See the [eval runner](../../eval/README.md) for model-backed scenarios and scoring. The CLI flag-coverage check reads [the canonical reference](../reference/cli.md); update it when adding a flag.
 
+`build.cmd lint` runs golangci-lint over `cmd/` and `internal/` with the
+repository configuration in `.golangci.yml`. Install the tool with
+`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`;
+without it the command reports how to install and exits with an error rather
+than passing silently.
+
 ## Terminal screen checks
 
 `go test ./internal/tui/... ./pkg/tui/...` covers the parent application, Agent,

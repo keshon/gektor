@@ -1,0 +1,210 @@
+# Project lint configuration for GEKTOR.
+#
+# Scope: cmd/ and internal/ — the same trees go vet and go build cover in
+# cmd/build (check mode) and CI. pkg/ is public and follows its own rules.
+#
+# Conservative by design: enable a linter, run it, fix or justify the
+# findings before widening the set. The list grows when a finding earns it,
+# not before.
+
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # Start from the standard set minus nothing; tune per-linter below.
+  default: standard
+  enable:
+    - errorlint   # wrapped-error checks: %w vs %v, errors.Is misuse
+    - bodyclose   # http responses must be closed on every path
+    - noctx       # outbound requests without a context
+    - rowserrcheck # sql.Rows.Err must be checked
+  settings:
+    unused:
+      # Test helpers (fakeMCPServer, scriptClient, clickHit, ...) are part of
+      # a table's vocabulary even when one case stops calling them. The check
+      # stays for production code, where an unused function is dead weight.
+      tests: true
+    errorlint:
+      # fmt.Errorf wrapping is fine; the point is that errors.Is/As work.
+      errorf: false
+      asserts: false
+  exclusions:
+    presets:
+      # std-error-handling, comments etc.: cut known-safe noise patterns.
+      - std-error-handling
+      - common-false-positives
+    rules:
+      # Tests legitimately do things production code should not: ignore
+      # returns from cleanup, use context.Background(), open files without
+      # defer-close discipline in table tests.
+      - path: _test\.go$
+        linters:
+          - errcheck
+          - noctx
+          - bodyclose
+          - errorlint
+          - gofmt
+      # zz_ files are fixtures and harness helpers: they build synthetic
+      # servers, stub clients and recorded payloads. The production lint
+      # bar (no unchecked errors, always a context) does not apply to them,
+      # and rewriting fixtures to satisfy it would make them worse.
+      - path: zz_.*_test\.go$
+        linters:
+          - errcheck
+          - noctx
+          - bodyclose
+          - staticcheck
+          - ineffassign
+          - unused
+      # Quick-fix style suggestions (tagged switch, De Morgan, embedded
+      # selectors) are taste, not correctness. They read as noise next to
+      # real findings; revisit if the codebase ever wants them enforced.
+      - text: "QF1"
+        linters:
+          - staticcheck
+      # --- Known-backlog baseline -------------------------------------
+      # Recorded so CI stays green while the findings are fixed, and so a
+      # new occurrence of the same issue still fails. Remove entries as
+      # they are fixed; do not add paths beyond this list without a reason
+      # stated in review.
+      #
+      # Baseline recorded 2026-12-09 from golangci-lint v2.12.2 on
+      # ./cmd/... ./internal/. Biggest groups:
+      #   - noctx x24: workflow/store SQL calls without Context variants
+      #     (artifacts, callbacks, publication, runs, sqlite, store), eval
+      #     exec.Command, openai oauth net.Listen, workflow api server Listen.
+      #   - errcheck x20: unchecked windows.LocalFree/CloseHandle, tx.Rollback
+      #     in defer paths, credentials.Delete, fmt.Sscanf in eval delegation.
+      #   - unused x9: dead TUI helpers (renderBox, popupRow, noticeStyles,
+      #     graphStyles, rawHeaderItems, dialogScrollbarMouse, inspectConnection,
+      #     truncate) and one unused contract field.
+      #   - staticcheck x7: deprecated tar.TypeRegA/SetModTime, capitalized
+      #     error strings in web search, one loop-to-append, one dead assignment.
+      #   - errorlint x6, ineffassign x3, gofmt x3, bodyclose x1: small fixes.
+      # Fix order suggestion: gofmt (mechanical) -> bodyclose/errorlint (real
+      # bugs) -> noctx SQL (mechanical, touches store) -> errcheck -> dead code.
+      - path: internal/workflow/store/.*\.go$
+        linters: [noctx]
+      - path: cmd/eval/(metadata|source)\.go$
+        linters: [noctx]
+      - path: internal/providers/openai/oauth\.go$
+        linters: [noctx]
+      - path: cmd/gektor/auth\.go$
+        linters: [noctx]
+      - path: internal/workflow/api/server\.go$
+        linters: [noctx]
+      - path: internal/credentials/protect_windows\.go$
+        linters: [errcheck]
+      - path: internal/providers/openai/store_windows\.go$
+        linters: [errcheck]
+      - path: internal/process/group_windows\.go$
+        linters: [errcheck]
+      - path: internal/tui/clipboard/read_windows\.go$
+        linters: [errcheck]
+      - path: internal/mcpmanager/mcpmanager\.go$
+        linters: [errcheck]
+      - path: internal/tools/files/read\.go$
+        linters: [errcheck]
+      - path: internal/workflow/credentials/credentials\.go$
+        linters: [errcheck]
+      - path: internal/workflow/nodes/model/model\.go$
+        linters: [errcheck]
+      - path: cmd/eval/delegation\.go$
+        linters: [errcheck]
+      - path: internal/workflow/store/.*\.go$
+        linters: [errcheck]
+      - path: internal/httptransport/proxy\.go$
+        linters: [bodyclose]
+      - path: internal/mcpmanager/zz_bindings_test\.go$
+        linters: [errorlint]
+      - path: internal/tools/memory/zz_memory_test\.go$
+        linters: [errorlint]
+      - path: internal/capabilities/documents/(docx|xlsx)\.go$
+        linters: [errorlint]
+      - path: internal/providers/openai/store_windows\.go$
+        linters: [errorlint]
+      - path: internal/workflow/credentials/credentials\.go$
+        linters: [errorlint]
+      - path: internal/workflow/store/callbacks\.go$
+        linters: [errorlint]
+      - path: cmd/release/main\.go$
+        linters: [errorlint]
+      - path: internal/tools/command/zz_native_test\.go$
+        linters: [errorlint]
+      - path: internal/tools/files/utf16\.go$
+        linters: [errorlint]
+      - path: internal/agent/runner/zz_session_test\.go$
+        linters: [errorlint]
+      - path: internal/capabilities/files/archive_formats\.go$
+        linters: [errorlint]
+      - path: internal/llm/responses/zz_responses_test\.go$
+        linters: [errorlint]
+      - path: internal/tui/zz_console_windows_test\.go$
+        linters: [errorlint]
+      - path: internal/config/json\.go$
+        linters: [errorlint]
+      - path: internal/workflow/api/callbacks\.go$
+        linters: [errorlint]
+      - path: internal/tui/agent/suggestions\.go$
+        linters: [errorlint]
+      - path: internal/tui/agent/zz_session_copy_test\.go$
+        linters: [errorlint]
+      - path: internal/workflow/api/server\.go$
+        linters: [errorlint]
+      - path: internal/workflow/nodes/http/zz_request_test\.go$
+        linters: [errorlint]
+      - path: internal/tui/agent/snippets\.go$
+        linters: [ineffassign]
+      - path: internal/tui/tools\.go$
+        linters: [ineffassign]
+      - path: internal/tui/workflow/view\.go$
+        linters: [ineffassign]
+      - path: cmd/eval/backend\.go$
+        linters: [gofmt]
+      - path: internal/tools/documents/documents\.go$
+        linters: [gofmt]
+      - path: internal/workflow/nodes/workflow/zz_join_test\.go$
+        linters: [gofmt]
+      - path: internal/providers/koboldcpp/zz_inspection_test\.go$
+        linters: [gofmt]
+      - path: internal/workflow/credentials/zz_store_test\.go$
+        linters: [gofmt]
+      - path: internal/workflow/store/jobs\.go$
+        linters: [gofmt]
+      - path: internal/mcpmanager/zz_(bindings|manager)_test\.go$
+        linters: [gofmt]
+      - path: internal/providers/llamacpp/zz_inspection_test\.go$
+        linters: [gofmt]
+      - path: internal/providers/openai/.*\.go$
+        linters: [gofmt]
+      - path: internal/capabilities/files/archive_formats\.go$
+        linters: [staticcheck]
+      - path: internal/release/archive\.go$
+        linters: [staticcheck]
+      - path: internal/tools/web/search_(bing|brave|wikipedia)\.go$
+        linters: [staticcheck]
+      - path: internal/tui/agent/agent\.go$
+        linters: [staticcheck]
+      - path: internal/tui/agent/tools\.go$
+        linters: [staticcheck]
+      - path: internal/capabilities/documents/office\.go$
+        linters: [staticcheck]
+      - path: internal/tui/workflow/view\.go$
+        linters: [staticcheck]
+      - path: internal/tui/agent/session_open\.go$
+        linters: [staticcheck]
+      - path: internal/capabilities/images/contract/contract\.go$
+        linters: [unused]
+      - path: internal/tui/agent/(dialog|header|mouse|session_edit|styles)\.go$
+        linters: [unused]
+      - path: internal/tui/workflow/text\.go$
+        linters: [unused]
+
+# gofmt is intentionally not enabled here. Windows checkouts store CRLF
+# working trees (text=auto in .gitattributes), so gofmt inside golangci-lint
+# reports every file as unformatted even though committed bytes are LF and
+# `gofmt -l` on a Linux checkout is clean. Formatting is enforced by the CI
+# format job (Linux runner) and locally by `build.cmd fmt`; enabling it here
+# would only produce false positives on Windows.

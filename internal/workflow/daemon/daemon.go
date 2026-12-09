@@ -68,7 +68,7 @@ func Serve(ctx context.Context, s *store.Store, svc service.Service, cfg Config)
 
 	for range cfg.MaxJobs + 1 {
 		err = <-done
-		if err != nil && err != context.Canceled && err != context.DeadlineExceeded {
+		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			resultErr = errors.Join(resultErr, err)
 		}
 		stop()
