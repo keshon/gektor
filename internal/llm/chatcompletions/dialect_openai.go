@@ -51,10 +51,10 @@ func (openaiDialect) applyStructured(req *wireRequest, gbnf, schema string) {
 // the DRY fields are local inventions a hosted API rejects or ignores,
 // so clear them here rather than teaching Chat about every dialect.
 func (openaiDialect) applySampling(req *wireRequest, dry bool) {
-	req.TopK = 0
+	req.TopK = nil
 	req.RepPen = 0
 	req.RepPenRange = 0
-	req.RepeatPenalty = 0
+	req.RepeatPenalty = nil
 	req.RepeatLastN = 0
 	req.DRYMult = 0
 	req.DRYBase = 0

@@ -44,7 +44,7 @@ func (llamaDialect) applyStructured(req *wireRequest, gbnf, schema string) {
 // llama-server spells the repetition penalty the way llama.cpp's sampler
 // does; the DRY fields happen to match koboldcpp's.
 func (llamaDialect) applySampling(req *wireRequest, dry bool) {
-	req.RepeatPenalty = defaultRepPen
+	req.RepeatPenalty = new(defaultRepPen)
 	req.RepeatLastN = defaultRepPenRange
 	if dry {
 		req.DRYMult = defaultDRYMult

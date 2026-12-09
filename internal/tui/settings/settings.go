@@ -264,6 +264,9 @@ func (f *Model) note() string {
 	case f.Error != "":
 		return ""
 	case f.EditSession.Section == "generation":
+		if f.providerKind() == "llama" {
+			return "Blank sampling fields use the server settings"
+		}
 		return "Temperature: default uses " + strconv.FormatFloat(DefaultTemperature, 'g', -1, 64)
 	case f.EditSession.PersistCurrent:
 		return "Apply saves the current launch settings"

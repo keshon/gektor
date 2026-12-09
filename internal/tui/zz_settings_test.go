@@ -68,9 +68,7 @@ func TestSettingsValidateThenApplyLeavesTheSavedTaskAlone(t *testing.T) {
 	path := stateFileOf(m)
 	before, _ := os.ReadFile(path)
 	m.editSettings("generation")
-	// An unset temperature reads as the number that will actually be used,
-	// not as a bare 0 that looks like deterministic sampling.
-	if got := formSnapshot(m).EditorValue; !strings.Contains(got, "default") {
+	if got := formSnapshot(m).EditorValue; got != "" {
 		t.Fatalf("unset temperature shows as %q", got)
 	}
 	replaceFormText(m, "bad")

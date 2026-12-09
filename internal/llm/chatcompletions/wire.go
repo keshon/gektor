@@ -49,9 +49,7 @@ type wireRequest struct {
 	Grammar         string          `json:"grammar,omitempty"`
 	ResponseFormat  *responseFormat `json:"response_format,omitempty"`
 	MaxTokens       int             `json:"max_tokens,omitempty"`
-	Temperature     float64         `json:"temperature,omitempty"`
-	TopP            float64         `json:"top_p,omitempty"`
-	TopK            int             `json:"top_k,omitempty"`
+	llm.Sampling
 
 	ThinkingBudgetTokens *int            `json:"thinking_budget_tokens,omitempty"`
 	ChatTemplateKwargs   map[string]bool `json:"chat_template_kwargs,omitempty"`
@@ -60,13 +58,12 @@ type wireRequest struct {
 	// the sampler, the same route the grammar field takes, and each
 	// dialect fills only its own spelling — koboldcpp's rep_pen or
 	// llama-server's repeat_penalty. The DRY names happen to agree.
-	RepPen        float64 `json:"rep_pen,omitempty"`
-	RepPenRange   int     `json:"rep_pen_range,omitempty"`
-	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
-	RepeatLastN   int     `json:"repeat_last_n,omitempty"`
-	DRYMult       float64 `json:"dry_multiplier,omitempty"`
-	DRYBase       float64 `json:"dry_base,omitempty"`
-	DRYAllowed    int     `json:"dry_allowed_length,omitempty"`
+	RepPen      float64 `json:"rep_pen,omitempty"`
+	RepPenRange int     `json:"rep_pen_range,omitempty"`
+	RepeatLastN int     `json:"repeat_last_n,omitempty"`
+	DRYMult     float64 `json:"dry_multiplier,omitempty"`
+	DRYBase     float64 `json:"dry_base,omitempty"`
+	DRYAllowed  int     `json:"dry_allowed_length,omitempty"`
 }
 
 type streamOptions struct {

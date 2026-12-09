@@ -44,7 +44,14 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 		add("share-user-name", "Share name with Agent", strconv.FormatBool(identity.ShareUserName), false)
 		add("persona", "Your persona description", identity.UserPersona, true)
 	case "generation":
-		add("temperature", "Temperature", temperatureValue(profile.Generation.Temperature), false)
+		generation := profile.Generation
+		temperature := temperatureValue(generation.Temperature)
+		if profile.Provider.Kind == "llama" {
+			if generation.Temperature == 0 {
+				temperature = samplingValue(generation.Sampling.Temperature)
+			}
+		}
+		add("temperature", "Temperature", temperature, false)
 		add("max", "Response budget (tokens)", strconv.Itoa(profile.Generation.MaxTokens), false)
 		if _, err := providers.Lookup(profile.Provider.Kind); err == nil {
 			value := "Auto"
@@ -52,6 +59,18 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 				value = strconv.Itoa(profile.Generation.ContextLimit)
 			}
 			add("context", "Context window (Auto or tokens)", value, false)
+		}
+		if profile.Provider.Kind == "llama" {
+			s := generation.Sampling
+			add("top-p", "Top P", samplingValue(s.TopP), false)
+			topK := ""
+			if s.TopK != nil {
+				topK = strconv.Itoa(*s.TopK)
+			}
+			add("top-k", "Top K", topK, false)
+			add("min-p", "Min P", samplingValue(s.MinP), false)
+			add("presence-penalty", "Presence penalty", samplingValue(s.PresencePenalty), false)
+			add("repeat-penalty", "Repetition penalty", samplingValue(s.RepeatPenalty), false)
 		}
 		effort := profile.Generation.ReasoningEffort
 		if effort == "" {
@@ -78,6 +97,13 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 		add("network-port", "Proxy port", network.Port, false)
 	}
 	return title, fields
+}
+
+func samplingValue(value *float64) string {
+	if value == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*value, 'g', -1, 64)
 }
 
 func authenticationFields(provider config.Provider) (providers.KeyMode, string) {

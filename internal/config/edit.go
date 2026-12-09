@@ -39,7 +39,7 @@ func ApplySection(profile *Profile, section string, values map[string]string) er
 		identity.UserName = strings.TrimSpace(values["user"])
 		identity.UserPersona = values["persona"]
 	case SectionGeneration:
-		return applyGeneration(&profile.Generation, values)
+		return applyGeneration(&profile.Generation, values, profile.Provider.Kind == "llama")
 	case SectionPrompts:
 		identity := editableIdentity(profile)
 		if value, ok := values["prompt-preset"]; ok {
@@ -86,7 +86,7 @@ func editableIdentity(profile *Profile) *Identity {
 	return profile.Identity
 }
 
-func applyGeneration(generation *Generation, values map[string]string) error {
+func applyGeneration(generation *Generation, values map[string]string, llama bool) error {
 	if value, ok := values["reasoning-effort"]; ok {
 		generation.ReasoningEffort = providers.NormalizeReasoningEffort(value)
 	}
@@ -103,6 +103,39 @@ func applyGeneration(generation *Generation, values map[string]string) error {
 	generation.Temperature, err = ParseTemperature(values["temperature"])
 	if err != nil {
 		return fmt.Errorf("temperature must be a number, or \"default\"")
+	}
+	generation.Sampling.Temperature = nil
+	temperature := strings.TrimSpace(values["temperature"])
+	if llama && generation.Temperature == 0 && temperature != "" && !strings.EqualFold(temperature, "default") {
+		generation.Sampling.Temperature = new(float64)
+	}
+	if llama {
+		for _, field := range []struct {
+			key    string
+			target **float64
+		}{{"top-p", &generation.Sampling.TopP}, {"min-p", &generation.Sampling.MinP},
+			{"presence-penalty", &generation.Sampling.PresencePenalty}, {"repeat-penalty", &generation.Sampling.RepeatPenalty}} {
+			if text, ok := values[field.key]; ok {
+				*field.target = nil
+				if text = strings.TrimSpace(text); text != "" {
+					value, err := strconv.ParseFloat(text, 64)
+					if err != nil {
+						return fmt.Errorf("%s must be a number or blank", field.key)
+					}
+					*field.target = &value
+				}
+			}
+		}
+		if text, ok := values["top-k"]; ok {
+			generation.Sampling.TopK = nil
+			if text = strings.TrimSpace(text); text != "" {
+				value, err := strconv.Atoi(text)
+				if err != nil {
+					return fmt.Errorf("top-k must be an integer or blank")
+				}
+				generation.Sampling.TopK = &value
+			}
+		}
 	}
 
 	generation.MaxTokens, err = strconv.Atoi(values["max"])

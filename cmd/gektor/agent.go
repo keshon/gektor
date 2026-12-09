@@ -121,7 +121,12 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	client, err := app.NewBackend(ctx, app.BackendOptions{Kind: o.backendKind, URL: o.backendURL, Model: o.model, APIKey: o.apiKey, APIKeyEnv: o.apiKeyEnv, KeyMode: o.keyMode, ContextCap: o.contextLimit, NoGrammar: !o.grammar, ReasoningEffort: o.reasoningEffort, ReasoningSummary: o.reasoningSummary})
+	var sampling *llm.Sampling
+	if o.backendKind == "llama" {
+		overrides := o.selectedProfile.Generation.Sampling
+		sampling = &overrides
+	}
+	client, err := app.NewBackend(ctx, app.BackendOptions{Kind: o.backendKind, URL: o.backendURL, Model: o.model, APIKey: o.apiKey, APIKeyEnv: o.apiKeyEnv, KeyMode: o.keyMode, ContextCap: o.contextLimit, NoGrammar: !o.grammar, ReasoningEffort: o.reasoningEffort, ReasoningSummary: o.reasoningSummary, Sampling: sampling})
 	if err != nil {
 		return err
 	}

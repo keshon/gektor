@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/llm/chatcompletions"
 	"github.com/keshon/gektor/internal/llm/responses"
 	"github.com/keshon/gektor/internal/providers"
@@ -64,6 +65,7 @@ type BackendOptions struct {
 	ContextCap                          int
 	ReasoningEffort                     string
 	ReasoningSummary                    bool
+	Sampling                            *llm.Sampling
 	NoGrammar, DRY                      bool
 	Debug                               io.Writer
 	Accounts                            *openai.Manager
@@ -153,6 +155,7 @@ func NewBackend(ctx context.Context, o BackendOptions) (*Backend, error) {
 		if err != nil {
 			return nil, err
 		}
+		c.Sampling = o.Sampling
 
 		key, err := backendAPIKey(d, o)
 		if err != nil {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/providers"
 )
@@ -32,11 +33,12 @@ type Provider struct {
 
 // Generation stores request limits and sampling controls. Zero temperature uses the transport default.
 type Generation struct {
-	ReasoningEffort  string  `json:"reasoning_effort,omitempty"`
-	ReasoningSummary bool    `json:"reasoning_summary,omitempty"`
-	MaxTokens        int     `json:"max_tokens"`
-	ContextLimit     int     `json:"context_limit"`
-	Temperature      float64 `json:"temperature,omitempty"`
+	ReasoningEffort  string       `json:"reasoning_effort,omitempty"`
+	ReasoningSummary bool         `json:"reasoning_summary,omitempty"`
+	MaxTokens        int          `json:"max_tokens"`
+	ContextLimit     int          `json:"context_limit"`
+	Temperature      float64      `json:"temperature,omitempty"`
+	Sampling         llm.Sampling `json:"sampling,omitzero"`
 }
 
 // DefaultProfile is the first-run setup; no file needs to be installed.
@@ -51,8 +53,7 @@ func DefaultProfile() Profile {
 			Model: "local",
 		},
 		Generation: Generation{
-			MaxTokens:   8192,
-			Temperature: 0.7,
+			MaxTokens: 8192,
 		},
 		Identity: &Identity{
 			UserName:     DefaultUserName,
@@ -65,16 +66,14 @@ func DefaultProfile() Profile {
 // DefaultSystemPrompt is the base instruction when none is configured.
 const DefaultSystemPrompt = "You are a helpful assistant."
 
-// DefaultTemperature is what a backend uses when a profile sets none. Zero
-// means "unset", not "deterministic", so anything that shows this number has
-// to say so rather than rendering a bare 0.
+// DefaultTemperature is the fallback for transports with local sampler defaults.
 const DefaultTemperature = 0.4
 
 // ParseTemperature accepts a number, or the word "default" to hand the
 // choice back to the backend.
 func ParseTemperature(s string) (float64, error) {
 	value := strings.TrimSpace(s)
-	if strings.EqualFold(value, "default") {
+	if value == "" || strings.EqualFold(value, "default") {
 		return 0, nil
 	}
 
@@ -115,6 +114,25 @@ func (p Profile) Validate() error {
 	invalidTemperature := math.IsNaN(temperature) || math.IsInf(temperature, 0) || temperature < 0 || temperature > 2
 	if invalidTemperature {
 		return fmt.Errorf("profile: temperature must be between 0 and 2; zero uses transport default")
+	}
+	sampling := p.Generation.Sampling
+	for _, field := range []struct {
+		name             string
+		value            *float64
+		minimum, maximum float64
+	}{
+		{"temperature", sampling.Temperature, 0, 2},
+		{"top_p", sampling.TopP, 0, 1},
+		{"min_p", sampling.MinP, 0, 1},
+		{"presence_penalty", sampling.PresencePenalty, -2, 2},
+		{"repeat_penalty", sampling.RepeatPenalty, math.SmallestNonzeroFloat64, math.MaxFloat64},
+	} {
+		if value := field.value; value != nil && (math.IsNaN(*value) || *value < field.minimum || *value > field.maximum) {
+			return fmt.Errorf("profile: invalid %s", field.name)
+		}
+	}
+	if sampling.TopK != nil && *sampling.TopK < 0 {
+		return fmt.Errorf("profile: top_k must be nonnegative")
 	}
 
 	if p.Version != 1 {

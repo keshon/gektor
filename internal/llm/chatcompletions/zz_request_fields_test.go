@@ -151,6 +151,49 @@ func TestChat_UnsetTemperatureBecomesAnExplicitDefault(t *testing.T) {
 	}
 }
 
+func TestLlamaSamplingInheritsBlankFieldsAndSendsZeroes(t *testing.T) {
+	var captured []byte
+	srv := captureServer(t, &captured)
+	defer srv.Close()
+	client := NewLlamaClient(srv.URL, "local")
+	client.Sampling = &llm.Sampling{}
+	req := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "hello"}}}
+	send := func() map[string]json.RawMessage {
+		t.Helper()
+		if _, err := client.Chat(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+		var wire map[string]json.RawMessage
+		if err := json.Unmarshal(captured, &wire); err != nil {
+			t.Fatal(err)
+		}
+		return wire
+	}
+	wire := send()
+	for _, field := range []string{"temperature", "top_p", "top_k", "min_p", "presence_penalty", "repeat_penalty", "repeat_last_n"} {
+		if _, ok := wire[field]; ok {
+			t.Fatalf("blank sampling field %s was sent: %s", field, captured)
+		}
+	}
+
+	client.Sampling = &llm.Sampling{
+		Temperature: new(float64), TopP: new(0.95), TopK: new(20), MinP: new(float64),
+		PresencePenalty: new(float64), RepeatPenalty: new(1.0),
+	}
+	wire = send()
+	for field, want := range map[string]string{
+		"temperature": "0", "top_p": "0.95", "top_k": "20", "min_p": "0", "presence_penalty": "0", "repeat_penalty": "1",
+	} {
+		if got := string(wire[field]); got != want {
+			t.Fatalf("%s = %s, want %s", field, got, want)
+		}
+	}
+	req.Temperature = .7
+	if got := string(send()["temperature"]); got != "0.7" {
+		t.Fatalf("per-request temperature = %s, want 0.7", got)
+	}
+}
+
 func TestChat_DRYIsSentOnlyWhenEnabled(t *testing.T) {
 	var captured []byte
 	srv := captureServer(t, &captured)

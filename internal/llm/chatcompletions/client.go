@@ -33,6 +33,9 @@ type Client struct {
 	// the sampling defaults for why.
 	DRY bool
 
+	// Sampling opts into server defaults with explicit per-field overrides.
+	Sampling *llm.Sampling
+
 	// NoGrammar disables the backend's own content grammar. Set it to
 	// find out whether that grammar is helping or getting in the way;
 	// per-request structured grammars are unaffected.

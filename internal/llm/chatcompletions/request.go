@@ -26,11 +26,9 @@ func (c *Client) request(ctx context.Context, req llm.ChatRequest, stream bool) 
 		temperature = defaultTemperature
 	}
 	wreq := wireRequest{
-		Model:       c.model,
-		MaxTokens:   req.MaxTokens,
-		Temperature: temperature,
-		TopP:        defaultTopP,
-		TopK:        defaultTopK,
+		Model:     c.model,
+		MaxTokens: req.MaxTokens,
+		Sampling:  llm.Sampling{Temperature: &temperature, TopP: new(defaultTopP), TopK: new(defaultTopK)},
 	}
 	if structured {
 		c.dialect.applyStructured(&wreq, req.Grammar, req.JSONSchema)
@@ -38,6 +36,13 @@ func (c *Client) request(ctx context.Context, req llm.ChatRequest, stream bool) 
 		c.dialect.applyStructured(&wreq, grammar, "")
 	}
 	c.dialect.applySampling(&wreq, c.DRY)
+	if c.Sampling != nil {
+		wreq.Sampling = *c.Sampling
+		wreq.RepeatLastN = 0
+		if req.Temperature > 0 {
+			wreq.Temperature = &req.Temperature
+		}
+	}
 	if req.SkipReasoning {
 		switch c.dialect.(type) {
 		case llamaDialect:

@@ -137,7 +137,7 @@ func parseLaunchOptions(args []string) (launchOptions, error) {
 	flags.StringVar(&o.postHistory, "post-history", "", "instruction placed after the latest turn, on top of the agent's own")
 	flags.StringVar(&o.reasoningEffort, "reasoning-effort", "", "reasoning effort from the selected ChatGPT model catalog; default leaves it to the server")
 	flags.BoolVar(&o.reasoningSummary, "reasoning-summary", false, "request a visible reasoning summary from ChatGPT (not raw reasoning)")
-	flags.Float64Var(&o.temperature, "temperature", 0, "sampling temperature, 0 uses transport default 0.4; literal greedy zero is unsupported")
+	flags.Float64Var(&o.temperature, "temperature", 0, "sampling temperature override, 0 uses the default")
 	if err := flags.Parse(args); err != nil {
 		return launchOptions{}, err
 	}
@@ -277,6 +277,8 @@ func resolveLaunch(launch launchRequest) (resolvedLaunch, error) {
 		}
 		if !explicit["temperature"] {
 			o.temperature = p.Generation.Temperature
+		} else {
+			p.Generation.Sampling.Temperature = nil
 		}
 		if p.Identity != nil {
 			c := p.Identity

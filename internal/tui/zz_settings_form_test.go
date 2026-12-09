@@ -205,19 +205,15 @@ func formRowsOf(t *testing.T, m *Model) []string {
 	return rows
 }
 
-// An unset temperature is not zero. It used to display as a bare 0, which
-// reads as deterministic sampling, and a profile that had explicitly been
-// set to the default showed the same 0 - so the field could not be trusted
-// to say what a run would do.
-func TestUnsetTemperatureShowsTheNumberThatWillBeUsed(t *testing.T) {
+func TestUnsetLlamaTemperatureUsesServerSettings(t *testing.T) {
 	m := settingsModel(t)
 	m.editSettings("generation")
 	got := formSnapshot(m).EditorValue
-	if !strings.Contains(got, "default") {
+	if got != "" {
 		t.Fatalf("unset temperature shows as %q", got)
 	}
-	if !strings.Contains(ansi.Strip(m.chrome.FormView()), "0.4") {
-		t.Fatalf("unset temperature does not name the value that will be used")
+	if !strings.Contains(ansi.Strip(m.chrome.FormView()), "Blank sampling fields use the server settings") {
+		t.Fatal("sampling form does not explain blank fields")
 	}
 }
 

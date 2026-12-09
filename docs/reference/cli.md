@@ -287,9 +287,11 @@ See [profile files](configuration.md#profile-files) for the schema and bundled p
 
 `-user-name` sets who the assistant addresses you by (default `User`).
 `-system-prompt` sets the base instruction, and `-post-history` a directive
-placed after the latest turn. `-temperature` controls sampling; 0 retains the
-transport default of 0.4, and positive values up to 2 are explicit. Literal
-greedy zero is not supported by the model transport.
+placed after the latest turn. `-temperature` accepts a positive override up to
+2. Passing 0 clears the profile override. For llama.cpp, blank sampling fields
+in **Response settings** inherit the server values. Enter a number to override
+temperature, top P, top K, min P, presence penalty, or repetition penalty. A
+literal 0 in a field that accepts it is sent as 0.
 
 The agent's own Plan/Act operational instructions are added on top of these and
 are not configurable — they are the part that makes it an agent rather than a

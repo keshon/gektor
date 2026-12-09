@@ -1,6 +1,38 @@
 package config
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestLlamaSamplingRoundTripsBlankAndZero(t *testing.T) {
+	p := DefaultProfile()
+	values := map[string]string{"max": "8192", "temperature": "0", "top-k": "20", "min-p": "0", "top-p": ""}
+	if err := ApplySection(&p, SectionGeneration, values); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored Profile
+	if err := json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	s := restored.Generation.Sampling
+	if s.Temperature == nil || *s.Temperature != 0 || s.MinP == nil || *s.MinP != 0 ||
+		s.TopK == nil || *s.TopK != 20 || s.TopP != nil {
+		t.Fatalf("sampling fields did not round-trip: %s", data)
+	}
+	values["temperature"], values["top-k"], values["min-p"] = "", "", ""
+	if err := ApplySection(&restored, SectionGeneration, values); err != nil {
+		t.Fatal(err)
+	}
+	s = restored.Generation.Sampling
+	if s.Temperature != nil || s.TopK != nil || s.MinP != nil {
+		t.Fatal("cleared sampling fields retained overrides")
+	}
+}
 
 func TestChangingTheModelDoesNotInventAnIdentity(t *testing.T) {
 	p := validProfile()
