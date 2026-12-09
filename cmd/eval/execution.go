@@ -162,11 +162,7 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 		}
 
 		for _, tc := range msg.ToolCalls {
-			calls = append(calls, call{
-				id:   tc.ID,
-				tool: tc.Name,
-				args: string(tc.Arguments),
-			})
+			calls = append(calls, traceCall(tc))
 		}
 	}
 

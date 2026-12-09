@@ -1,9 +1,20 @@
 package main
 
 import (
-	"github.com/keshon/gektor/internal/agent"
+	"encoding/json"
 	"testing"
+
+	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/llm"
 )
+
+func TestTraceScoresRoutedInvocationsWithoutCountingSchemaInspections(t *testing.T) {
+	inspect := traceCall(llm.ToolCall{ID: "inspect", Name: "call_capability", Arguments: json.RawMessage(`{"id":"native_images","tool":"image_compare"}`)})
+	execute := traceCall(llm.ToolCall{ID: "execute", Name: "call_capability", Arguments: json.RawMessage(`{"id":"native_images","tool":"image_compare","arguments":{"strict_size":true}}`)})
+	if inspect.tool != "call_capability" || execute.tool != "image_compare" || execute.args != `{"strict_size":true}` || execute.id != "execute" {
+		t.Fatalf("inspect=%+v execute=%+v", inspect, execute)
+	}
+}
 
 func TestTraceResultsPreserveRepeatedIDsAcrossTurns(t *testing.T) {
 	calls := []call{{id: "repeat", tool: "start_program"}}

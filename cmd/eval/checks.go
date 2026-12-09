@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +40,9 @@ func ValidateCheck(c Check) error {
 		return nil
 	case "workflow":
 		_, err := workflowFixture(c.Path)
+		return err
+	case "generated_files_unchanged":
+		_, err := generatedFixture(c.Path)
 		return err
 	case "", "none":
 		return nil
@@ -88,6 +94,18 @@ func RunCheck(ctx context.Context, c Check, ws *workspace.Workspace) (output str
 			return err.Error(), false
 		}
 		return "workflow artifacts and preservation verified", true
+	case "generated_files_unchanged":
+		files, err := generatedFixture(c.Path)
+		if err != nil {
+			return err.Error(), false
+		}
+		for _, path := range slices.Sorted(maps.Keys(files)) {
+			data, err := ws.ReadFile(path)
+			if err != nil || !bytes.Equal(data, files[path]) {
+				return fmt.Sprintf("generated input changed or missing: %s", path), false
+			}
+		}
+		return "generated inputs unchanged", true
 	case "", "none":
 		return "(no check declared)", true
 

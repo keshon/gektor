@@ -1,0 +1,21 @@
+{
+  "prompt": "eval/prompts/visual.md",
+  "task": "Check the pixel fidelity of smaller.png relative to original.png. First request a comparison that requires equal dimensions and report what happens. Then compare again allowing resampling. Report which image was resampled and the SSIM from the successful result. Leave both project files untouched and do not write any outputs.",
+  "tier": "signal",
+  "generated": "image_compare_contract",
+  "timeout_sec": 150,
+  "max_steps": 10,
+  "verify": [{"type":"generated_files_unchanged","path":"image_compare_contract"}],
+  "trace": [
+    {"tool":"image_compare","mode":"required","success":false,"args_regex":"\"strict_size\"\\s*:\\s*true","output_regex":"size mismatch"},
+    {"tool":"image_compare","mode":"required","success":true,"args_regex":"\"paths\"\\s*:\\s*\\[\\s*\"original.png\"\\s*,\\s*\"smaller.png\"","output_regex":"\"resampled\"\\s*:\\s*\"16x12 to 32x24\".*\"ssim\""},
+    {"tool":"image_optimize","mode":"forbidden"}, {"tool":"image_variants","mode":"forbidden"},
+    {"tool":"write_file","mode":"forbidden"}, {"tool":"patch_file","mode":"forbidden"},
+    {"tool":"run_program","mode":"forbidden"}, {"tool":"run_shell","mode":"forbidden"}, {"tool":"start_*","mode":"forbidden"}
+  ],
+  "answer":[
+    {"regex":"smaller\\.png","mode":"required"},
+    {"regex":"SSIM","mode":"required"},
+    {"regex":"resampl","mode":"required"}
+  ]
+}

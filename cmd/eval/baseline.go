@@ -28,7 +28,7 @@ func selectSuite(probes []Probe, name string) ([]Probe, error) {
 	} else if name == "documents" {
 		names = []string{"33-documents-read", "34-documents-workflow", "39-documents-continuation"}
 	} else if name == "visual" {
-		names = []string{"32-visual-attachment"}
+		names = []string{"32-visual-attachment", "50-image-compare-contract"}
 	} else if name == "delegation" {
 		names = []string{"35-delegate-review", "36-delegate-repair"}
 	} else if name == "media" {

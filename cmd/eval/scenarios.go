@@ -19,6 +19,18 @@ func generatedFixture(kind string) (map[string][]byte, error) {
 		return documentContinuationFixture()
 	case "pipeline_compose", "pipeline_schedule":
 		return map[string][]byte{"double.json": []byte(doubleRecipe)}, nil
+	case "image_compare_contract":
+		files := make(map[string][]byte, 2)
+		for i, name := range []string{"original.png", "smaller.png"} {
+			im := image.NewNRGBA(image.Rect(0, 0, 32>>i, 24>>i))
+			im.Set(0, 0, color.White)
+			var b bytes.Buffer
+			if err := png.Encode(&b, im); err != nil {
+				return nil, err
+			}
+			files[name] = b.Bytes()
+		}
+		return files, nil
 	case "visual_attachment":
 		im := image.NewNRGBA(image.Rect(0, 0, 800, 600))
 		for y := 0; y < 600; y++ {

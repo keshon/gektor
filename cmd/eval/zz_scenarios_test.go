@@ -120,7 +120,7 @@ func TestVisualFixtureAndProbeInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for suite, count := range map[string]int{"workflows": 5, "visual": 1, "pipelines": 2, "documents": 3, "delegation": 2, "memory": 3, "media": 8, "media-decisions": 3} {
+	for suite, count := range map[string]int{"workflows": 5, "visual": 2, "pipelines": 2, "documents": 3, "delegation": 2, "memory": 3, "media": 8, "media-decisions": 3} {
 		selected, err := selectSuite(probes, suite)
 		if err != nil || len(selected) != count {
 			t.Fatal(suite, selected, err)
@@ -151,5 +151,60 @@ func TestTextBackendSkipsVisualProbeWithoutModelCalls(t *testing.T) {
 	stats := aggregateRuns([]Result{result})
 	if !result.Skipped || result.Errored || result.ModelCalls != 0 || stats.Skipped != 1 || stats.Errors != 0 {
 		t.Fatal(result, stats)
+	}
+}
+
+func TestImageCompareProbeOracle(t *testing.T) {
+	t.Chdir("../..")
+	probes, err := loadProbes("eval/probes", "50-image-compare-contract")
+	if err != nil || len(probes) != 1 {
+		t.Fatal(probes, err)
+	}
+	probe := probes[0]
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	files, err := generatedFixture(probe.Generated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range files {
+		if err := ws.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := app.WorkflowRegistry(ws, t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := reg.Node("image_compare")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []call
+	for _, args := range []string{
+		`{"paths":["original.png","smaller.png"],"strict_size":true}`,
+		`{"paths":["original.png","smaller.png"]}`,
+	} {
+		out, err := node.Execute(t.Context(), json.RawMessage(args))
+		ok := err == nil
+		calls = append(calls, call{tool: "image_compare", args: args, output: out, success: &ok})
+	}
+	if failures := checkTrace(probe, calls); len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	if failures := checkTrace(probe, calls[1:]); len(failures) != 1 {
+		t.Fatalf("oracle accepted a missing strict comparison: %v", failures)
+	}
+	if out, ok := RunCheck(t.Context(), probe.Verify[0], ws); !ok {
+		t.Fatal(out)
+	}
+	if err := ws.WriteFile("original.png", []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := RunCheck(t.Context(), probe.Verify[0], ws); ok {
+		t.Fatal("oracle accepted a changed source image")
 	}
 }

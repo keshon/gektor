@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/workflow"
 )
 
@@ -17,6 +18,22 @@ type call struct {
 	args    string
 	success *bool
 	output  string
+}
+
+func traceCall(tc llm.ToolCall) call {
+	record := call{id: tc.ID, tool: tc.Name, args: string(tc.Arguments)}
+	if tc.Name != "call_capability" || tc.InputError != "" {
+		return record
+	}
+	var routed struct {
+		ID, Tool  string
+		Arguments json.RawMessage
+	}
+	if json.Unmarshal(tc.Arguments, &routed) == nil && routed.ID != "" && routed.Tool != "" &&
+		len(routed.Arguments) > 0 && routed.Arguments[0] == '{' {
+		record.tool, record.args = routed.Tool, string(routed.Arguments)
+	}
+	return record
 }
 
 // Providers can reuse tool IDs across turns. Match the newest pending

@@ -14,7 +14,7 @@ with `scripts\eval-run.cmd`.
 | `workflows` | Image workflows: creation, refusal, validation and preserved outputs; public-post recipe authoring | No |
 | `pipelines` | Child recipes with declared outputs; a paused hourly schedule and worker status | No |
 | `documents` | Native DOCX, XLSX and PDF reading, recipe use and long-item continuation | No |
-| `visual` | Pasted image discovery, a detail crop, misleading suffix and limits on identification | Yes |
+| `visual` | Pasted image discovery, detail crops, strict comparison and resampling | Pasted image only |
 | `delegation` | One focused child review and one small Go repair, with separate child measurements | No |
 | `media` | Lazy discovery, native YouTube captions, a merged download, a real FFmpeg workflow and offline media decisions (including unspecified audio format) | No |
 | `media-decisions` | Offline source selection, audio conversion planning and evidence-qualified recommendation claims | No |
@@ -297,6 +297,19 @@ attachment access after compaction/resume, actual image MIME, exact crop pixels,
 source preservation and pixel comparison limits. Those do not need repeated
 model inference. Open-ended object identification and visual design quality
 still need human review; answer regexes cannot establish either.
+
+### Memory recall across turns
+
+Run this check on llama.cpp with cache telemetry. It uses disposable memory and
+session stores. It checks prefix reuse after adding a fact, then edits one fact,
+deletes another, and verifies that the model uses the current recall after
+compaction and reopen.
+
+```powershell
+$env:GEKTOR_MEMORY_LIVE_URL = 'http://127.0.0.1:9931'
+go test ./cmd/eval -run '^TestLiveMemoryRecallAcrossTurns$' -count=1 -v
+Remove-Item Env:GEKTOR_MEMORY_LIVE_URL
+```
 
 ### Optional extension continuity test
 

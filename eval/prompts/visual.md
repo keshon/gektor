@@ -19,3 +19,11 @@ MIME handling, crop pixels, attachment access boundaries, compaction/resume and
 public-image download restrictions have deterministic Go tests. The live probe
 tests whether the model finds and uses those tools. Website interactions use the
 separate opt-in browser test; a screenshot alone cannot prove a control works.
+
+## Image comparison contract
+
+Probe 50 uses two generated PNG files with different dimensions. It requires a
+strict comparison to reject the mismatched sizes, then a successful comparison
+that resamples the smaller image to the original and reports SSIM. Source
+bytes must remain unchanged. This probe uses tool reports and runs on text-only
+backends. The budget is 10 steps and 150 seconds.
