@@ -36,7 +36,7 @@ func operations() []operationSpec {
 			input: `{
   "type": "object",
   "properties": {
-    "paths": {"type":"array","items":{"type":"string","minLength":1},"minItems":1,"maxItems":16}
+    "paths": {"type":"array","description":%q,"items":{"type":"string","minLength":1},"minItems":1,"maxItems":16}
   },
   "required": ["paths"],
   "additionalProperties": false
@@ -44,16 +44,16 @@ func operations() []operationSpec {
 		},
 		{
 			kind:        "preview",
-			description: "Preview image optimization or width variants without writing. Without widths, keep quantizes PNGs or optimizes JPEGs; webp converts PNG/JPEG. With widths, resize only (no PNG quantization). Use color_profile srgb for supported ICC-tagged RGB WebP conversion or resizing. Planned filenames are in items[].output.",
+			description: "Preview image optimization or width variants without writing. Without widths, keep quantizes PNGs or optimizes JPEGs; webp converts PNG/JPEG. With widths, resize without PNG quantization and optionally convert to WebP. The batch is blocked if any requested output is declined. Planned filenames are in items[].output. Destination availability is checked when writing.",
 			readOnly:    true,
 			retrySafe:   true,
 			input: `{
   "type": "object",
   "properties": {
-    "paths": {"type":"array","items":{"type":"string","minLength":1},"minItems":1,"maxItems":16},
+    "paths": {"type":"array","description":%q,"items":{"type":"string","minLength":1},"minItems":1,"maxItems":16},
     "widths": {"type":"array","items":{"type":"integer","minimum":1,"maximum":8192},"minItems":1,"maxItems":8,"uniqueItems":true},
     "color_profile": {"type":"string","enum":["preserve","srgb"],"description":"Default preserve blocks conversion/resizing that would lose ICC. srgb converts supported RGB matrix/TRC ICC profiles before WebP conversion or resizing; unsupported profiles remain blocked. Does not strip profiles without transforming pixels."},
-    "format": {"type":"string","enum":["keep","webp"]}
+    "format": {"type":"string","enum":["keep","webp"],"default":"keep"}
   },
   "required": ["paths"],
   "additionalProperties": false
@@ -67,9 +67,9 @@ func operations() []operationSpec {
 			input: `{
   "type": "object",
   "properties": {
-    "paths": {"type":"array","items":{"type":"string","minLength":1},"minItems":1,"maxItems":16},
+    "paths": {"type":"array","description":%q,"items":{"type":"string","minLength":1},"minItems":1,"maxItems":16},
     "color_profile": {"type":"string","enum":["preserve","srgb"],"description":"Default preserve blocks conversion/resizing that would lose ICC. srgb converts supported RGB matrix/TRC ICC profiles before WebP conversion or resizing; unsupported profiles remain blocked. Does not strip profiles without transforming pixels."},
-    "format": {"type":"string","enum":["keep","webp"]},
+    "format": {"type":"string","enum":["keep","webp"],"default":"keep"},
     "out_dir": {"type":"string","minLength":1}
   },
   "required": ["paths","out_dir"],
@@ -84,10 +84,10 @@ func operations() []operationSpec {
 			input: `{
   "type": "object",
   "properties": {
-    "paths": {"type":"array","items":{"type":"string","minLength":1},"minItems":1,"maxItems":16},
+    "paths": {"type":"array","description":%q,"items":{"type":"string","minLength":1},"minItems":1,"maxItems":16},
     "widths": {"type":"array","items":{"type":"integer","minimum":1,"maximum":8192},"minItems":1,"maxItems":8,"uniqueItems":true},
     "color_profile": {"type":"string","enum":["preserve","srgb"],"description":"Default preserve blocks conversion/resizing that would lose ICC. srgb converts supported RGB matrix/TRC ICC profiles before WebP conversion or resizing; unsupported profiles remain blocked. Does not strip profiles without transforming pixels."},
-    "format": {"type":"string","enum":["keep","webp"]},
+    "format": {"type":"string","enum":["keep","webp"],"default":"keep"},
     "out_dir": {"type":"string","minLength":1}
   },
   "required": ["paths","widths","out_dir"],
@@ -96,13 +96,14 @@ func operations() []operationSpec {
 		},
 		{
 			kind:        "compare",
-			description: "Pixel fidelity comparison (PSNR/SSIM), for aligned versions of an image. Cannot identify objects or establish semantic similarity.",
+			description: "Compare pixel fidelity (PSNR/SSIM) between aligned versions of an image. By default the second image is resampled to the first image's dimensions if they differ. Set strict_size to require equal dimensions. Scores measure pixel fidelity only.",
 			readOnly:    true,
 			retrySafe:   true,
 			input: `{
   "type": "object",
   "properties": {
-    "paths": {"type":"array","items":{"type":"string","minLength":1},"minItems":2,"maxItems":2}
+    "paths": {"type":"array","description":%q,"items":{"type":"string","minLength":1},"minItems":2,"maxItems":2},
+    "strict_size": {"type":"boolean","default":false,"description":"Reject different dimensions instead of resampling the second image."}
   },
   "required": ["paths"],
   "additionalProperties": false
@@ -129,11 +130,18 @@ func (o Operation) spec() operationSpec {
 	return operationSpec{}
 }
 
-func (o Operation) Name() string            { return "image_" + o.Kind }
-func (o Operation) Description() string     { return o.spec().description }
-func (o Operation) ReadOnly() bool          { return o.spec().readOnly }
-func (o Operation) RetrySafe() bool         { return o.spec().retrySafe }
-func (o Operation) Schema() json.RawMessage { return json.RawMessage(o.spec().input) }
+func (o Operation) Name() string        { return "image_" + o.Kind }
+func (o Operation) Description() string { return o.spec().description }
+func (o Operation) ReadOnly() bool      { return o.spec().readOnly }
+func (o Operation) RetrySafe() bool     { return o.spec().retrySafe }
+func (o Operation) Schema() json.RawMessage {
+	input := o.spec().input
+	if input == "" {
+		return nil
+	}
+	const paths = "Workspace image file paths. In an agent session you can also use IDs such as attachment:1 from image_attachments. Workflow recipes require workspace files."
+	return json.RawMessage(fmt.Sprintf(input, paths))
+}
 
 const outputSchema = `{
   "type": "object",
@@ -143,7 +151,18 @@ const outputSchema = `{
     "summary": {"type":"object","additionalProperties":{"type":"integer"}},
     "status": {"type":"string"},
     "sources": {"type":["array","null"],"items":{"type":"object","properties":{"path":{"type":"string"},"sha256_before":{"type":"string"},"sha256_after":{"type":"string"},"unchanged":{"type":"boolean"},"error":{"type":"string"}},"required":["path","sha256_before"]}},
-    "items": {"type":["array","null"],"items":{"type":"object","properties":{"path":{"type":"string"},"output":{"type":"string","description":"Actual saved path for optimize/variants; planned basename for preview. For variants, select the matching metrics.width."},"status":{"type":"string"},"written":{"type":"boolean"},"code":{"type":"string"},"reason":{"type":"string"},"bytesBefore":{"type":"integer"},"bytesAfter":{"type":"integer"},"metrics":{"type":"object","properties":{"width":{"type":"integer"},"height":{"type":"integer"},"colorConversion":{"type":"object","properties":{"source":{"type":"string"},"target":{"type":"string"},"method":{"type":"string"}},"required":["source","target","method"]}}}},"required":["path","status"]}},
+    "items": {"type":["array","null"],"items":{"type":"object","properties":{"path":{"type":"string"},"output":{"type":"string","description":"Saved path for optimize/variants, planned basename for preview, or second input for compare. Select a variant by metrics.width."},"status":{"type":"string"},"written":{"type":"boolean"},"code":{"type":"string"},"reason":{"type":"string"},"bytesBefore":{"type":"integer"},"bytesAfter":{"type":"integer"},"metrics":{
+      "type":"object",
+      "properties":{
+        "width":{"type":"integer"},
+        "height":{"type":"integer"},
+        "psnr":{"type":"number","description":"Pixel PSNR in dB. An infinite score is omitted."},
+        "psnrAlpha":{"type":"number","description":"Alpha PSNR in dB. An infinite score is omitted."},
+        "ssim":{"type":"number","description":"Structural similarity score."},
+        "resampled":{"type":"string","description":"Resampling applied to the second image before comparison, if any."},
+        "colorConversion":{"type":"object","properties":{"source":{"type":"string"},"target":{"type":"string"},"method":{"type":"string"}},"required":["source","target","method"]}
+      }
+    }},"required":["path","status"]}},
     "recovery": {"type":"string"},
     "error": {"type":"string"},
     "failure_stage": {"type":"string"}

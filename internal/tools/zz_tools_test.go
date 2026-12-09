@@ -85,6 +85,30 @@ func composed(t *testing.T, exposure toolextension.Exposure) *toolextension.Capa
 	return c
 }
 
+func TestPreviousImageCatalogRestoresWithCurrentSchema(t *testing.T) {
+	current := composed(t, toolextension.Eager)
+	if _, err := current.Enable(t.Context(), "native_images", nil); err != nil {
+		t.Fatal(err)
+	}
+	state := current.Save()
+	want := state[0].Fingerprint
+	state[0].Fingerprint = "unknown-catalog"
+	if err := composed(t, toolextension.Eager).Restore(t.Context(), state); err == nil {
+		t.Fatal("restored an unknown image catalog")
+	}
+	state[0].Fingerprint = "38ddf070e03840cf1255374db1b07dd025e8b9a3f4ff9ad4ab30689fba54ecdf"
+	restored := composed(t, toolextension.Eager)
+	if err := restored.Restore(t.Context(), state); err != nil {
+		t.Fatal(err)
+	}
+	if got := restored.Save()[0].Fingerprint; got != want {
+		t.Fatalf("restored catalog = %s, want current catalog %s", got, want)
+	}
+	if err := restored.Registry.ValidateCall("image_compare", json.RawMessage(`{"paths":["a.png","b.png"],"strict_size":true}`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestComposeRejectsUnsupportedExposures(t *testing.T) {
 	cases := []struct {
 		name      string

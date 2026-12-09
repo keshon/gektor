@@ -64,13 +64,14 @@ func Compose(d Dependencies, catalog *toolextension.Capabilities, overrides map[
 		}
 
 		catalog.Native = append(catalog.Native, &toolextension.NativePackage{
-			ID:           definition.id,
-			Description:  definition.description,
-			Instructions: definition.instructions,
-			Version:      "1",
-			Exposure:     exposure,
-			Tools:        list,
-			ReadOnly:     toolNames(definition.readOnlyTools()),
+			ID:                   definition.id,
+			Description:          definition.description,
+			Instructions:         definition.instructions,
+			Version:              "1",
+			Exposure:             exposure,
+			Tools:                list,
+			ReadOnly:             toolNames(definition.readOnlyTools()),
+			PreviousFingerprints: definition.previousFingerprints,
 		})
 	}
 

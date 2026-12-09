@@ -25,13 +25,7 @@ func (t operation) evaluateReport(in Request, rep *imagekit.Report, sourceErr er
 			blocked = true
 		}
 	}
-	if len(in.Widths) > 0 && rep.Summary.Skipped > 0 {
-		blocked = true
-	}
-	if t.Kind == "variants" && rep.Summary.Changed != len(in.Paths)*len(in.Widths) {
-		blocked = true
-	}
-	if t.Kind == "optimize" && rep.Summary.Changed != len(in.Paths) {
+	if (t.Kind == "preview" || t.writesOutputs()) && rep.Summary.Changed != len(in.Paths)*max(1, len(in.Widths)) {
 		blocked = true
 	}
 	var operationErr error
@@ -76,9 +70,12 @@ func (t operation) formatReport(in Request, rep *imagekit.Report, staged stagedI
 			it.Path = filepath.ToSlash(path)
 		}
 		if it.Output != "" {
-			if t.writesOutputs() {
+			switch {
+			case t.Kind == "compare":
+				it.Output = filepath.ToSlash(staged.names[it.Output])
+			case t.writesOutputs():
 				it.Output = filepath.ToSlash(filepath.Join(in.OutDir, filepath.Base(it.Output)))
-			} else {
+			default:
 				it.Output = filepath.Base(it.Output)
 			}
 		}

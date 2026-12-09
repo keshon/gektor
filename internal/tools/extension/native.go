@@ -28,6 +28,17 @@ type NativePackage struct {
 	Exposure                               Exposure
 	Tools                                  []agent.Tool
 	ReadOnly                               []string
+	PreviousFingerprints                   []string
+}
+
+// restoreState binds known compatible catalogs to the current trusted definitions.
+func (p *NativePackage) restoreState(saved conversation.Capability) (conversation.Capability, bool) {
+	current := p.state()
+	if !sameCapability(current, saved) && !slices.Contains(p.PreviousFingerprints, saved.Fingerprint) {
+		return conversation.Capability{}, false
+	}
+	current.Routed = saved.Routed
+	return current, true
 }
 
 func (p *NativePackage) state() conversation.Capability {

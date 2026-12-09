@@ -152,7 +152,10 @@ Enable `native_images` to access these tools:
 | `image_preview` | Preview optimization or explicit width variants | None |
 | `image_optimize` | Quantize PNGs, optimize JPEGs or convert to WebP at original dimensions | New output directory |
 | `image_variants` | Create explicit width variants | New output directory |
-| `image_compare` | PSNR and SSIM for two images | None |
+| `image_compare` | PSNR and SSIM for two images, with optional strict dimensions | None |
+
+Use workspace paths in workflows. In an agent session, `paths` also accepts
+IDs such as `attachment:1` from `image_attachments`.
 
 Image inputs and outputs have these limits:
 
@@ -170,7 +173,9 @@ For original-size output, preview without `widths`, then use `image_optimize`:
 
 Use `format: "keep"` on a PNG for palette quantization. JPEG `keep` optimizes
 Huffman coding. `image_variants` resizes images; it does not quantize PNGs.
-Pixelita applies its size and fidelity thresholds and may decline an output.
+Pixelita applies its size and fidelity thresholds. If it declines any output,
+the preview reports a blocked batch and the write operation publishes nothing.
+Preview checks the image processing plan. The write checks the destination.
 The tools do not expose quantizer tuning, WebP quality settings or conversion
 to PNG from another format.
 
@@ -182,7 +187,10 @@ blocked and failed outcomes. Each result includes source SHA-256 hashes before
 and after processing; `unchanged: true` means the bytes matched. An unavailable
 after-hash is reported as an error, not evidence of preservation. These checks
 describe the operation, not subsequent edits by other processes.
-Metrics do not establish visual quality.
+If dimensions differ, `image_compare` resamples the second image to the first
+image's dimensions and reports `items[].metrics.resampled`. Set
+`strict_size: true` to require matching dimensions. Compare scores measure
+pixel fidelity.
 
 The default `color_profile: "preserve"` blocks conversion or resizing that would
 lose an ICC profile. For web output, preview with `color_profile: "srgb"`, then

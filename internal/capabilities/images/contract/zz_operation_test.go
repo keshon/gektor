@@ -17,6 +17,7 @@ import (
 
 	"github.com/keshon/gektor/internal/capabilities/images"
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -44,7 +45,7 @@ func TestSessionAttachmentInspectAndPixelComparison(t *testing.T) {
 	}
 	args = json.RawMessage(`{"paths":["attachment:1","attachment:1"]}`)
 	out, err = (Operation{Service: images.Service{WS: ws, Inputs: testInputs{ws}}, Kind: "compare"}).Run(ctx, args)
-	if err != nil || !strings.Contains(out, "semantic similarity are not measured") {
+	if err != nil || !strings.Contains(out, "semantic similarity are not measured") || !strings.Contains(out, `"output":"attachment:1"`) {
 		t.Fatal(out, err)
 	}
 	if _, err := (Operation{Service: images.Service{WS: ws, Inputs: testInputs{ws}}, Kind: "inspect"}).Run(t.Context(), json.RawMessage(`{"paths":["attachment:1"]}`)); err == nil {
@@ -53,6 +54,74 @@ func TestSessionAttachmentInspectAndPixelComparison(t *testing.T) {
 	entries, _ := os.ReadDir(ws.Root())
 	if len(entries) != 0 {
 		t.Fatal("inspection wrote project files", entries)
+	}
+}
+
+func TestSameSizePreviewBlocksWhenOptimizationDeclinesOutput(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	var data bytes.Buffer
+	palette := color.Palette{color.Black, color.White}
+	if err := png.Encode(&data, image.NewPaletted(image.Rect(0, 0, 16, 16), palette)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.WriteFile("palette.png", data.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ kind, args string }{
+		{"preview", `{"paths":["palette.png"],"format":"webp"}`},
+		{"optimize", `{"paths":["palette.png"],"format":"webp","out_dir":"optimized"}`},
+	} {
+		op := Operation{Service: images.Service{WS: ws}, Kind: tc.kind, AuthorizeOutput: allowOutput}
+		report, err := op.Run(t.Context(), json.RawMessage(tc.args))
+		if err == nil || !strings.Contains(report, `"status":"blocked"`) || !strings.Contains(report, "palette_png_skipped") {
+			t.Fatalf("%s returned %s, error %v", tc.kind, report, err)
+		}
+	}
+	if _, err := ws.Stat("optimized"); !os.IsNotExist(err) {
+		t.Fatal("declined optimization created an output directory")
+	}
+}
+
+func TestCompareResamplesByDefaultAndSupportsStrictDimensions(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	writeTestImage(t, ws, "source.png")
+	if err := ws.MkdirAll("other", 0700); err != nil {
+		t.Fatal(err)
+	}
+	var data bytes.Buffer
+	im := image.NewNRGBA(image.Rect(0, 0, 16, 12))
+	im.Set(0, 0, color.White)
+	if err := png.Encode(&data, im); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.WriteFile("other/source.png", data.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	op := Operation{Service: images.Service{WS: ws}, Kind: "compare"}
+	out, err := op.Run(t.Context(), json.RawMessage(`{"paths":["source.png","other/source.png"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := workflow.ValidateJSON(json.RawMessage(out), op.OutputSchema()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"output":"other/source.png"`, `"resampled":"`, `"psnr":`, `"ssim":`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("comparison is missing %s: %s", want, out)
+		}
+	}
+	out, err = op.Run(t.Context(), json.RawMessage(`{"paths":["source.png","other/source.png"],"strict_size":true}`))
+	if err == nil || !strings.Contains(out, "size mismatch") || strings.Contains(out, `"ssim":`) {
+		t.Fatalf("strict comparison returned %s, error %v", out, err)
 	}
 }
 

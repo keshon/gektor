@@ -166,10 +166,11 @@ func (c *Capabilities) Restore(ctx context.Context, states []conversation.Capabi
 			return fmt.Errorf("invalid saved capability %s catalog", state.ID)
 		}
 		if p := c.native(state.ID); p != nil {
-			if !sameCapability(p.state(), state) {
+			current, compatible := p.restoreState(state)
+			if !compatible {
 				return fmt.Errorf("native capability %s changed; use compatible code or start a new session", state.ID)
 			}
-			if err := c.publish(ctx, state, p.Tools); err != nil {
+			if err := c.publish(ctx, current, p.Tools); err != nil {
 				return err
 			}
 			continue

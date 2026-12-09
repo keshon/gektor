@@ -27,10 +27,11 @@ type toolEntry struct {
 }
 
 type builtinPackage struct {
-	id, description string
-	exposure        toolextension.Exposure
-	instructions    string
-	entries         []toolEntry
+	id, description      string
+	exposure             toolextension.Exposure
+	instructions         string
+	entries              []toolEntry
+	previousFingerprints []string
 }
 
 func (p builtinPackage) tools() []agent.Tool {
@@ -156,6 +157,8 @@ func builtinPackages(d Dependencies) []builtinPackage {
 			exposure:     toolextension.Lazy,
 			instructions: "Use the native image tools for image inspection, conversion, optimization and resizing before trying shell programs. Use image_attachments for session image IDs and image_view for pixels/crops. Load visual-investigation for identification or visual comparison. For ICC-blocked conversion/resizing, preview color_profile srgb; it transforms supported RGB profiles. Other unsupported metadata remains blocked. Preserve originals; never strip profiles automatically.",
 			entries:      imageEntries(d),
+			// Saved catalogs before the optional strict_size argument was added.
+			previousFingerprints: []string{"38ddf070e03840cf1255374db1b07dd025e8b9a3f4ff9ad4ab30689fba54ecdf"},
 		},
 		{
 			id:           "native_files",

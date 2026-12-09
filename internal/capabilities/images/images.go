@@ -47,6 +47,7 @@ type Request struct {
 	Format       string   `json:"format,omitempty"`
 	OutDir       string   `json:"out_dir,omitempty"`
 	ColorProfile string   `json:"color_profile,omitempty"`
+	StrictSize   bool     `json:"strict_size,omitempty"`
 }
 
 func (s Service) Validate(kind string, in Request) (Request, error) {
@@ -66,6 +67,9 @@ func (s Service) Validate(kind string, in Request) (Request, error) {
 
 	if (kind == "inspect" || kind == "compare") && (len(in.Widths) > 0 || in.Format != "" || in.OutDir != "" || in.ColorProfile != "") {
 		return in, fmt.Errorf("unexpected image options")
+	}
+	if in.StrictSize && kind != "compare" {
+		return in, fmt.Errorf("strict_size is only supported for image_compare")
 	}
 
 	if in.Format != "" && in.Format != "keep" && in.Format != "webp" {
@@ -221,9 +225,9 @@ func (t operation) process(ctx context.Context, in Request, dir string, paths []
 			Jobs:    1,
 		})
 	case "compare":
-		rep, err = imagekit.Compare(imagekit.CompareRequest{A: paths[0], B: paths[1]})
+		rep, err = imagekit.Compare(imagekit.CompareRequest{A: paths[0], B: paths[1], StrictSize: in.StrictSize})
 		if rep != nil {
-			rep.Notes = append(rep.Notes, "Pixel comparison only; object identity and semantic similarity are not measured. Different dimensions are resampled; perspective, lighting and aspect-ratio changes make these metrics unsuitable for identification.")
+			rep.Notes = append(rep.Notes, "Pixel comparison only; object identity and semantic similarity are not measured. By default the second image is resampled to the first image's dimensions when they differ; strict_size requires matching dimensions.")
 		}
 	case "preview", "variants", "optimize":
 		rep, err = imagekit.Optimize(imagekit.OptimizeRequest{
