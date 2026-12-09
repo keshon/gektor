@@ -44,7 +44,7 @@ type Read struct {
 
 func (Read) Name() string { return "read_file" }
 func (Read) Description() string {
-	return "Read file text or metadata. Use metadata_only for the exact on-disk byte size and text/binary detection without returning the body. Page text by offset+limit (lines) or the returned normalized UTF-8 byte_offset; never combine the offsets. max_bytes caps bytes. Pictures attach only with image input enabled and cannot be paged."
+	return "Read files. metadata_only returns on-disk byte size and binary status without the body. Page text by offset+limit (lines) or the returned UTF-8 byte_offset, never both. max_bytes caps bytes. Images attach when vision is enabled."
 }
 func (Read) Mode() agent.ToolMode { return agent.Concurrent }
 
@@ -95,7 +95,7 @@ func (Read) Schema() json.RawMessage {
 			"limit": {"type":"integer","minimum":1,"maximum":10000,"description":"Lines from offset; output capped at 48 KiB"},
 			"metadata_only": {
 				"type": "boolean",
-				"description": "Return file metadata, including exact byte size and binary detection, without the body"
+				"description": "Return exact byte size and binary status without the body"
 			},
 			"max_bytes": {
 				"type": "integer",

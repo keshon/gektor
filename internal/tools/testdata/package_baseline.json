@@ -309,7 +309,7 @@
       },
       {
         "Name": "read_file",
-        "Description": "Read file text or metadata. Use metadata_only for the exact on-disk byte size and text/binary detection without returning the body. Page text by offset+limit (lines) or the returned normalized UTF-8 byte_offset; never combine the offsets. max_bytes caps bytes. Pictures attach only with image input enabled and cannot be paged.",
+        "Description": "Read files. metadata_only returns on-disk byte size and binary status without the body. Page text by offset+limit (lines) or the returned UTF-8 byte_offset, never both. max_bytes caps bytes. Images attach when vision is enabled.",
         "Parameters": {
           "type": "object",
           "properties": {
@@ -324,7 +324,7 @@
             },
             "metadata_only": {
               "type": "boolean",
-              "description": "Return file metadata, including exact byte size and binary detection, without the body"
+              "description": "Return exact byte size and binary status without the body"
             },
             "max_bytes": {
               "type": "integer",
@@ -942,7 +942,7 @@
       },
       {
         "Name": "read_file",
-        "Description": "Read file text or metadata. Use metadata_only for the exact on-disk byte size and text/binary detection without returning the body. Page text by offset+limit (lines) or the returned normalized UTF-8 byte_offset; never combine the offsets. max_bytes caps bytes. Pictures attach only with image input enabled and cannot be paged.",
+        "Description": "Read files. metadata_only returns on-disk byte size and binary status without the body. Page text by offset+limit (lines) or the returned UTF-8 byte_offset, never both. max_bytes caps bytes. Images attach when vision is enabled.",
         "Parameters": {
           "type": "object",
           "properties": {
@@ -957,7 +957,7 @@
             },
             "metadata_only": {
               "type": "boolean",
-              "description": "Return file metadata, including exact byte size and binary detection, without the body"
+              "description": "Return exact byte size and binary status without the body"
             },
             "max_bytes": {
               "type": "integer",

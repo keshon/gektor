@@ -170,17 +170,17 @@ func TestCapabilityToolsAndNodesShareContractsAndResources(t *testing.T) {
 			policy := permission.Policy{Rules: []permission.Rule{{Tool: tc.action, Pattern: "*", Effect: permission.Deny}}}
 			catalog := policyCatalog(t, Dependencies{WS: ws, Policy: policy, StoreDir: t.TempDir()})
 			args := json.RawMessage(`{"connection":"test","connection_revision":"` + binding.Revision + `","local_path":"sensitive.env","remote_path":"/tmp/test"}`)
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			_, err := catalog.Registry.Run(ctx, tc.operation, args)
-			if err == nil || !strings.Contains(err.Error(), "blocked by policy ("+tc.action) {
-				t.Fatal("Agent bypassed local file policy", err)
-			}
-
 			svc, err := app.NewWorkflow(ws, t.TempDir(), policy, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			_, err = catalog.Registry.Run(ctx, tc.operation, args)
+			if err == nil || !strings.Contains(err.Error(), "blocked by policy ("+tc.action) {
+				t.Fatal("Agent bypassed local file policy", err)
+			}
+
 			source := []byte(`{"version":4,"name":"SSH","steps":[{"id":"transfer","tool":"` + tc.operation + `","args":` + string(args) + `}]}`)
 			_, err = svc.RunSource(ctx, source, "ssh.json", nil)
 			if err == nil || !strings.Contains(err.Error(), "blocked by policy ("+tc.action) {

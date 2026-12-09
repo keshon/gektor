@@ -29,7 +29,8 @@ and in Git Bash. Both call the same Go helper from the repository root.
 | `dist` | Build the native release folder, ZIP archive and `.zip.sha256` checksum under `dist/`. |
 | `test [flags]` | Run tests with optional Go test flags. |
 | `vet [flags]` | Run `go vet`. |
-| `check` | Vet, build, optional lint, race tests and project checks. |
+| `lint` | Run golangci-lint with the repository configuration. |
+| `check` | Vet, build, lint, race tests and project checks. |
 | `fmt [fix]` | List formatting changes, or apply them with `fix`. |
 | `vuln` | Run an installed `govulncheck`; print installation instructions if absent. |
 | `clean` | Remove generated root application executables, leaving `dist/` and user data. |
@@ -40,8 +41,8 @@ For example, `build.cmd run -- -tui` rebuilds and starts the TUI;
 `gektor`. Dist builds `dist/gektor-<os>-<arch>/`, its ZIP and checksum for the
 host platform (Windows/Linux amd64). The underlying packager also stages `dist/<os>-<arch>/`.
 Test modes use a temporary home directory while preserving the Go caches.
-`check` includes dry eval probes; race tests require a C compiler. Lint is
-skipped with a message because GEKTOR has no golangci-lint configuration.
+`check` includes dry eval probes. Race tests require a C compiler. Install
+golangci-lint as described in the [testing guide](../docs/development/testing.md).
 
 The low-level `go run ./cmd/release vMAJOR.MINOR.PATCH` command still creates
 clean, versioned Windows/Linux archives. This is separate from the unified
