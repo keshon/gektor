@@ -105,9 +105,10 @@ func renderSnapshot(entries []Entry, budget, total int, stableOrder bool) (Snaps
 	reserve := utf8.RuneCountInString(fmt.Sprintf("\n%d additional memories omitted; use memory_search to retrieve them or /memory to manage them.", total))
 	for _, entry := range entries {
 		data, marshalErr := json.Marshal(struct {
-			ID   string `json:"id"`
-			Text string `json:"text"`
-		}{entry.ID, entry.Text})
+			ID       string `json:"id"`
+			Text     string `json:"text"`
+			Revision int64  `json:"revision"`
+		}{entry.ID, entry.Text, entry.Revision})
 		if marshalErr != nil {
 			return Snapshot{}, marshalErr
 		}

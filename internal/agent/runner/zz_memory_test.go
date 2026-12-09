@@ -30,6 +30,119 @@ func recalledText(messages []llm.Message) string {
 	return text.String()
 }
 
+func TestMemoryEditConflictCanBeRefreshedWithoutCreatingDuplicate(t *testing.T) {
+	first := &seqClient{}
+	env := testEnv(t, first, nil)
+	store, err := memory.Open(env.MemoryDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _, err := store.Add(t.Context(), "", memory.Input{Scope: memory.User, Text: "Account tag is violet."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err = store.Update(t.Context(), "", entry.ID, entry.Revision, memory.Input{Scope: memory.User, Text: "Account tag is violet in the example project."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := "Account tag is indigo. " + strings.Repeat("界", 700)
+	state := filepath.Join(t.TempDir(), conversation.SnapshotFile)
+	call := func(id, tool string, fields map[string]any) llm.ChatResponse {
+		t.Helper()
+		args, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
+			{ID: id, Name: tool, Arguments: args},
+		}}}
+	}
+	load := func() conversation.Snapshot {
+		t.Helper()
+		saved, err := conversation.Load(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	output := func(history []llm.Message, id string) llm.Message {
+		t.Helper()
+		for _, msg := range history {
+			if msg.Role == llm.RoleTool && msg.ToolCallID == id {
+				return msg
+			}
+		}
+		t.Fatalf("no result for %q", id)
+		return llm.Message{}
+	}
+
+	first.steps = []llm.ChatResponse{
+		call("conflict", "memory_update", map[string]any{"id": entry.ID, "revision": 3, "text": replacement}),
+		call("literal", "memory_search", map[string]any{"query": "example account"}),
+		call("duplicate", "memory_save", map[string]any{"text": replacement}),
+		budgetSay("Paused"),
+	}
+	session, err := New(Config{Env: env, Task: "Correct the account tag", StateFile: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = session.Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := load()
+	if recall := recalledText(saved.History); !strings.Contains(recall, entry.ID) || !strings.Contains(recall, `"revision":2`) {
+		t.Fatal("automatic recall omitted the current revision")
+	}
+	if conflict := output(saved.History, "conflict"); !strings.Contains(conflict.Content, "Current revision for "+entry.ID+": 2") ||
+		!strings.Contains(conflict.Content, `{"id":"`+entry.ID+`"}`) {
+		t.Fatalf("conflict did not direct the agent to the exact entry: %q", conflict.Content)
+	}
+	if literal := output(saved.History, "literal"); !strings.Contains(literal.Content, `"total":0`) {
+		t.Fatalf("fixture query should miss: %q", literal.Content)
+	}
+	if duplicate := output(saved.History, "duplicate"); duplicate.ToolFailed == nil || !*duplicate.ToolFailed ||
+		!strings.Contains(duplicate.Content, entry.ID) {
+		t.Fatalf("same-run fallback save was not blocked: %q", duplicate.Content)
+	}
+	before, after, _, err := agent.CompactFile(state, 1)
+	if err != nil || after >= before {
+		t.Fatalf("fixture compaction: %d → %d, %v", before, after, err)
+	}
+	saved = load()
+
+	env.Client = &seqClient{steps: []llm.ChatResponse{
+		call("reopened-duplicate", "memory_save", map[string]any{"text": replacement}),
+		call("exact", "memory_search", map[string]any{"id": entry.ID}),
+		call("retry", "memory_update", map[string]any{"id": entry.ID, "revision": 2, "text": replacement}),
+		budgetSay("Corrected"),
+	}}
+	reopened, err := New(Config{Env: env, StateFile: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = reopened.Continue(t.Context(), saved.Context(), "Continue the account tag edit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := load().History
+	if duplicate := output(history, "reopened-duplicate"); duplicate.ToolFailed == nil || !*duplicate.ToolFailed ||
+		!strings.Contains(duplicate.Content, entry.ID) {
+		t.Fatalf("reopened fallback save was not blocked: %q", duplicate.Content)
+	}
+	if exact := output(history, "exact"); !strings.Contains(exact.Content, entry.ID) || !strings.Contains(exact.Content, `"revision":2`) ||
+		!strings.Contains(exact.Content, `"total":1`) {
+		t.Fatalf("exact refresh did not return the current entry: %q", exact.Content)
+	}
+	if retry := output(history, "retry"); retry.ToolFailed == nil || *retry.ToolFailed || !strings.Contains(retry.Content, `"revision":3`) {
+		t.Fatalf("corrected revision or longer text failed: %q", retry.Content)
+	}
+	rows, err := store.List(t.Context(), "", "")
+	if err != nil || len(rows) != 1 || rows[0].ID != entry.ID || rows[0].Text != replacement || rows[0].Revision != 3 {
+		t.Fatalf("expected one corrected entry: %+v, %v", rows, err)
+	}
+}
+
 func (c *memoryClient) Chat(_ context.Context, request llm.ChatRequest) (llm.ChatResponse, error) {
 	c.requests = append(c.requests, request)
 	message := llm.Message{Role: llm.RoleAssistant, Content: "done"}

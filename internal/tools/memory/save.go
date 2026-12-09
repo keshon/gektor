@@ -11,17 +11,18 @@ import (
 	"github.com/keshon/gektor/internal/memory"
 )
 
-type Save struct{ Directory, SourceSession string }
-
-const maxFactRunes = 480
+type Save struct {
+	Directory, SourceSession string
+	Edits                    *PendingEdits
+}
 
 func (Save) Name() string         { return "memory_save" }
 func (Save) Mode() agent.ToolMode { return agent.Exclusive }
 func (Save) Description() string {
-	return "Save one durable fact, decision, or preference for future sessions. Keep it short and name the project when relevant. Never save secrets, transient state, or unverified guesses. Report what you saved."
+	return "Save one concise durable fact. Never save secrets, transient state, or guesses. Use memory_update for corrections, including after a conflict. Report what was saved."
 }
 func (Save) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":480}},"required":["text"],"additionalProperties":false}`)
+	return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":%d}},"required":["text"],"additionalProperties":false}`, memory.MaxTextRunes))
 }
 
 func (t Save) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -31,10 +32,14 @@ func (t Save) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if in.Text == "" || utf8.RuneCountInString(in.Text) > maxFactRunes {
-		return "", fmt.Errorf("memory must be a short fact of 1–480 characters")
+	if in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
+		return "", fmt.Errorf("memory text must contain 1–%d characters", memory.MaxTextRunes)
 	}
 	if err = ctx.Err(); err != nil {
+		return "", err
+	}
+	err = t.Edits.checkSave(t.SourceSession, in.Text)
+	if err != nil {
 		return "", err
 	}
 	directory := t.Directory
@@ -55,9 +60,10 @@ func (t Save) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	data, err := json.Marshal(struct {
-		ID      string `json:"id"`
-		Text    string `json:"text"`
-		Created bool   `json:"created"`
-	}{entry.ID, entry.Text, created})
+		ID       string `json:"id"`
+		Text     string `json:"text"`
+		Revision int64  `json:"revision"`
+		Created  bool   `json:"created"`
+	}{entry.ID, entry.Text, entry.Revision, created})
 	return string(data), err
 }

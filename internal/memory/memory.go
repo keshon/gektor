@@ -208,6 +208,7 @@ func (s *Store) Update(ctx context.Context, workspace, id string, revision int64
 			return err
 		}
 		if state.Entries[index].Revision != revision {
+			entry = entryFrom(state.Entries[index], state.projectPaths())
 			return ErrConflict
 		}
 

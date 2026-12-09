@@ -169,8 +169,13 @@ across sessions and workspaces.
   `/memory search <query>`. Press Enter for details or use **More** to edit or delete.
 - `/memory undo` removes the latest unchanged direct save from this app instance.
 
-The Agent can also save a durable fact on its own and correct it with
-`memory_update` using the ID and revision from `memory_search`. New turns
-recall relevant facts first, with a small fallback of recent facts. Edits and deletions take
-effect on the next turn. Deleting a memory leaves the original conversation
-intact. Current instructions and permission rules take precedence.
+The Agent can save a durable fact on its own. New turns recall relevant facts
+with their IDs and revisions. When `memory_update` finds a newer revision,
+the Agent can refresh that entry with `memory_search` by exact ID and retry
+the update. Gektor blocks saving the failed replacement as a new entry in the
+same session. Keep facts concise. Saves and updates accept up to 2,000 Unicode
+characters.
+
+Automatic recall reflects edits and deletions on the next turn. Deleting a
+memory leaves the original conversation intact. Current instructions and
+permission rules take precedence.

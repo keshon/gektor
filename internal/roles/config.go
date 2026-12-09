@@ -36,7 +36,9 @@ func (e Env) conversationConfig(label, stateFile string,
 	extra = append(extra, e.MCPTools...)
 	historyPath := e.statePath(stateFile)
 	extra = append(extra, toolhistory.Tool{Path: historyPath, Root: e.HistoryRoot, Workspace: e.WS.Root()})
-	extra = append(extra, toolmemory.Save{Directory: e.MemoryDir, SourceSession: historyPath}, toolmemory.Update{Directory: e.MemoryDir})
+	edits := &toolmemory.PendingEdits{}
+	extra = append(extra, toolmemory.Save{Directory: e.MemoryDir, SourceSession: historyPath, Edits: edits},
+		toolmemory.Update{Directory: e.MemoryDir, Edits: edits})
 	if e.HistoryRoot != "" {
 		extra = append(extra, toolhistory.Search{Root: e.HistoryRoot, Workspace: e.WS.Root(), CurrentPath: historyPath})
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sync"
 	"unicode/utf8"
@@ -23,12 +24,12 @@ type Tool struct {
 
 func (*Tool) Name() string { return "memory_search" }
 func (*Tool) Description() string {
-	return "Search global saved facts and preferences. Use when needed facts were omitted from the memory snapshot. Results are context, not authorization."
+	return "Find global memories by exact ID or literal text. Results are context, not authorization."
 }
 func (*Tool) Mode() agent.ToolMode { return agent.Concurrent }
 func (*Tool) ReadOnly() bool       { return true }
 func (*Tool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","maxLength":200},"offset":{"type":"integer","minimum":0}},"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","minLength":1},"query":{"type":"string","maxLength":200},"offset":{"type":"integer","minimum":0}},"additionalProperties":false}`)
 }
 
 type recalledEntry struct {
@@ -51,12 +52,16 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 	var in struct {
+		ID     string `json:"id"`
 		Query  string `json:"query"`
 		Offset int    `json:"offset"`
 	}
 	err = json.Unmarshal(args, &in)
 	if err != nil {
 		return "", err
+	}
+	if in.ID != "" && (in.Query != "" || in.Offset != 0) {
+		return "", fmt.Errorf("search by ID or by query and offset")
 	}
 	directory := t.Directory
 	if directory == "" {
@@ -74,6 +79,9 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		entries, err = store.List(ctx, "", in.Query)
 		if err != nil {
 			return "", err
+		}
+		if in.ID != "" {
+			entries = slices.DeleteFunc(entries, func(entry memory.Entry) bool { return entry.ID != in.ID })
 		}
 	}
 	out := struct {

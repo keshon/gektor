@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -11,30 +12,36 @@ import (
 	"github.com/keshon/gektor/internal/memory"
 )
 
-type Update struct{ Directory string }
+type Update struct {
+	Directory string
+	Edits     *PendingEdits
+}
+
+type updateInput struct {
+	ID, Text string
+	Revision int64
+}
 
 func (Update) Name() string         { return "memory_update" }
 func (Update) Mode() agent.ToolMode { return agent.Exclusive }
 func (Update) Description() string {
-	return "Correct a saved fact with its ID and revision from memory_search. Keep it short and report the change."
+	return "Correct a fact by ID and revision. On conflict, refresh by ID and retry the update."
 }
 func (Update) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"text":{"type":"string","maxLength":480}},"required":["id","revision","text"],"additionalProperties":false}`)
+	return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"text":{"type":"string","minLength":1,"maxLength":%d}},"required":["id","revision","text"],"additionalProperties":false}`, memory.MaxTextRunes))
 }
 
 func (t Update) Run(ctx context.Context, args json.RawMessage) (string, error) {
-	var in struct {
-		ID, Text string
-		Revision int64
-	}
+	var in updateInput
 	err := json.Unmarshal(args, &in)
 	if err != nil {
 		return "", err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if in.ID == "" || in.Revision < 1 || in.Text == "" || utf8.RuneCountInString(in.Text) > maxFactRunes {
-		return "", fmt.Errorf("provide the memory ID, current revision, and a short fact")
+	if in.ID == "" || in.Revision < 1 || in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
+		return "", fmt.Errorf("provide the memory ID, current revision, and text of 1–%d characters", memory.MaxTextRunes)
 	}
+	t.Edits.reject(in.ID, in.Text)
 	directory := t.Directory
 	if directory == "" {
 		directory, err = memory.DefaultDir()
@@ -50,9 +57,13 @@ func (t Update) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", memory.ErrNotFound
 	}
 	entry, err := store.Update(ctx, "", in.ID, in.Revision, memory.Input{Scope: memory.User, Text: in.Text})
+	if errors.Is(err, memory.ErrConflict) {
+		return "", fmt.Errorf("%w\nCurrent revision for %s: %d. Call memory_search with {\"id\":%q} to read the current text. Then retry memory_update with the same ID and refreshed revision. Do not use memory_save for this edit", err, entry.ID, entry.Revision, entry.ID)
+	}
 	if err != nil {
 		return "", err
 	}
+	t.Edits.resolve(in.ID)
 	data, err := json.Marshal(recalledEntry{ID: entry.ID, Text: entry.Text, Revision: entry.Revision})
 	return string(data), err
 }

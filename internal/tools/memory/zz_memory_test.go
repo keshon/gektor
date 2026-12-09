@@ -33,7 +33,8 @@ func TestUpdateRejectsStaleRevision(t *testing.T) {
 		t.Fatalf("update failed: %s %v", result, err)
 	}
 	_, err = tool.Run(t.Context(), args)
-	if !errors.Is(err, memory.ErrConflict) {
+	if !errors.Is(err, memory.ErrConflict) || !strings.Contains(err.Error(), `{"id":"`+entry.ID+`"}`) ||
+		!strings.Contains(err.Error(), "Current revision for "+entry.ID+": 2") {
 		t.Fatalf("stale update returned %v", err)
 	}
 }
@@ -52,7 +53,7 @@ func TestSaveDeduplicatesAndRejectsLongEntries(t *testing.T) {
 			t.Fatalf("unexpected save receipt: %s", result)
 		}
 	}
-	long, err := json.Marshal(map[string]string{"text": strings.Repeat("x", 481)})
+	long, err := json.Marshal(map[string]string{"text": strings.Repeat("界", memory.MaxTextRunes+1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,5 +128,22 @@ func TestSearchAbsentStoreAndCancellationDoNotCreateStorage(t *testing.T) {
 	_, err = tool.Run(ctx, json.RawMessage(`{}`))
 	if err != context.Canceled {
 		t.Fatal("ignored cancellation", err)
+	}
+}
+
+func TestSearchByIDKeepsProjectMemoryOutOfGlobalTools(t *testing.T) {
+	dir, project := t.TempDir(), t.TempDir()
+	store, err := memory.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _, err := store.Add(t.Context(), project, memory.Input{Scope: memory.Project, Text: "Private project note."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := &Tool{Directory: dir}
+	result, err := tool.Run(t.Context(), json.RawMessage(`{"id":"`+entry.ID+`"}`))
+	if err != nil || !strings.Contains(result, `"total":0`) || strings.Contains(result, entry.Text) {
+		t.Fatalf("global lookup exposed project memory: %s %v", result, err)
 	}
 }
