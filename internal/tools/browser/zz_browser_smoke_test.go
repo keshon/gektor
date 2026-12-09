@@ -32,6 +32,7 @@ func TestBrowserMCPIntegration(t *testing.T) {
 	// TestMain isolates agent state; browser profile APIs need the real host home.
 	t.Setenv("USERPROFILE", browserHostHome)
 	t.Setenv("HOME", browserUnixHome)
+	t.Setenv("PLAYWRIGHT_MCP_CONFIG", "")
 	if os.Getenv("GEKTOR_BROWSER_COLD") == "1" {
 		t.Setenv("npm_config_cache", t.TempDir())
 	}
@@ -189,6 +190,18 @@ func TestBrowserMCPIntegration(t *testing.T) {
 		t.Fatal(diagnostics, err)
 	}
 	call("browser_handle_dialog", map[string]any{"accept": true})
+	versionURL := "chrome://version/"
+	if channel == "msedge" {
+		versionURL = "edge://version/"
+	}
+	call("browser_navigate", map[string]any{"url": versionURL})
+	commandLine := call("browser_evaluate", map[string]any{"function": `() => document.getElementById("command_line")?.textContent ?? ""`})
+	if !strings.Contains(commandLine, "--remote-debugging-pipe") {
+		t.Fatal("browser version page did not expose the active Playwright command line")
+	}
+	if strings.Contains(commandLine, "--disable-blink-features=AutomationControlled") {
+		t.Fatal("browser launched with the unsupported automation switch")
+	}
 	if _, err := os.Stat(filepath.Join(root, ".gektor", "browser")); !os.IsNotExist(err) {
 		t.Fatal("automatic browser artifacts entered the workspace", err)
 	}

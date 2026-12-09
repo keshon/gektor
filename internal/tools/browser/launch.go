@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +28,10 @@ type browserLaunch struct {
 //go:embed cursor.cjs
 var cursorScript []byte
 
+// Playwright MCP adds this switch before launching Chromium. Filter just that
+// switch and keep the normal Playwright launch arguments.
+const bundledLaunchConfig = `{"browser":{"launchOptions":{"ignoreDefaultArgs":["--disable-blink-features=AutomationControlled"]}}}`
+
 func startBrowser(ctx context.Context, channel, dir string, options browserLaunch) ([]agent.Tool, *toolextension.Session, error) {
 	if channel != "chrome" && channel != "msedge" {
 		return nil, nil, fmt.Errorf("browser must be chrome or msedge")
@@ -43,13 +48,24 @@ func startBrowser(ctx context.Context, channel, dir string, options browserLaunc
 			}
 		}
 	}
-	if !options.headless {
-		script := filepath.Join(artifactDir, "cursor.cjs")
+	useBundledConfig := os.Getenv("PLAYWRIGHT_MCP_CONFIG") == ""
+	if useBundledConfig || !options.headless {
 		err := os.MkdirAll(artifactDir, 0700)
 		if err != nil {
-			return nil, nil, fmt.Errorf("creating browser cursor directory: %w", err)
+			return nil, nil, fmt.Errorf("creating browser artifact directory: %w", err)
 		}
-		err = writeCursorSetting(artifactDir, options.showCursor)
+	}
+	if useBundledConfig {
+		config, err := writeBundledLaunchConfig(artifactDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer os.Remove(config) // MCP reads its config before startup completes.
+		args = append(args, "--config", config)
+	}
+	if !options.headless {
+		script := filepath.Join(artifactDir, "cursor.cjs")
+		err := writeCursorSetting(artifactDir, options.showCursor)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -79,6 +95,25 @@ func startBrowser(ctx context.Context, channel, dir string, options browserLaunc
 		list = append(list, &browserDiagnostics{tools: registry})
 	}
 	return list, client, nil
+}
+
+func writeBundledLaunchConfig(artifactDir string) (string, error) {
+	dir, err := filepath.Abs(artifactDir)
+	if err != nil {
+		return "", fmt.Errorf("resolving browser artifact directory: %w", err)
+	}
+	config, err := os.CreateTemp(dir, "gektor-launch-*.json")
+	if err != nil {
+		return "", fmt.Errorf("creating browser launch config: %w", err)
+	}
+	_, writeErr := config.WriteString(bundledLaunchConfig)
+	closeErr := config.Close()
+	err = errors.Join(writeErr, closeErr)
+	if err != nil {
+		_ = os.Remove(config.Name()) // Incomplete config is disposable.
+		return "", fmt.Errorf("writing browser launch config: %w", err)
+	}
+	return config.Name(), nil
 }
 
 func writeCursorSetting(dir string, enabled bool) error {
