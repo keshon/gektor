@@ -64,11 +64,12 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 		return nil, fmt.Errorf("invalid compact projection")
 	}
 	var transcript strings.Builder
+	memoryCalls := make(map[string]bool)
 	if facts.checkpoint != "" {
 		transcript.WriteString("Previous checkpoint (may be superseded):\n" + facts.checkpoint + "\n")
 	}
 	for index, msg := range previous {
-		if msg.Role == llm.RoleSystem {
+		if msg.Role == llm.RoleSystem || msg.Runtime == llm.RuntimeRecalledMemory || memoryCalls[msg.ToolCallID] {
 			continue
 		}
 		archiveIndex, archived := a.snapshot.ContextArchiveIndex(index)
@@ -78,6 +79,10 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 		}
 		fmt.Fprintf(&transcript, "%s (%s, call_id=%s, status=%s): %s\n", label, msg.Role, msg.ToolCallID, observedStatus(msg), TruncateMiddle(msg.Content, 2400))
 		for _, call := range msg.ToolCalls {
+			if memoryTool(call.Name) {
+				memoryCalls[call.ID] = true
+				continue
+			}
 			fmt.Fprintf(&transcript, "Call %s %s: %s\n", call.ID, call.Name, TruncateMiddle(string(call.Arguments), 1200))
 		}
 	}
@@ -178,11 +183,14 @@ func checkpointEvidence(history []llm.Message) []string {
 		if msg.Role != llm.RoleTool {
 			continue
 		}
+		call := calls[msg.ToolCallID]
+		delete(calls, msg.ToolCallID)
+		if memoryTool(call.Name) {
+			continue
+		}
 		if len(results) == maxResults {
 			results = results[1:]
 		}
-		call := calls[msg.ToolCallID]
-		delete(calls, msg.ToolCallID)
 		entry := result{index: i, call: call}
 		results = append(results, entry)
 		args := parseToolArguments(call.Arguments)

@@ -9,6 +9,7 @@ import (
 // StartupContext previews a fresh run without tools, network or state writes.
 func (a *Agent) StartupContext(task string) llm.ContextReport {
 	history := a.withDirective([]llm.Message{{Role: llm.RoleSystem, Content: a.cfg.System}, {Role: llm.RoleUser, Content: task}})
+	history = a.withRecalledMemory(history)
 	return llm.AnalyzeContext(llm.ChatRequest{Messages: llm.ModelMessages(history), Tools: a.previewTools()}, a.cfg.SystemSections)
 }
 
@@ -18,6 +19,10 @@ func (a *Agent) reuseContext(history []llm.Message) []llm.Message {
 	out := append([]llm.Message(nil), history...)
 	calls := map[string]llm.ToolCall{}
 	for i, msg := range out {
+		if msg.Runtime == llm.RuntimeRecalledMemory {
+			out[i].Content = a.recalledMemoryText(msg)
+			continue
+		}
 		if msg.Role == llm.RoleAssistant {
 			for _, call := range msg.ToolCalls {
 				calls[call.ID] = call
@@ -64,6 +69,7 @@ func (a *Agent) requestIdentity(req *llm.ChatRequest) {
 
 func (a *Agent) modelRequest(history []llm.Message) llm.ChatRequest {
 	history = a.withCapabilityInstructions(history)
+	history = a.withRecalledMemory(history)
 	req := llm.ChatRequest{Messages: a.reuseContext(history), Tools: a.cfg.Tools.Defs()}
 	if len(req.Messages) > 2 && a.cfg.Tools != nil {
 		notice := &req.Messages[2]

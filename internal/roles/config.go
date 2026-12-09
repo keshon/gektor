@@ -80,13 +80,13 @@ func (e Env) executionConfig(system, stateFile string) agent.Config {
 	memory := e.memoryContext()
 
 	return agent.Config{
-		System: core + project + skills + "\n\n" + e.Identity + memory,
+		System:         core + project + skills + "\n\n" + e.Identity,
+		RecalledMemory: memory,
 		SystemSections: []llm.PromptSection{
 			{Name: "core_instructions", Text: core},
 			{Name: "project_instructions", Text: project},
 			{Name: "skill_metadata", Text: skills},
 			{Name: "identity", Text: "\n\n" + e.Identity},
-			{Name: "memory", Text: memory},
 		},
 
 		Client:       e.Client,

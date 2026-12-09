@@ -32,6 +32,9 @@ func renderHistoryAt(history []llm.Message) ([]block, []int) {
 		case llm.RoleSystem:
 			continue
 		case llm.RoleUser:
+			if msg.Runtime == llm.RuntimeRecalledMemory {
+				continue
+			}
 			if strings.HasPrefix(msg.Content, harnessPrefix) {
 				out = append(out, contextBlock(msg))
 				continue

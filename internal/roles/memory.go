@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/memory"
 )
 
-// Each role construction takes one stable snapshot. A follow-up rebuilds it,
-// so edits and deletions replace the previous session's system memory.
-func (e Env) memoryContext() string {
+// Each turn takes one snapshot of selected facts and current revisions.
+func (e Env) memoryContext() agent.MemoryRecall {
 	directory := e.MemoryDir
 	var err error
 	if directory == "" {
@@ -25,7 +25,7 @@ func (e Env) memoryContext() string {
 		return e.memoryUnavailable(err)
 	}
 	if store == nil {
-		return ""
+		return agent.MemoryRecall{}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -35,15 +35,18 @@ func (e Env) memoryContext() string {
 	if err != nil {
 		return e.memoryUnavailable(err)
 	}
-	if snapshot.Text == "" {
-		return ""
+	recall := agent.MemoryRecall{Revisions: snapshot.Revisions}
+	if snapshot.Text != "" {
+		for _, entry := range snapshot.Entries {
+			recall.Entries = append(recall.Entries, agent.RecalledFact{ID: entry.ID, Text: entry.Text, Revision: entry.Revision})
+		}
 	}
-	return "\n\n" + snapshot.Text
+	return recall
 }
 
-func (e Env) memoryUnavailable(err error) string {
+func (e Env) memoryUnavailable(err error) agent.MemoryRecall {
 	if e.OnLocal != nil {
 		e.OnLocal(fmt.Sprintf("Persistent memory unavailable: %v", err))
 	}
-	return "\n\nPersistent memory could not be loaded. Do not infer saved preferences or facts from that absence."
+	return agent.MemoryRecall{}
 }

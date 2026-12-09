@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/memory"
@@ -16,6 +18,16 @@ type memoryClient struct {
 	requests []llm.ChatRequest
 	search   bool
 	save     bool
+}
+
+func recalledText(messages []llm.Message) string {
+	var text strings.Builder
+	for _, msg := range messages {
+		if msg.Runtime == llm.RuntimeRecalledMemory {
+			text.WriteString(msg.Content)
+		}
+	}
+	return text.String()
 }
 
 func (c *memoryClient) Chat(_ context.Context, request llm.ChatRequest) (llm.ChatResponse, error) {
@@ -92,9 +104,87 @@ func TestFollowUpRanksMemoryUsingTheNewRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(client.requests[0].Messages[0].Content, fact) ||
-		!strings.Contains(client.requests[1].Messages[0].Content, fact) {
+	first, next := client.requests[0], client.requests[1]
+	if strings.Contains(recalledText(first.Messages), fact) || !strings.Contains(recalledText(next.Messages), fact) {
 		t.Fatal("recall did not follow the current user request")
+	}
+	if len(next.Messages) <= len(first.Messages) || !reflect.DeepEqual(first.Messages, next.Messages[:len(first.Messages)]) ||
+		!reflect.DeepEqual(first.Tools, next.Tools) {
+		t.Fatal("new recall changed the previously sent prefix")
+	}
+}
+
+func TestNewMemoryAppendsAndCompactReopenRecallsCurrentVersions(t *testing.T) {
+	client := &memoryClient{}
+	env := testEnv(t, client, nil)
+	store, err := memory.Open(env.MemoryDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(text string) memory.Entry {
+		t.Helper()
+		entry, _, err := store.Add(t.Context(), "", memory.Input{Scope: memory.User, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return entry
+	}
+	edited := add("The release checklist uses YAML.")
+	deleted := add("Reports use green labels.")
+	state := filepath.Join(t.TempDir(), conversation.SnapshotFile)
+	session, err := New(Config{Env: env, Task: "Start the release checklist", StateFile: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	load := func() conversation.Snapshot {
+		t.Helper()
+		saved, err := conversation.Load(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+
+	added := add("The checklist also needs a build receipt.")
+	if _, err := session.Continue(t.Context(), load().Context(), "Continue the checklist"); err != nil {
+		t.Fatal(err)
+	}
+	first, next := client.requests[0], client.requests[1]
+	if len(next.Messages) <= len(first.Messages) || !reflect.DeepEqual(first.Messages, next.Messages[:len(first.Messages)]) ||
+		!reflect.DeepEqual(first.Tools, next.Tools) || !strings.Contains(recalledText(next.Messages[len(first.Messages):]), added.Text) {
+		t.Fatal("added memory did not extend the existing request prefix")
+	}
+
+	updated, err := store.Update(t.Context(), "", edited.ID, edited.Revision, memory.Input{Scope: memory.User, Text: "The release checklist uses TOML."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Delete(t.Context(), "", deleted.ID, deleted.Revision); err != nil {
+		t.Fatal(err)
+	}
+	before, after, compacted, err := agent.CompactFile(state, 1)
+	if err != nil || after >= before || recalledText(compacted) != "" {
+		t.Fatalf("compaction did not drop old recall notices: %d -> %d, %v", before, after, err)
+	}
+
+	reopened, err := New(Config{Env: env, StateFile: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Continue(t.Context(), load().Context(), "Check the release checklist"); err != nil {
+		t.Fatal(err)
+	}
+	request := client.requests[2]
+	for _, msg := range request.Messages {
+		if strings.Contains(msg.Content, edited.Text) || strings.Contains(msg.Content, deleted.Text) {
+			t.Fatal("reopen replayed a superseded memory")
+		}
+	}
+	if recall := recalledText(request.Messages); !strings.Contains(recall, updated.Text) || !strings.Contains(recall, added.Text) {
+		t.Fatal("reopen did not restore current recall")
 	}
 }
 
@@ -132,7 +222,7 @@ func TestMemoryPersistsRefreshesAndSharesAcrossSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := client.requests[len(client.requests)-1]
-	if !strings.Contains(first.Messages[0].Content, project.Text) || !strings.Contains(first.Messages[0].Content, shared.Text) || !strings.Contains(first.Messages[0].Content, "Project Beta") {
+	if text := recalledText(first.Messages); !strings.Contains(text, project.Text) || !strings.Contains(text, shared.Text) || !strings.Contains(text, "Project Beta") {
 		t.Fatal("initial global memory is incomplete")
 	}
 	foundSection := false
@@ -158,7 +248,7 @@ func TestMemoryPersistsRefreshesAndSharesAcrossSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(secondClient.requests[0].Messages[0].Content, "Project Beta uses cargo.") || !strings.Contains(secondClient.requests[0].Messages[0].Content, shared.Text) || !strings.Contains(secondClient.requests[0].Messages[0].Content, project.Text) {
+	if text := recalledText(secondClient.requests[0].Messages); !strings.Contains(text, "Project Beta uses cargo.") || !strings.Contains(text, shared.Text) || !strings.Contains(text, project.Text) {
 		t.Fatal("new project lost applicable memory")
 	}
 
@@ -176,7 +266,7 @@ func TestMemoryPersistsRefreshesAndSharesAcrossSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(followupClient.requests[0].Messages[0].Content, updated.Text) {
+	if !strings.Contains(recalledText(followupClient.requests[0].Messages), updated.Text) {
 		t.Fatal("edit not recalled on next turn")
 	}
 	for _, msg := range followupClient.requests[0].Messages {
@@ -221,7 +311,7 @@ func TestMemoryPersistsRefreshesAndSharesAcrossSessions(t *testing.T) {
 		}
 	}
 	// Projection must not erase the original archived evidence.
-	if !strings.Contains(saved.History[0].Content, project.Text) {
+	if !strings.Contains(recalledText(saved.History), project.Text) {
 		t.Fatal("archive memory was mutated")
 	}
 }

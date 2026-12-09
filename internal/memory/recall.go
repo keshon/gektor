@@ -14,6 +14,8 @@ type Snapshot struct {
 	Text    string
 	Entries []Entry
 	Omitted int
+	// Revisions includes unselected entries so callers can verify earlier recall.
+	Revisions map[string]int64
 }
 
 // Snapshot selects complete entries deterministically within a Unicode budget.
@@ -63,7 +65,15 @@ func (s *Store) Recall(ctx context.Context, query string, budget int) (Snapshot,
 	for firstUnmatched < len(entries) && scores[entries[firstUnmatched].ID] != 0 {
 		firstUnmatched++
 	}
-	return renderSnapshot(entries[:min(len(entries), firstUnmatched+recentFallback)], budget, len(entries), true)
+	recalled, err := renderSnapshot(entries[:min(len(entries), firstUnmatched+recentFallback)], budget, len(entries), true)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	recalled.Revisions = make(map[string]int64, len(entries))
+	for _, entry := range entries {
+		recalled.Revisions[entry.ID] = entry.Revision
+	}
+	return recalled, nil
 }
 
 func recallTerms(text string) map[string]bool {

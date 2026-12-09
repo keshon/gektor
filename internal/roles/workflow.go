@@ -68,14 +68,8 @@ func WorkflowAuthor(e Env, recipePath, stateFile string) (*agent.Agent, error) {
 	e.configureParent(&cfg, "workflow")
 	project, _ := e.WS.InstructionSections()
 	core := prompts.WorkflowAuthor + "\n\n" + workspace.WorkflowGuide + "\n\n" + prompts.Environment(e.WS.Root(), false)
-	memory := ""
-	for _, section := range cfg.SystemSections {
-		if section.Name == "memory" {
-			memory = section.Text
-		}
-	}
-	cfg.System = core + project + "\n\n" + e.Identity + memory
-	cfg.SystemSections = []llm.PromptSection{{Name: "core_instructions", Text: core}, {Name: "project_instructions", Text: project}, {Name: "identity", Text: "\n\n" + e.Identity}, {Name: "memory", Text: memory}}
+	cfg.System = core + project + "\n\n" + e.Identity
+	cfg.SystemSections = []llm.PromptSection{{Name: "core_instructions", Text: core}, {Name: "project_instructions", Text: project}, {Name: "identity", Text: "\n\n" + e.Identity}}
 	storeDir := e.WorkflowDir
 	if storeDir == "" {
 		storeDir = userdirs.Sub("workflows")

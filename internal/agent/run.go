@@ -59,6 +59,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		history = a.acceptInputs(history, a.cfg.Inbox.Take(false), &st)
 		history = a.acceptNotifications(ctx, history)
 		history = a.withCapabilityInstructions(history)
+		history = a.withRecalledMemory(history)
 		toolBudgetReached := a.cfg.MaxToolCalls > 0 && a.report.ToolsExecuted >= a.cfg.MaxToolCalls
 		if toolBudgetReached && !toolBudgetNotice {
 			history = a.nudge(history, "tool_call_limit", "Tool-call budget reached. Report verified findings and any remaining work.")
@@ -83,6 +84,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			st.lastPromptEstimate = 0
 			history = a.withDirective(history)
 			history = a.withCapabilityInstructions(history)
+			history = a.withRecalledMemory(history)
 			req = a.modelRequest(history)
 			if toolBudgetReached {
 				req.Tools = nil
@@ -357,7 +359,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest, turnStart bool) (
 		m := &req.Messages[i]
 		if m.Harness != "" && m.Request == 0 {
 			m.Request = a.requests
-			if a.cfg.OnContext != nil {
+			if a.cfg.OnContext != nil && m.Runtime != llm.RuntimeRecalledMemory {
 				a.cfg.OnContext(*m)
 			}
 		}

@@ -65,6 +65,7 @@ type Config struct {
 	ToolHint       func(string) string
 
 	// Services.
+	RecalledMemory MemoryRecall
 	// Changes owns a baseline per run and must not be shared by concurrent agents.
 	Changes       ChangeObserver
 	Inbox         *inbox.Inbox
