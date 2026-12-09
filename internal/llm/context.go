@@ -34,12 +34,14 @@ func AnalyzeContext(req ChatRequest, sections []PromptSection) ContextReport {
 	r := ContextReport{EstimatedTokens: EstimatePromptTokens(req), Method: "characters/4 plus message and image estimates; backend template/tokenization excluded"}
 	system := ""
 	var history []Message
-	var recalled []Message
+	var recalled, skillIndex []Message
 	for _, msg := range req.Messages {
 		if msg.Role == RoleSystem {
 			system += msg.Content
 		} else if msg.Runtime == RuntimeRecalledMemory {
 			recalled = append(recalled, msg)
+		} else if msg.Runtime == RuntimeSkillIndex {
+			skillIndex = append(skillIndex, msg)
 		} else {
 			history = append(history, msg)
 		}
@@ -58,13 +60,18 @@ func AnalyzeContext(req ChatRequest, sections []PromptSection) ContextReport {
 		}
 	}
 	add("other_system", system)
-	if len(recalled) > 0 {
+	addMessages := func(name string, messages []Message) {
+		if len(messages) == 0 {
+			return
+		}
 		bytes := 0
-		for _, msg := range recalled {
+		for _, msg := range messages {
 			bytes += len(msg.Content)
 		}
-		r.Sections = append(r.Sections, ContextCost{"memory", bytes, EstimatePromptTokens(ChatRequest{Messages: recalled})})
+		r.Sections = append(r.Sections, ContextCost{name, bytes, EstimatePromptTokens(ChatRequest{Messages: messages})})
 	}
+	addMessages("memory", recalled)
+	addMessages("skill_index", skillIndex)
 	if len(history) > 0 {
 		bytes := 0
 		for _, msg := range history {

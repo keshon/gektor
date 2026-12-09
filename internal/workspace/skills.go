@@ -44,6 +44,7 @@ type Skill struct {
 	Source         string `json:"source"`
 	root, relative string
 	project        bool
+	keywords       []string
 }
 
 // SourceKind groups a resolved skill by the kind of root it came from.
@@ -161,7 +162,7 @@ func (w *Workspace) Skills() ([]Skill, error) {
 			if spec.project {
 				display = path.Clean(name)
 			}
-			found[id] = Skill{ID: id, Name: id, Path: display, Description: meta.Description, BaseDir: filepath.Dir(filepath.Join(spec.root, filepath.FromSlash(name))), Source: spec.source, root: spec.root, relative: name, project: spec.project}
+			found[id] = Skill{ID: id, Name: id, Path: display, Description: meta.Description, BaseDir: filepath.Dir(filepath.Join(spec.root, filepath.FromSlash(name))), Source: spec.source, root: spec.root, relative: name, project: spec.project, keywords: meta.keywords()}
 			return nil
 		})
 		if !spec.project {
@@ -184,8 +185,25 @@ func (w *Workspace) Skills() ([]Skill, error) {
 }
 
 type skillMetadata struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
+	Name        string    `yaml:"name"`
+	Description string    `yaml:"description"`
+	Keywords    yaml.Node `yaml:"keywords"`
+}
+
+func (meta skillMetadata) keywords() []string {
+	if meta.Keywords.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var keywords []string
+	for _, entry := range meta.Keywords.Content {
+		if entry.Tag == "!!str" && len(entry.Value) <= 80 {
+			keywords = append(keywords, entry.Value)
+			if len(keywords) == 12 {
+				break
+			}
+		}
+	}
+	return keywords
 }
 
 var skillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -331,11 +349,7 @@ func (w *Workspace) skillCatalog() string {
 	for _, skill := range entries {
 		fmt.Fprintf(&b, "- %s [%s]", skill.ID, skill.SourceKind())
 		if skill.Description != "" {
-			description := []rune(strings.Join(strings.Fields(skill.Description), " "))
-			if len(description) > 120 {
-				description = append(description[:117], '.', '.', '.')
-			}
-			fmt.Fprintf(&b, ": %s", string(description))
+			fmt.Fprintf(&b, ": %s", shortSkillDescription(skill.Description))
 		}
 		b.WriteByte('\n')
 	}
@@ -343,4 +357,12 @@ func (w *Workspace) skillCatalog() string {
 		return fmt.Sprintf("\n\n%d skills available. Search metadata with system_info group=skills (filter, offset, limit); then load_skill by ID. Full guides are not loaded.", len(entries)) + warning
 	}
 	return header + b.String() + warning
+}
+
+func shortSkillDescription(text string) string {
+	description := []rune(strings.Join(strings.Fields(text), " "))
+	if len(description) > 120 {
+		description = append(description[:117], '.', '.', '.')
+	}
+	return string(description)
 }

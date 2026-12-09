@@ -4,13 +4,41 @@ import (
 	"strings"
 
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/prompts"
 )
 
 // StartupContext previews a fresh run without tools, network or state writes.
 func (a *Agent) StartupContext(task string) llm.ContextReport {
 	history := a.withDirective([]llm.Message{{Role: llm.RoleSystem, Content: a.cfg.System}, {Role: llm.RoleUser, Content: task}})
+	history = a.withSkillIndex(history, history[1:2])
 	history = a.withRecalledMemory(history)
 	return llm.AnalyzeContext(llm.ChatRequest{Messages: llm.ModelMessages(history), Tools: a.previewTools()}, a.cfg.SystemSections)
+}
+
+// Keep the index beside its user turn so replay and tool follow-ups retain the
+// same prefix. A new turn can get its own index without rewriting history.
+func (a *Agent) withSkillIndex(history, inputs []llm.Message) []llm.Message {
+	if a.cfg.SkillIndex == nil {
+		return history
+	}
+	for i := len(inputs) - 1; i >= 0; i-- {
+		input := inputs[i]
+		if input.Role != llm.RoleUser || input.Harness != "" {
+			continue
+		}
+		if input.Content == prompts.Resume {
+			return history
+		}
+		index := a.cfg.SkillIndex(input.Content)
+		if index == "" {
+			return history
+		}
+		return append(history, llm.Message{
+			Role: llm.RoleUser, Harness: string(llm.RuntimeSkillIndex), Runtime: llm.RuntimeSkillIndex,
+			Content: harnessPrefix + index,
+		})
+	}
+	return history
 }
 
 // reuseContext lets a tool shorten its own result in this request only.

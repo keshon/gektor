@@ -1,5 +1,6 @@
 ---
 name: docs-revision
+keywords: [audit the docs, rewrite the docs, sync the docs, обновить документацию, причесать документацию, привести документацию]
 description: Audit or rewrite existing repository docs for factual accuracy, clear ownership, and current instructions.
 ---
 

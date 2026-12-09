@@ -1,5 +1,6 @@
 ---
 name: game-ui-ux
+keywords: [game ui, game hud, controller navigation, интерфейс игры, игровое меню, геймпад]
 description: Plan game menus and HUDs for safe areas, input focus, screen flow, and display scaling.
 ---
 

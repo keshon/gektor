@@ -1,5 +1,6 @@
 ---
 name: docs-layout
+keywords: [documentation structure, documentation layout, структура документации, структура доков]
 description: Plan repository docs layout and choose one maintained home for each subject.
 ---
 

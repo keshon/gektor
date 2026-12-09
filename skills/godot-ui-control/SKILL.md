@@ -1,5 +1,6 @@
 ---
 name: godot-ui-control
+keywords: [godot ui, godot control, godot theme, интерфейс godot, меню godot]
 description: Implement Godot Control layouts, themes, focus, and headless checks for menus and HUDs.
 ---
 

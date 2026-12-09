@@ -1,5 +1,6 @@
 ---
 name: ai-writing-detox
+keywords: [draft a report, press release, plain language, написать статью, пресс релиз]
 description: Draft plain articles, reports, documentation, or press copy without filler or inflated claims.
 ---
 

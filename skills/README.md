@@ -10,6 +10,9 @@ some advice also applies elsewhere.
 
 Use `skills/<id>/SKILL.md` with a lower-kebab-case `name` and a one-sentence
 `description` in YAML frontmatter. Gektor keeps the initial catalog bounded.
+Optional `keywords` list short phrases users might type, including aliases in
+other languages. Gektor uses them to find candidates for the current turn.
+The model sees up to three skill names and descriptions.
 With a larger library, use `system_info` with group `skills` and a topic filter
 to find the ID. Load the guide with `load_skill` and pass a relative `resource`
 path for any supporting file you need. Workspace guides also work with

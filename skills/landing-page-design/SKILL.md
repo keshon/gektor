@@ -1,5 +1,6 @@
 ---
 name: landing-page-design
+keywords: [landing page, marketing page, лендинг, посадочная страница]
 description: Design a marketing or product landing page around one conversion goal and real audience objections.
 ---
 

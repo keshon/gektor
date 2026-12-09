@@ -1,5 +1,6 @@
 ---
 name: fact-check-workflow
+keywords: [fact check, verify these claims, проверить факты, фактчекинг]
 description: Verify publication claims, record supporting and contrary evidence, and issue findings or corrections.
 ---
 

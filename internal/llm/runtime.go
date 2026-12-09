@@ -18,6 +18,7 @@ const (
 	RuntimeCompactedContext RuntimeKind = "compacted_context"
 	RuntimeLoadedContext    RuntimeKind = "loaded_context"
 	RuntimeRecalledMemory   RuntimeKind = "recalled_memory"
+	RuntimeSkillIndex       RuntimeKind = "skill_index"
 	RuntimeRunMode          RuntimeKind = "run_mode"
 )
 

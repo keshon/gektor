@@ -1,6 +1,7 @@
 ---
 name: concept-teardown
-description: Stress-test a game concept or design document for player value, a stronger design, or system feasibility.
+keywords: [game concept, detective game, game mechanics, save state, softlocks, концепт игры, дизайн игры, механики игры, софтлок]
+description: Stress-test game concepts, rules, save states, progression, and softlocks. Assess viability or rebuild the design.
 ---
 
 # Concept teardown

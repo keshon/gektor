@@ -1,5 +1,6 @@
 ---
 name: code-review
+keywords: [review the diff, review this commit, inspect this branch, ревью кода, проверить коммит]
 description: Review a diff, commit, or branch read-only for concrete bugs and actionable regressions.
 ---
 

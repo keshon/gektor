@@ -166,7 +166,13 @@ func (a *Agent) startRun(history []llm.Message) ([]llm.Message, int) {
 		a.report.VerificationReceipt.Command = a.cfg.VerifyCommand
 	}
 	a.cfg.Inbox.Start()
+	inputStart := a.checkpointLen
+	if inputStart == 2 && len(history) == 2 {
+		inputStart = 1
+	}
+	inputs := history[inputStart:]
 	history = a.withDirective(history)
+	history = a.withSkillIndex(history, inputs)
 	a.saveState(history)
 
 	return history, runStart

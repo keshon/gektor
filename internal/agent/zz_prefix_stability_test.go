@@ -42,6 +42,54 @@ func reusablePrefix(a, b []llm.Message) int {
 	return n
 }
 
+func TestSkillIndexAppearsOncePerMatchingTurn(t *testing.T) {
+	const task = "Test the game rules"
+	const index = "Relevant skills: design-check"
+	client := &stepClient{promptTokens: []int{100}, tool: "echo"}
+	lookups := 0
+	cfg := Config{
+		System: "system", Client: client, Tools: NewRegistry(echoToolStub{}),
+		Directive: "Act mode",
+		SkillIndex: func(input string) string {
+			lookups++
+			if input == task {
+				return index
+			}
+			return ""
+		},
+	}
+	a := New(cfg)
+	_, err := a.Run(t.Context(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(client.reqs) != 2 || lookups != 1 {
+		t.Fatalf("requests=%d index lookups=%d", len(client.reqs), lookups)
+	}
+	first, next := client.reqs[0].Messages, client.reqs[1].Messages
+	if first[1].Content != task || first[len(first)-1].Runtime != llm.RuntimeSkillIndex {
+		t.Fatalf("first request misplaced task or index: %+v", first)
+	}
+	if reusablePrefix(first, next) != len(first) {
+		t.Fatal("tool follow-up rewrote the cached prefix")
+	}
+	for _, msg := range next[len(first):] {
+		if msg.Runtime == llm.RuntimeSkillIndex {
+			t.Fatal("tool follow-up appended a duplicate index")
+		}
+	}
+
+	cfg.Client = client
+	_, err = New(cfg).Resume(t.Context(), a.snapshot.Context(), "Thanks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed := client.reqs[2].Messages
+	if lookups != 2 || reusablePrefix(next, resumed) != len(next) || resumed[len(resumed)-1].Content != "Thanks" {
+		t.Fatal("unmatched follow-up changed the prior prefix or added an index")
+	}
+}
+
 // stepClient asks for a tool call on every step, reporting a caller-chosen
 // prompt size so compaction can be reached without a huge fixture.
 type stepClient struct {

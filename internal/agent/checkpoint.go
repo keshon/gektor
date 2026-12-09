@@ -69,7 +69,7 @@ func (a *Agent) checkpoint(ctx context.Context, previous, next []llm.Message) ([
 		transcript.WriteString("Previous checkpoint (may be superseded):\n" + facts.checkpoint + "\n")
 	}
 	for index, msg := range previous {
-		if msg.Role == llm.RoleSystem || msg.Runtime == llm.RuntimeRecalledMemory || memoryCalls[msg.ToolCallID] {
+		if msg.Role == llm.RoleSystem || msg.Runtime == llm.RuntimeRecalledMemory || msg.Runtime == llm.RuntimeSkillIndex || memoryCalls[msg.ToolCallID] {
 			continue
 		}
 		archiveIndex, archived := a.snapshot.ContextArchiveIndex(index)

@@ -34,6 +34,8 @@ type Config struct {
 	// it would invalidate the cached prefix. Empty Directive means no stance.
 	Directive  string
 	Supersedes string
+	// SkillIndex builds optional discovery metadata from the newest user request.
+	SkillIndex func(task string) string
 	// ReadOnly names the only tools this role may run. The registry still
 	// advertises the full set so a role switch does not change the prompt
 	// prefix; calls outside the set are refused before they run. Nil means

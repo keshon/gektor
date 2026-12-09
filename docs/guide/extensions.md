@@ -373,6 +373,14 @@ The initial catalog uses IDs and descriptions shortened to 120 characters.
 If the list exceeds 2 KiB, only discovery instructions and the count enter the
 prompt. Full metadata remains searchable through `system_info group=skills`.
 
+For a new request in an interactive session, Gektor can show up to three
+matching skill IDs and descriptions next to the turn. Matching uses the ID,
+description, and optional YAML `keywords` list. Use short phrases that users
+would type, including aliases in other languages. Keywords stay in the local
+index. When no candidate matches well, the turn gets no shortlist. Guide bodies
+and references still load on demand. Prompt budget reports show shortlist
+cost separately as `skill_index`.
+
 `system_info` with `group=skills` searches live metadata. `load_skill` with `id`
 returns the full guide, source, base directory and SHA-256 digest. Supporting
 text files use the same ID plus `resource`, relative to that package. Reads stay

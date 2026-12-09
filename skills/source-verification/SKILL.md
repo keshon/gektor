@@ -1,5 +1,6 @@
 ---
 name: source-verification
+keywords: [verify the source, source provenance, original source, проверить источник, подлинность источника]
 description: Verify uncertain sources, images, video, documents, accounts, or interviews before relying on them.
 ---
 

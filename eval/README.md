@@ -92,6 +92,12 @@ go run ./cmd/eval -tier smoke                  # quick smoke subset
 go run ./cmd/eval -require-model qwen           # refuse to start on other weights
 ```
 
+For the opt-in skill index check, set `GEKTOR_SKILL_INDEX_LIVE_URL` to a
+llama.cpp server and run
+`go test ./cmd/eval -run TestLiveSkillIndexSelectsOneReference -count=1 -v`.
+It checks the guide and resource calls against the repository's skill catalog
+and reports the first prompt's index cost.
+
 Each invocation writes `eval/results/<timestamp>/` by default, containing `results.jsonl`, `meta.json`
 recording which model produced the numbers, and a full request/response trace
 per run.

@@ -1,5 +1,6 @@
 ---
 name: web-redesign
+keywords: [redesign the page, redesign this page, existing website, редизайн, переделать сайт]
 description: Redesign an existing web page, compare live prototypes, or port an approved design into the app.
 ---
 

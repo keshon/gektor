@@ -1,5 +1,6 @@
 ---
 name: go-readable
+keywords: [go refactor, refactor go, package boundaries, рефакторинг go, структура пакетов]
 description: Review or refactor Go feature ownership, package boundaries, state lifetime, and complex control flow.
 ---
 

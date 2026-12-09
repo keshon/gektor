@@ -47,6 +47,7 @@ func (e Env) conversationConfig(label, stateFile string,
 	platform := prompts.PlatformLine(commandrun.ShellName())
 	system := prompts.System + "\n\n" + platform
 	cfg := e.executionConfig(system, stateFile)
+	cfg.SkillIndex = e.WS.SkillIndex
 	e.configureParent(&cfg, label)
 
 	err := e.configureTools(&cfg, true, ask != nil, extra...)

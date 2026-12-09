@@ -28,5 +28,5 @@ func bundledSkill(id, guide string) Skill {
 	if err != nil {
 		panic("invalid bundled skill " + id + ": " + err.Error())
 	}
-	return Skill{ID: id, Name: meta.Name, Description: meta.Description, Path: "builtin:" + id + "/SKILL.md", BaseDir: "builtin:" + id, Source: "builtin"}
+	return Skill{ID: id, Name: meta.Name, Description: meta.Description, Path: "builtin:" + id + "/SKILL.md", BaseDir: "builtin:" + id, Source: "builtin", keywords: meta.keywords()}
 }

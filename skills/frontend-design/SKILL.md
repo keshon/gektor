@@ -1,5 +1,6 @@
 ---
 name: frontend-design
+keywords: [new web interface, build a frontend, from scratch ui, новый интерфейс, дизайн интерфейса]
 description: Design and implement a new web interface with a clear visual direction and usable interactions.
 ---
 

@@ -1,5 +1,6 @@
 ---
 name: humanizer
+keywords: [humanize, revise this draft, текст звучит как, очеловечить текст]
 description: Revise a supplied prose draft for natural rhythm while preserving meaning, voice, and evidence.
 ---
 
