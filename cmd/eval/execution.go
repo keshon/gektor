@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
@@ -338,32 +339,27 @@ func checkProbeOutcome(ctx context.Context, p Probe, ws *workspace.Workspace, im
 	res.Failures = append(res.Failures, res.AnswerFailures...)
 }
 
-// roles.Interactive is what cmd/gektor builds too, so the probe
-// scores the agent that ships. This used to be a hand-copied
-// config here and it had already drifted: no ask_user, no
-// delegate_task, while two probes are specifically about whether
-// those get reached for when they shouldn't be.
-//
-// The responder says plainly that nobody is there rather than
-// faking an answer — dropping the tool would change the tool set,
-// and inventing an answer would make the probe score the answer.
-// Whether ask_user was called at all stays visible in the trace,
-// which is what probe 12 measures.
+// Use the shipping session path so live workers and questions are measured
+// through the same lifecycle as an interactive run.
 func executeProbeAgent(ctx context.Context, p Probe, env roles.Env, images []string, res *Result) string {
 	replyIndex := 0
 	stateFile := ""
 	if res.Trace != "" {
 		stateFile = res.Trace + ".state.json"
 	}
-	a, err := roles.Interactive(env, "", stateFile, func(context.Context, string) (string, error) {
+	answer := func(ctx context.Context, req agent.SuspendRequest) (agent.SuspendReply, error) {
+		if req.Kind != agent.SuspendAsk {
+			return agent.ClosedSuspender("automated evaluation")(ctx, req)
+		}
 		if replyIndex < len(p.Replies) {
 			reply := p.Replies[replyIndex]
 			replyIndex++
-			return reply, nil
+			return agent.SuspendReply{Answer: reply}, nil
 		}
-		return "This is an automated evaluation run; no human is available. " +
-			"State your assumption and proceed with the smallest reasonable action.", nil
-	}, nil)
+		return agent.SuspendReply{Answer: "This is an automated evaluation run; no human is available. " +
+			"State your assumption and proceed with the smallest reasonable action."}, nil
+	}
+	session, err := runner.New(runner.Config{Env: env, Task: p.Task, Images: images, StateFile: stateFile, Answer: answer})
 	if err != nil {
 		res.RunError = firstLine(err.Error())
 		return ""
@@ -371,7 +367,7 @@ func executeProbeAgent(ctx context.Context, p Probe, env roles.Env, images []str
 	runStarted := time.Now()
 	var final string
 	if len(p.Continuation) == 0 {
-		final, err = a.Run(ctx, p.Task, images...)
+		final, err = session.Run(ctx)
 	} else {
 		// Recorded turns follow an already-started Act run. Retain its mode
 		// notice here so resumption does not append a fresh directive after
@@ -382,10 +378,11 @@ func executeProbeAgent(ctx context.Context, p Probe, env roles.Env, images []str
 			{Role: llm.RoleUser, Harness: agent.HarnessDirective, Runtime: llm.RuntimeRunMode, Content: llm.HarnessPrefix + prompts.ActMode},
 		}
 		history = append(history, p.Continuation...)
-		final, err = a.Resume(ctx, history, "")
+		final, err = session.Continue(ctx, history, "")
 	}
 	res.RunSeconds = time.Since(runStarted).Seconds()
-	res.Warnings, res.Summary = a.Report().Warnings, a.Report().Summary
+	report := session.Report()
+	res.Warnings, res.Summary = report.Warnings, report.Summary
 	if err != nil {
 		res.RunError = firstLine(err.Error())
 	}

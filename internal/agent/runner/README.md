@@ -10,6 +10,8 @@ stays in `internal/app`.
 - `runner.go`: public configuration, `Session`, and construction; start here.
   Each session owns its inbox and question budget.
 - `session.go`: select a role, run or resume, then report the measured outcome.
+- `workers.go` and `worker_control.go`: run-scoped read-only workers,
+  mailboxes, step checkpoints, and completion collection.
 - `frontend_events.go`: adapt agent facts into outcome, step, and usage events.
 - `observer.go`: translate low-level Agent observations into existing events,
   attribute nudge replies, and invoke launch observers after event delivery.
@@ -26,8 +28,9 @@ payloads. CLI/RPC emit directly; the TUI uses its existing cancellable queue.
 No additional event-delivery goroutine is needed.
 
 Transient tool output precedes execution-finished and recorded-result events.
-Child envelopes retain the parent call ID and never become parent usage or
-transcript evidence. `sessionObserver` owns nudge-reply state for one run.
+Child envelopes are addressed by the blocking call ID or the live worker ID.
+Worker findings enter the parent through collection. Child activity stays
+separate from parent usage. `sessionObserver` owns nudge-reply state for one run.
 
 Diagnostics failures are best effort. The run owns `diagnosticLog.Close`, called
 after publishers have stopped; closing restores the original frontend sink.

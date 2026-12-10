@@ -79,6 +79,8 @@ type Config struct {
 	ToolContext   func(context.Context) context.Context
 	Outputs       OutputStore
 	Notifications NotificationSource
+	// CompletionResults collects outstanding work before accepting a final answer.
+	CompletionResults func(context.Context) []string
 
 	// Verification.
 	// Verify performs configured verification once after the final answer.
@@ -117,7 +119,8 @@ type Agent struct {
 	// allowed is the read-only allowlist, nil when unrestricted.
 	allowed map[string]bool
 
-	report RunReport
+	report         RunReport
+	priorToolCalls int
 }
 
 const DefaultMaxSteps = 25
@@ -223,6 +226,10 @@ func (a *Agent) resume(ctx context.Context, history []llm.Message, note llm.Mess
 		return "", err
 	}
 
+	return a.resumePrepared(ctx, history, note)
+}
+
+func (a *Agent) resumePrepared(ctx context.Context, history []llm.Message, note llm.Message) (string, error) {
 	history = a.closePendingCalls(a.resumeHistory(history), "", "")
 	if strings.TrimSpace(note.Content) != "" || len(note.Images) > 0 {
 		history = append(history, note)

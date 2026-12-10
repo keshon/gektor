@@ -16,6 +16,8 @@ type Harness struct {
 // DefaultDelegateSteps is the allowance used when delegate steps are omitted.
 const DefaultDelegateSteps = 12
 
+const DefaultDelegateMaxSteps = 24
+
 // DelegateBudget resolves omitted limits and rejects negative or inverted limits.
 func (h Harness) DelegateBudget() (int, int, error) {
 	if h.DelegateSteps < 0 || h.DelegateMaxSteps < 0 {
@@ -29,7 +31,7 @@ func (h Harness) DelegateBudget() (int, int, error) {
 	}
 
 	if maximum == 0 {
-		maximum = steps
+		maximum = max(steps, DefaultDelegateMaxSteps)
 	}
 
 	if steps > maximum {

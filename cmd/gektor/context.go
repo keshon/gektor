@@ -41,6 +41,8 @@ func inspectStartup(o resolvedLaunch, out io.Writer) error {
 		return err
 	}
 	env := roles.Env{WS: ws, Procs: toolbackground.New(), Identity: app.IdentityPrompt(identity), Capabilities: sources}
+	env.DelegateSteps, env.DelegateMaxSteps = o.delegateSteps, o.delegateMaxSteps
+	env.WorkerTools = &roles.WorkerTools{}
 	env.Browser = &toolbrowser.Browser{
 		Channel: o.browser, Dir: ws.Root(), Profile: o.browserProfile,
 		ProfileExplicit: o.explicitFlags["browser-profile"],

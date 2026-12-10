@@ -13,11 +13,10 @@ import (
 	"github.com/keshon/gektor/internal/config"
 )
 
-// Tool lets an agent hand off a self-contained subtask to a fresh
-// subagent and get back its final answer. This is the entire
-// "orchestrator" from agent-v3, replaced by one tool: delegation doesn't
-// need its own architecture, just a tool that recursively builds and runs
-// another *agent.Agent.
+// ToolCallLimit applies to a delegate's entire assignment, including extensions.
+const ToolCallLimit = 16
+
+// Tool runs a blocking assignment with the shared workspace and write policy.
 type Tool struct {
 	// Spawn builds a fresh subagent for one subtask. role, if non-empty,
 	// is layered onto the subagent's base system prompt rather than
@@ -89,14 +88,12 @@ func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create subagent: %w", err)
 	}
-	const maxToolCalls = 16
-	sub.LimitToolCalls(maxToolCalls)
+	sub.LimitToolCalls(ToolCallLimit)
 	result, err := sub.Run(ctx, in.Task)
 	if err == nil && strings.TrimSpace(result) == "" {
 		err = fmt.Errorf("subagent returned empty result")
 	}
 	out := formatDelegateReport(sub.Report(), result, err, time.Since(started))
-	out = strings.Replace(out, "termination:", fmt.Sprintf("tool_call_limit: %d\ntermination:", maxToolCalls), 1)
 	if id := agent.ToolCallID(ctx); id != "" {
 		out = strings.Replace(out, "DELEGATE\n", "DELEGATE\ndelegate_call_id: "+reportLine(id)+"\n", 1)
 	}
@@ -161,7 +158,7 @@ func formatDelegateReport(report agent.RunReport, result string, runErr error, e
 	case runErr != nil:
 		reason = "failed"
 	}
-	fmt.Fprintf(&b, "termination: %s\nsteps: %d/%d\nelapsed_ms: %d\ntools_executed: %d\n", reason, report.Steps, report.MaxSteps, elapsed.Milliseconds(), report.ToolsExecuted)
+	fmt.Fprintf(&b, "tool_call_limit: %d\ntermination: %s\nsteps: %d/%d\nelapsed_ms: %d\ntools_executed: %d\n", ToolCallLimit, reason, report.Steps, report.MaxSteps, elapsed.Milliseconds(), report.ToolsExecuted)
 	fmt.Fprintf(&b, "tokens: prompt=%d completion=%d cached=%d estimated=%t\n", report.Usage.PromptTokens, report.Usage.CompletionTokens, report.Usage.CachedTokens, report.Usage.Estimated)
 	if report.Archive != "" {
 		fmt.Fprintf(&b, "archive: %s\n", reportLine(report.Archive))

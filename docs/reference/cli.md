@@ -177,7 +177,7 @@ provider summary. These controls currently apply only to ChatGPT.
 | `-context-report` | off | Print a fresh-run context breakdown as JSON and exit; no model, adapters or workspace writes. Lists estimated sections and tool costs |
 | `-max-steps N` | saved limit or 25 | Fixed direct-run step limit; explicit `0` means unlimited. Todo cannot extend it. Delegates have separate finite limits |
 | `-delegate-steps N` | saved TUI setting or 12 | Default model requests per delegate, including its final answer; must be positive |
-| `-delegate-max-steps N` | saved TUI setting or delegate default | Maximum task-specific allowance accepted by `delegate_task`; must be at least the default |
+| `-delegate-max-steps N` | saved TUI setting or at least 24 | Maximum cumulative steps for a live worker, or the ceiling for a blocking delegate's requested allowance. Must be at least `-delegate-steps` |
 | `-run-timeout D` | disabled | Total duration such as `5m`. Reserves up to 30 seconds (20%) for a tool-free incomplete-work report. A timed-out task still fails; cancellation does not request a closing answer |
 
 The TUI saves delegate limits in `application.json`, under
@@ -187,16 +187,23 @@ values use the defaults; explicit CLI limits must be positive. For example,
 The model cannot raise this maximum. Increasing the direct-run limit does not
 increase delegate limits.
 
-When a delegate stops, its report includes the reason, used steps, elapsed time,
-available token counts, observed changed paths and recent tool-result references.
-Long reports are shortened; the archive retains full results. Model summaries
-are labelled separately. An exhausted delegate remains a failed tool call even
-if it changed files. The parent decides what to do next; the harness does not
-automatically restart the child.
+The agent can use `delegate_start` to investigate independent questions in
+parallel. Workers have read-only tools. A parent run can start up to eight, with
+two active at a time. Each worker has up to ten minutes, within the parent's
+work deadline.
+`delegate_control` lists workers, sends follow-ups, waits for a result, extends a
+step checkpoint, or cancels work. Sending or waiting does not grant steps.
+An extension keeps the existing transcript and the cumulative limit of 16 tool
+calls. Worker controls are scoped to the parent run. Saved worker transcripts
+remain available after reopening the session. `delegate_task` handles blocking
+assignments, including edits, in the shared workspace.
 
-The parent can inspect full child messages with `history_read` and the report's
-`delegate_call_id`. This selects a child of the current session, not an arbitrary
-filesystem path. Normal history paging and search still apply.
+Reports include the termination reason, steps used, elapsed time, token counts
+when available, and recent tool-result references. Blocking delegates also
+report observed changed paths. The TUI inspector shows the live worker transcript
+and reopens its saved history. The parent can page or search the archive with
+`history_read` by passing the worker ID or the blocking call ID as
+`delegate_call_id`.
 
 ## Authentication (remote providers)
 

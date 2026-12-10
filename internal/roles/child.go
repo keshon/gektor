@@ -15,6 +15,7 @@ type childObserver struct {
 
 func observeSubagent(cfg *agent.Config, env Env, callID string) {
 	observer := &childObserver{callID: callID, sink: env.ChildEvents}
+	cfg.OnInput = observer.input
 	cfg.OnStep = observer.step
 	cfg.OnResult = observer.result
 	cfg.OnToolOutput = observer.toolOutput
@@ -27,6 +28,9 @@ func observeSubagent(cfg *agent.Config, env Env, callID string) {
 }
 
 func (o *childObserver) emit(kind string, fields map[string]any) {
+	if o.sink == nil {
+		return
+	}
 	event := events.Event{
 		Name: "child",
 		Fields: map[string]any{
@@ -36,6 +40,10 @@ func (o *childObserver) emit(kind string, fields map[string]any) {
 		},
 	}
 	o.sink.Handle(event)
+}
+
+func (o *childObserver) input(message llm.Message) {
+	o.emit("message", map[string]any{"message": message})
 }
 
 func (o *childObserver) step(_ int, message llm.Message) {

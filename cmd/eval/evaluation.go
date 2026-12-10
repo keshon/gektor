@@ -39,7 +39,7 @@ func runEvaluation(ctx context.Context) int {
 	toolProfile := flag.String("tool-profile", "baseline", "native tool exposure for comparison: baseline or lazy-web")
 	deadlineAware := flag.Bool("deadline-aware", false, "reserve part of each probe timeout for a tool-free incomplete-work report")
 	delegateSteps := flag.Int("delegate-steps", 0, "default model steps per delegate (default 12)")
-	delegateMaxSteps := flag.Int("delegate-max-steps", 0, "maximum requested delegate steps (default equals delegate-steps)")
+	delegateMaxSteps := flag.Int("delegate-max-steps", 0, "maximum requested delegate steps (defaults to at least 24)")
 	dry := flag.Bool("dry", false, "load and validate every probe, then exit — checking a probe "+
 		"should not cost a model round-trip")
 	dry_ := flag.Bool("dry-sampler", false, "enable the DRY sampler — off by default because it "+

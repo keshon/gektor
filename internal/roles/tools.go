@@ -5,6 +5,7 @@ import (
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/tools"
 	toolbrowser "github.com/keshon/gektor/internal/tools/browser"
+	tooldelegate "github.com/keshon/gektor/internal/tools/delegate"
 	toolextension "github.com/keshon/gektor/internal/tools/extension"
 	toolmemory "github.com/keshon/gektor/internal/tools/memory"
 )
@@ -24,7 +25,7 @@ func (e Env) composeTools(mainAgent, allowQuestions bool, extra ...agent.Tool) (
 	sources := tools.WithBuiltinCapabilities(configured)
 	catalog := &toolextension.Capabilities{Sources: sources, Subagent: !mainAgent}
 	if !mainAgent {
-		catalog.ForbiddenTools = append(catalog.ForbiddenTools, "delegate_task")
+		catalog.ForbiddenTools = append(catalog.ForbiddenTools, "delegate_task", tooldelegate.StartWorkerName, tooldelegate.ControlWorkerName)
 	}
 	if !allowQuestions {
 		catalog.ForbiddenTools = append(catalog.ForbiddenTools, "ask_user")

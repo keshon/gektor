@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"sync"
+
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/contentcheck"
 	"github.com/keshon/gektor/internal/events"
@@ -16,6 +18,8 @@ type sessionObserver struct {
 	previous    roles.Env
 	agent       *agent.Agent
 	expectReply bool
+
+	childMu sync.Mutex // orders child delivery to the borrowed observer
 }
 
 // observe binds the existing low-level Agent hooks at this frontend adapter.
@@ -40,6 +44,8 @@ func (o *sessionObserver) observe(env roles.Env) roles.Env {
 
 // Handle routes child envelopes through the same ordered emitter as parent events.
 func (o *sessionObserver) Handle(event events.Event) {
+	o.childMu.Lock()
+	defer o.childMu.Unlock()
 	o.emitter.Handle(event)
 	if o.previous.ChildEvents != nil {
 		o.previous.ChildEvents.Handle(event)

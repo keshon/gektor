@@ -91,7 +91,7 @@ func parseLaunchOptions(args []string) (launchOptions, error) {
 	flags.IntVar(&o.maxSteps, "max-steps", 0, "step budget per run — explicit 0 means no limit; omitted uses the saved limit or default (25). "+
 		"Applies to direct runs; delegates use separate finite limits")
 	flags.IntVar(&o.delegateSteps, "delegate-steps", 0, "default model steps per delegate; omitted uses saved settings or 12")
-	flags.IntVar(&o.delegateMaxSteps, "delegate-max-steps", 0, "maximum task-specific delegate steps; omitted uses the delegate default")
+	flags.IntVar(&o.delegateMaxSteps, "delegate-max-steps", 0, "cumulative delegate step ceiling; defaults to at least 24")
 	flags.StringVar(&o.resume, "resume", "", "path to a .gektor/tasks/.../state.json snapshot to resume "+
 		"an interrupted run from, instead of starting a new task")
 	flags.DurationVar(&o.runTimeout, "run-timeout", 0, "total run duration, including a short tool-free closing phase (e.g. 5m); 0 disables")

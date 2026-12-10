@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 
+	runtimeagent "github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
@@ -13,6 +14,7 @@ type childTranscript struct {
 	history        []llm.Message
 	live, thinking string
 	phase          string
+	status         string
 	output         map[string]string
 	revision       uint64
 	loaded         bool
@@ -53,6 +55,17 @@ func (m *Model) acceptChildHistory(msg childLoadedMsg) {
 		child.history = msg.snapshot.History
 		child.loaded = true
 		child.notice = ""
+		if strings.HasPrefix(msg.callID, "worker-") {
+			child.status = "interrupted"
+			runs := msg.snapshot.Runs
+			if len(runs) > 0 && runs[len(runs)-1].End == len(child.history) {
+				last := runs[len(runs)-1]
+				child.status = last.Outcome
+				if strings.Contains(last.Error, runtimeagent.ErrMaxSteps.Error()) {
+					child.status = "checkpoint"
+				}
+			}
+		}
 	}
 	m.refreshInspector()
 }
@@ -69,6 +82,13 @@ func (m *Model) acceptChildEvent(ev runner.Event) {
 	child.notice = ""
 	text, _ := fields["text"].(string)
 	switch kind {
+	case "status":
+		child.status, child.phase = text, ""
+		if text != "running" {
+			child.live, child.thinking = "", ""
+		}
+	case "message_queued":
+		child.phase = text
 	case "progress":
 		child.phase, _ = fields["detail"].(string)
 		if child.phase == "" {

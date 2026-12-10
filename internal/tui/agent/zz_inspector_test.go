@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	runtimeagent "github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
@@ -239,6 +240,42 @@ func TestInspectorChildEventsStayOutOfParentAndReload(t *testing.T) {
 		t.Fatal("stale load overwrote child")
 	}
 }
+
+func TestInspectorLiveWorkerUsesItsOwnArchiveAndStatus(t *testing.T) {
+	m := inspectorModel(t, 120)
+	m.stateFile = filepath.Join(t.TempDir(), "state.json")
+	const callID = "start-review"
+	id := runtimeagent.WorkerID(callID)
+	m.appendBlock(toolCardBlock(callID, `delegate_start {"task":"Review the design"}`))
+	index := len(m.transcript.blocks) - 1
+	m.handleEvent(runner.Event{Name: "child", Fields: map[string]any{
+		"call_id": id, "kind": "status", "fields": map[string]any{"text": "running"},
+	}})
+	m.openInspector(index)
+	if view := ansi.Strip(m.testView().Content); !strings.Contains(view, id) || !strings.Contains(view, "running") {
+		t.Fatal("live worker status is missing from the inspector")
+	}
+
+	saved := conversation.New([]llm.Message{
+		{Role: llm.RoleSystem, Content: "system"},
+		{Role: llm.RoleUser, Content: "Review the design"},
+		{Role: llm.RoleAssistant, Content: "first finding"},
+	})
+	if err := saved.Save(conversation.ChildStatePath(m.stateFile, id)); err != nil {
+		t.Fatal(err)
+	}
+	m.inspector = toolInspector{}
+	cmd := m.openInspector(index)
+	if cmd == nil {
+		t.Fatal("expected an archive load")
+	}
+	m.testUpdate(cmd())
+	view := ansi.Strip(m.testView().Content)
+	if !strings.Contains(view, "interrupted") || !strings.Contains(view, "first finding") {
+		t.Fatal("worker history or interrupted status is missing")
+	}
+}
+
 func TestInspectorRenderFitsAllThemesAndWidths(t *testing.T) {
 	defer setTheme("dark")
 	for _, theme := range config.ThemeNames() {

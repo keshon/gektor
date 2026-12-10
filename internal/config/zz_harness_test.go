@@ -12,7 +12,7 @@ func TestDelegateBudgetValidationAndRoundTrip(t *testing.T) {
 		maximum int
 		invalid bool
 	}{
-		{harness: Harness{}, steps: 12, maximum: 12},
+		{harness: Harness{}, steps: 12, maximum: 24},
 		{harness: Harness{DelegateSteps: 24}, steps: 24, maximum: 24},
 		{
 			harness: Harness{DelegateSteps: 12, DelegateMaxSteps: 36},

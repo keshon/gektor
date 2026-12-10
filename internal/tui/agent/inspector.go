@@ -10,7 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	runtimeagent "github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
+	"github.com/keshon/gektor/internal/tools/delegate"
 	"github.com/keshon/gektor/pkg/tui/components/pane"
 	"github.com/keshon/gektor/pkg/tui/components/popup"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -65,14 +67,15 @@ func (m *Model) openInspector(index int) tea.Cmd {
 	m.fitBottom()
 	m.refreshContent()
 	m.refreshInspector()
-	if !strings.HasPrefix(b.text, "delegate_task ") {
+	id := delegatedChildID(b)
+	if id == "" {
 		return nil
 	}
-	child := m.child(b.callID)
+	child := m.child(id)
 	if child.loaded {
 		return nil
 	}
-	parent, id, revision := m.stateFile, b.callID, child.revision
+	parent, revision := m.stateFile, child.revision
 	path := conversation.ChildStatePath(parent, id)
 	if path == "" {
 		child.notice = "No saved child history for this call."
@@ -83,6 +86,18 @@ func (m *Model) openInspector(index int) tea.Cmd {
 		snapshot, err := conversation.Load(path)
 		return childLoadedMsg{parent: parent, callID: id, revision: revision, snapshot: snapshot, err: err}
 	})
+}
+
+func delegatedChildID(b block) string {
+	name, _, _ := strings.Cut(b.text, " ")
+	switch name {
+	case "delegate_task":
+		return b.callID
+	case delegate.StartWorkerName:
+		return runtimeagent.WorkerID(b.callID)
+	default:
+		return ""
+	}
 }
 func (m *Model) closeInspector() {
 	m.inspector.drag = scrollDrag{}
@@ -111,8 +126,9 @@ func (m *Model) refreshInspector() {
 	}
 	pane.blocks = []block{resultBlock("Arguments\n" + arguments)}
 	live, thinking := "", ""
-	if strings.HasPrefix(b.text, "delegate_task ") {
-		child := m.child(b.callID)
+	id := delegatedChildID(*b)
+	if id != "" {
+		child := m.child(id)
 		blocks, _ := renderHistoryAt(child.history)
 		for i := range blocks {
 			if blocks[i].role == roleTool && blocks[i].open {
@@ -134,9 +150,6 @@ func (m *Model) refreshInspector() {
 	if b.returned {
 		state = "Returned" + screen.Separator() + "awaiting result processing"
 	}
-	if b.open && strings.HasPrefix(b.text, "delegate_task ") && m.child(b.callID).phase != "" {
-		state += screen.Separator() + m.child(b.callID).phase
-	}
 	if !b.open {
 		state = "Completed"
 		if b.toolStatus == "skipped_for_input" {
@@ -144,6 +157,15 @@ func (m *Model) refreshInspector() {
 		}
 		if b.failed {
 			state = "Failed"
+		}
+	}
+	if id != "" {
+		child := m.child(id)
+		if child.status != "" {
+			state = id + screen.Separator() + child.status
+		}
+		if child.phase != "" && (b.open || child.status == "running") {
+			state += screen.Separator() + child.phase
 		}
 	}
 	pane.blocks = append(pane.blocks, markerBlock(state))

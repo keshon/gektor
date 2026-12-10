@@ -60,7 +60,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		history = a.acceptNotifications(ctx, history)
 		history = a.withCapabilityInstructions(history)
 		history = a.withRecalledMemory(history)
-		toolBudgetReached := a.cfg.MaxToolCalls > 0 && a.report.ToolsExecuted >= a.cfg.MaxToolCalls
+		toolBudgetReached := a.cfg.MaxToolCalls > 0 && a.toolCallsUsed() >= a.cfg.MaxToolCalls
 		if toolBudgetReached && !toolBudgetNotice {
 			history = a.nudge(history, "tool_call_limit", "Tool-call budget reached. Report verified findings and any remaining work.")
 			toolBudgetNotice = true
@@ -147,7 +147,10 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			if out.done {
 				if out.err == nil {
 					var pending bool
-					history, pending = a.acceptCompletion(ctx, history, &st)
+					history, pending = a.acceptCompletion(workCtx, history, &st)
+					if err := workCtx.Err(); err != nil {
+						return "", err
+					}
 					if pending {
 						continue
 					}
@@ -175,7 +178,10 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 				// The tool-free answer is also an in-flight model request.
 				// It must observe the same completion boundary as normal answers.
 				var pending bool
-				history, pending = a.acceptCompletion(ctx, history, &st)
+				history, pending = a.acceptCompletion(workCtx, history, &st)
+				if err := workCtx.Err(); err != nil {
+					return "", err
+				}
 				if pending {
 					continue
 				}
@@ -257,6 +263,21 @@ func (a *Agent) acceptCompletion(ctx context.Context, history []llm.Message, st 
 		a.report.Final = ""
 		a.saveState(next)
 		return next, true
+	}
+	if a.cfg.CompletionResults != nil {
+		if pending := a.cfg.Inbox.Take(false); len(pending) > 0 {
+			a.report.Final = ""
+			return a.acceptInputs(history, pending, st), true
+		}
+		results := a.cfg.CompletionResults(ctx)
+		if len(results) > 0 {
+			a.report.Final = ""
+			for _, text := range results {
+				history = a.nudge(history, "delegated_work", text)
+			}
+			a.saveState(history)
+			return history, true
+		}
 	}
 	if pending := a.cfg.Inbox.Take(true); len(pending) > 0 {
 		a.report.Final = ""

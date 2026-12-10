@@ -23,6 +23,7 @@ type Env struct {
 	// ChildEvents borrows a sink for child envelopes (call_id, kind, fields).
 	// Child activity stays separate from parent transcript and usage.
 	ChildEvents       events.Sink
+	WorkerTools       *WorkerTools
 	RefreshModelFacts func(context.Context) llm.ModelFacts
 	Identity          string
 	IdentityName      string

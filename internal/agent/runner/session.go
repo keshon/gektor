@@ -13,7 +13,7 @@ import (
 	"github.com/keshon/gektor/internal/roles"
 )
 
-func (s *Session) build(ctx context.Context, memoryQuery string) (*agent.Agent, *events.Emitter, roles.Env, error) {
+func (s *Session) build(ctx context.Context, memoryQuery string, group *workers) (*agent.Agent, *events.Emitter, roles.Env, error) {
 	emitter := events.NewSink(s.cfg.Events)
 
 	askFn := s.asker()
@@ -33,6 +33,15 @@ func (s *Session) build(ctx context.Context, memoryQuery string) (*agent.Agent, 
 	var a *agent.Agent
 	// Each session owns its reporter and routes findings through its event sink.
 	env.Checks = contentcheck.NewReporter(env.Rules, observer.finding)
+	if group != nil && s.cfg.WorkflowRecipe == "" {
+		steps, ceiling, err := env.WorkerBudget()
+		if err != nil {
+			return nil, emitter, env, err
+		}
+		group.env, group.parentState = env, s.cfg.StateFile
+		group.steps, group.ceiling = steps, ceiling
+		env.WorkerTools = &roles.WorkerTools{Start: group.start, Control: group.control, Results: group.collectRemaining}
+	}
 	var err error
 	if s.cfg.WorkflowRecipe != "" {
 		a, err = roles.WorkflowAuthor(env, s.cfg.WorkflowRecipe, s.cfg.StateFile)
@@ -64,11 +73,13 @@ func (s *Session) Run(ctx context.Context) (string, error) {
 	if strings.TrimSpace(s.cfg.Task) == "" && len(s.cfg.Images) == 0 {
 		return "", fmt.Errorf("run: task is empty")
 	}
-	a, emitter, env, err := s.build(ctx, s.cfg.Task)
+	group := &workers{}
+	a, emitter, env, err := s.build(ctx, s.cfg.Task, group)
 	if err != nil {
 		return "", err
 	}
 	defer s.finish(a, emitter, env)
+	defer group.close()
 	ans, err := a.Run(ctx, s.cfg.Task, s.cfg.Images...)
 	if err != nil && s.cfg.WorkflowRecipe == "" {
 		if resAns, resErr, ok := agent.BudgetContinue(ctx, a, err, s.cfg.StateFile, s.cfg.Answer); ok {
@@ -113,11 +124,13 @@ func (s *Session) resume(ctx context.Context, history []llm.Message, note string
 			}
 		}
 	}
-	a, emitter, env, err := s.build(ctx, query)
+	group := &workers{}
+	a, emitter, env, err := s.build(ctx, query, group)
 	if err != nil {
 		return "", err
 	}
 	defer s.finish(a, emitter, env)
+	defer group.close()
 	var ans string
 	if callID, question, paused := agent.PausedOnQuestion(a.Tools(), history); answerPendingQuestion && paused {
 		reply := agent.SuspendReply{Answer: s.cfg.ResumeAnswer}

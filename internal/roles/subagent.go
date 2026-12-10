@@ -6,9 +6,13 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/conversation"
+	"github.com/keshon/gektor/internal/inbox"
 	"github.com/keshon/gektor/internal/prompts"
+	"github.com/keshon/gektor/internal/tools"
 	commandrun "github.com/keshon/gektor/internal/tools/command"
+	tooldelegate "github.com/keshon/gektor/internal/tools/delegate"
 	toolhistory "github.com/keshon/gektor/internal/tools/history"
+	tooloutput "github.com/keshon/gektor/internal/tools/output"
 )
 
 const (
@@ -26,6 +30,39 @@ const (
 // appear as parent evidence. Interactive delegation adds a separate child event
 // route and archive. Gates and workspace findings still constrain shared work.
 func Subagent(e Env, role string) (*agent.Agent, error) { return newSubagent(e, role, "", "") }
+
+type WorkerSpec struct {
+	Role        string
+	ID          string
+	ParentState string
+	Inbox       *inbox.Inbox
+	Steps       int
+}
+
+// ReadOnlyWorker uses only the native read-only registry and has no shared
+// workspace observer, approval prompt, browser, or capability activation.
+func ReadOnlyWorker(e Env, spec WorkerSpec) (*agent.Agent, error) {
+	e.MCPTools, e.Capabilities, e.CapabilitySources = nil, nil, nil
+	platform := prompts.PlatformLine(commandrun.ShellName())
+	system := prompts.WithRole(spec.Role) + "\n\n" + prompts.SubagentScope + "\n\n" + platform +
+		"\n\nInvestigate using your read-only tools. The parent can send follow-up instructions. Report evidence and unfinished work. A model-step checkpoint can be extended by the parent."
+	cfg := e.executionConfig(system, "")
+	cfg.StateFile = conversation.ChildStatePath(e.statePath(spec.ParentState), spec.ID)
+	cfg.Outputs = tooloutput.New(cfg.StateFile)
+	cfg.Tools = tools.ReadOnly(e.WS, e.Procs, e.Vision)
+	history := toolhistory.Tool{Path: cfg.StateFile}
+	cfg.Tools.Remove([]string{history.Name()})
+	if err := cfg.Tools.Add(history); err != nil {
+		return nil, err
+	}
+	cfg.Changes = nil
+	cfg.BeforeToolCall = nil
+	cfg.Inbox = spec.Inbox
+	cfg.MaxSteps = spec.Steps
+	cfg.MaxToolCalls = tooldelegate.ToolCallLimit
+	observeSubagent(&cfg, e, spec.ID)
+	return agent.New(cfg), nil
+}
 
 func newSubagent(e Env, role, callID, parentState string) (*agent.Agent, error) {
 	platform := prompts.PlatformLine(commandrun.ShellName())

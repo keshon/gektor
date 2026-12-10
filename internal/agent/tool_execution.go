@@ -223,8 +223,10 @@ func (a *Agent) executeToolCalls(ctx context.Context, st *runState, step int, fi
 	return a.recordToolBatch(ctx, st, &batch, finishReason, history, instructions)
 }
 
+func (a *Agent) toolCallsUsed() int { return a.priorToolCalls + a.report.ToolsExecuted }
+
 func (a *Agent) runToolBatch(ctx context.Context, st *runState, batch *toolBatch) {
-	remaining := a.cfg.MaxToolCalls - a.report.ToolsExecuted
+	remaining := a.cfg.MaxToolCalls - a.toolCallsUsed()
 	runOne := func(i int) {
 		entry := &batch.entries[i]
 		call := entry.call

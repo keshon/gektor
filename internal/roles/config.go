@@ -33,6 +33,7 @@ func (e Env) conversationConfig(label, stateFile string,
 			return newSubagent(childEnv, role, agent.ToolCallID(ctx), e.statePath(stateFile))
 		},
 	}}
+	extra = append(extra, e.WorkerTools.tools()...)
 	extra = append(extra, e.MCPTools...)
 	historyPath := e.statePath(stateFile)
 	extra = append(extra, toolhistory.Tool{Path: historyPath, Root: e.HistoryRoot, Workspace: e.WS.Root()})
@@ -116,6 +117,9 @@ func (e Env) configureParent(cfg *agent.Config, label string) {
 	cfg.Inbox = e.Inbox
 	cfg.OnInput = e.OnInput
 	cfg.Notifications = e.Procs
+	if e.WorkerTools != nil {
+		cfg.CompletionResults = e.WorkerTools.Results
+	}
 
 	cfg.OnStep = nil
 	if e.OnStep != nil {
