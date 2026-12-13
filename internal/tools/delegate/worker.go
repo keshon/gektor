@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/keshon/gektor/internal/agent"
 )
@@ -54,7 +55,7 @@ type ControlWorker struct {
 func (ControlWorker) Name() string         { return ControlWorkerName }
 func (ControlWorker) Mode() agent.ToolMode { return agent.Exclusive }
 func (ControlWorker) Description() string {
-	return "Manage a read-only worker. list shows workers. message queues text for a running worker. wait collects its result or checkpoint. extend grants a checkpoint steps within the configured ceiling. cancel stops work. Supply its ID except for list. Read its archive with history_read using delegate_call_id."
+	return "Manage a read-only worker. list takes no other fields. message requires id and text. wait and cancel require only id. extend requires id and steps. Read the worker archive with history_read using delegate_call_id."
 }
 func (ControlWorker) Schema() json.RawMessage {
 	return json.RawMessage(`{
@@ -66,13 +67,7 @@ func (ControlWorker) Schema() json.RawMessage {
 			"steps":{"type":"integer","minimum":1}
 		},
 		"required":["action"],
-		"additionalProperties":false,
-		"oneOf":[
-			{"properties":{"action":{"const":"list"},"id":false,"text":false,"steps":false}},
-			{"properties":{"action":{"const":"message"},"steps":false},"required":["id","text"]},
-			{"properties":{"action":{"enum":["wait","cancel"]},"text":false,"steps":false},"required":["id"]},
-			{"properties":{"action":{"const":"extend"},"text":false},"required":["id","steps"]}
-		]
+		"additionalProperties":false
 	}`)
 }
 func (t ControlWorker) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -83,5 +78,33 @@ func (t ControlWorker) Run(ctx context.Context, args json.RawMessage) (string, e
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", err
 	}
+	if err := validateWorkerCommand(in); err != nil {
+		return "", err
+	}
 	return t.Control(ctx, in)
+}
+
+// Keep action constraints here so grammar-based backends receive a flat schema.
+func validateWorkerCommand(in agent.WorkerCommand) error {
+	switch in.Action {
+	case "list":
+		if in.ID != "" || in.Text != "" || in.Steps != 0 {
+			return fmt.Errorf("list accepts only action")
+		}
+	case "message":
+		if strings.TrimSpace(in.ID) == "" || strings.TrimSpace(in.Text) == "" || in.Steps != 0 {
+			return fmt.Errorf("message requires id and text and accepts no steps")
+		}
+	case "wait", "cancel":
+		if strings.TrimSpace(in.ID) == "" || in.Text != "" || in.Steps != 0 {
+			return fmt.Errorf("%s requires only id", in.Action)
+		}
+	case "extend":
+		if strings.TrimSpace(in.ID) == "" || in.Steps < 1 || in.Text != "" {
+			return fmt.Errorf("extend requires id and positive steps and accepts no text")
+		}
+	default:
+		return fmt.Errorf("unknown worker action %q", in.Action)
+	}
+	return nil
 }
