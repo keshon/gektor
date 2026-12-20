@@ -230,24 +230,37 @@ func tests(ctx context.Context, args ...string) error {
 // binary is an error, not a silent pass: the check exists so its absence is
 // visible.
 func lintRun(ctx context.Context) error {
-	_, err := exec.LookPath("golangci-lint")
+	const version = "2.12.2"
+	const install = "go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v" + version
+
+	binary, err := exec.LookPath("golangci-lint")
 	if err != nil {
-		return fmt.Errorf("main: golangci-lint is missing; install with go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2")
+		return fmt.Errorf("main: golangci-lint is missing; install with %s", install)
 	}
-	if err := command(ctx, nil, "golangci-lint", "config", "verify"); err != nil {
+
+	output, err := exec.CommandContext(ctx, binary, "version", "--short").Output()
+	if err != nil {
+		return fmt.Errorf("main: checking golangci-lint version: %w", err)
+	}
+	if strings.TrimSpace(string(output)) != version {
+		return fmt.Errorf("main: golangci-lint requires version %s; install with %s", version, install)
+	}
+
+	err = command(ctx, nil, binary, "config", "verify")
+	if err != nil {
 		return err
 	}
-	return command(ctx, nil, "golangci-lint", "run", "./cmd/...", "./internal/...")
+	return command(ctx, nil, binary, "run", "--allow-serial-runners", "./cmd/...", "./internal/...")
 }
 
 func check(ctx context.Context) error {
 	fmt.Println("[1/5] Vet")
-	err := command(ctx, nil, "go", "vet", "./cmd/...", "./internal/...")
+	err := command(ctx, nil, "go", "vet", "./...")
 	if err != nil {
 		return err
 	}
 	fmt.Println("[2/5] Build all packages")
-	err = command(ctx, nil, "go", "build", "./cmd/...", "./internal/...")
+	err = command(ctx, nil, "go", "build", "./...")
 	if err != nil {
 		return err
 	}
@@ -257,7 +270,7 @@ func check(ctx context.Context) error {
 		return err
 	}
 	fmt.Println("[4/5] Race tests, including convention checks (requires a C compiler)")
-	err = tests(ctx, "-race", "./cmd/...", "./internal/...", "-count=1", "-timeout=300s")
+	err = tests(ctx, "-race", "./...", "-count=1", "-timeout=10m")
 	if err != nil {
 		return err
 	}

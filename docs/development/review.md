@@ -1,8 +1,8 @@
 # Review gates
 
-Every change to GEKTOR passes through one review before it merges, whether the
+Every change to this project passes through one review before it merges, whether the
 author is a person or a delegated agent. The gate answers "should this land?"
-before anyone reads a line of code. Reviews state one of four verdicts.
+before the correctness review. Reviews state one of four verdicts.
 
 ## Before reading code
 
@@ -24,6 +24,22 @@ Ask, in order:
 A change that fails any of these questions gets PARK or DECLINE regardless of
 how good the code looks. Good code for the wrong change is still the wrong
 change.
+
+## Automated checks
+
+Run the repository's `build.cmd check` or `bash build.sh check` before approval.
+The shared gate requires vet, compilation, golangci-lint 2.12.2, race tests,
+and the repository's convention checks. CI also requires clean Go formatting.
+The common lint set checks unchecked errors, invalid error comparisons,
+unclosed HTTP responses, missing contexts, unchecked SQL row errors,
+ineffectual assignments, static analysis and unused code. Each repository
+also has checks specific to its architecture.
+
+Findings are reported without count limits. Existing debt may be recorded
+using narrow exclusions that identify the file, linter and source statement.
+Every new finding must be resolved. Remove exclusions as the debt is fixed.
+When an exception is necessary for ongoing behavior, document its reason
+where it is configured.
 
 ## Verdicts
 
@@ -62,3 +78,8 @@ together for consistency but merge in a stated order so each step builds.
 On regression: revert first, then investigate. A confirmed crash, data-loss or
 performance regression lands as a clean revert while the cause is studied, not
 as a band-aid stacked on top of the broken commit.
+
+## Project verification
+
+See [testing](testing.md) for model evaluation, public TUI consumer checks,
+and opt-in live integrations.

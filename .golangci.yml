@@ -9,7 +9,7 @@
 version: "2"
 
 run:
-  timeout: 5m
+  timeout: 10m
 
 linters:
   # Start from the standard set minus nothing; tune per-linter below.
@@ -512,3 +512,7 @@ linters:
 # `gofmt -l` on a Linux checkout is clean. Formatting is enforced by the CI
 # format job (Linux runner) and locally by `build.cmd fmt`; enabling it here
 # would only produce false positives on Windows.
+
+issues:
+  max-same-issues: 0
+  max-issues-per-linter: 0

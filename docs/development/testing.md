@@ -14,8 +14,11 @@ On Windows, `build.cmd check` runs the local suite. See the [eval runner](../../
 `build.cmd lint` runs golangci-lint over `cmd/` and `internal/` with the
 repository configuration in `.golangci.yml`. Install the tool with
 `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`;
-without it the command reports how to install and exits with an error rather
-than passing silently.
+a missing or different version fails the command with installation instructions.
+The combined check vets, builds and race-tests every package, then validates the
+dry eval probes. Its race tests use the same ten-minute per-package timeout as CI.
+The public TUI consumer check remains a separate CI check. If other builds are
+competing for resources, run the local check with `GOFLAGS=-p=3` in its environment.
 
 ## Terminal screen checks
 
