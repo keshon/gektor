@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/pkg/tui/components/pane"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
@@ -79,6 +80,19 @@ func TestWorkflowInspectorStyleMatrixKeepsTabsAndScrollingAligned(t *testing.T) 
 				} else if layout.Footer.Height != 1 || !strings.Contains(view, "[Code]") || !strings.Contains(view, "ESC") {
 					t.Fatal("Commander inspector lost its chrome", outlined, width)
 				}
+				w.setInspectorTab(1)
+				w.run = &workflow.Run{RunID: "preview", RecipePath: "count.json", Definition: d, Steps: []workflow.StepResult{{
+					ID: d.Steps[0].ID, Status: "completed", Args: args, Output: `{"count":2,"host":"vps-01"}`,
+				}}}
+				lines := w.inspectorContent()
+				if !strings.Contains(ansi.Strip(strings.Join(lines, "\n")), "OUTPUT") {
+					t.Fatal("missing result heading", modern, outlined, width)
+				}
+				for _, line := range lines {
+					if ansi.StringWidth(line) > layout.Body.Width-1 {
+						t.Fatal("result overflow", modern, outlined, width, line)
+					}
+				}
 				if dir := os.Getenv("GEKTOR_TUI_PREVIEW_DIR"); dir != "" && width == 121 {
 					style, frame := "commander", "borderless"
 					if modern {
@@ -87,13 +101,18 @@ func TestWorkflowInspectorStyleMatrixKeepsTabsAndScrollingAligned(t *testing.T) 
 					if outlined {
 						frame = "bordered"
 					}
+					if err := os.WriteFile(filepath.Join(dir, "workflow-result-"+style+"-"+frame+".ansi"), []byte(w.View().Content), 0600); err != nil {
+						t.Fatal(err)
+					}
+					w.run = nil
 					w.setInspectorTab(0)
 					err := os.WriteFile(filepath.Join(dir, "workflow-inspector-"+style+"-"+frame+".ansi"), []byte(w.View().Content), 0600)
 					if err != nil {
 						t.Fatal(err)
 					}
-					w.setInspectorTab(2)
 				}
+				w.run = nil
+				w.setInspectorTab(2)
 				before := w.editor.Source()
 				w.offset = 0
 				w.mouse(tea.MouseWheelMsg{X: regions.Side.X + layout.Body.X + 1, Y: regions.Side.Y + layout.Body.Y + layout.Body.Height - 1, Button: tea.MouseWheelDown})

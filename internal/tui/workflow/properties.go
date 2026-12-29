@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/keshon/gektor/internal/workflow"
@@ -64,6 +65,23 @@ func workflowPortLabel(n graph.Node, key string, output bool) string {
 	return key
 }
 
+func (m *Model) inspectorHeading(title string) string {
+	view := m.viewSurface()
+	width := view.Layout(view.Panes(true).Side.Width, true).Body.Width - 1
+	style := view.Styles.Accent.Bold(true)
+	size := ansi.StringWidth(title)
+	if width < size+4 {
+		return style.Render(title)
+	}
+	if view.Palette != nil && view.Palette.Modern {
+		return style.Background(lipgloss.Color(view.Palette.Background)).Width(width).Render(" " + title)
+	}
+	if view.Outlined {
+		title += " " + strings.Repeat("─", width-size-1)
+	}
+	return style.Render(title)
+}
+
 func (m *Model) detailRows() []string {
 	if schedule := m.selectedSchedule(); schedule != nil && m.run == nil {
 		return m.scheduleDetails(*schedule)
@@ -114,7 +132,7 @@ func (m *Model) detailRows() []string {
 	} else {
 		rows = append(rows, "Draft properties")
 	}
-	section := func(title string) { rows = append(rows, "", m.surface.Styles.Accent.Render(title)) }
+	section := func(title string) { rows = append(rows, "", m.inspectorHeading(title)) }
 	valueRow := func(key, label, value string, output bool) {
 		prefix := "  "
 		if m.portSelected && m.portFocus == key && m.portOutput == output && (key != "" || output) {
@@ -260,7 +278,11 @@ func (m *Model) resultRows(step workflow.Step) []string {
 		}
 		label = "Sample only - draft may differ. Run: "
 	}
-	rows := []string{label + run.RunID, "Recipe: " + run.RecipePath, "Status: " + workflowStepStatus(run, step.ID)}
+	rows := []string{
+		"Status: " + workflowStepStatus(run, step.ID),
+		m.surface.Styles.Muted.Render(label + run.RunID),
+		m.surface.Styles.Muted.Render("Recipe: " + run.RecipePath),
+	}
 	for _, r := range run.Steps {
 		if r.ID != step.ID && !strings.HasPrefix(r.ID, step.ID+"/") {
 			continue
@@ -268,19 +290,22 @@ func (m *Model) resultRows(step workflow.Step) []string {
 		if r.ID != step.ID {
 			rows = append(rows, "", r.ID+" / "+r.Status)
 		}
+		if r.SkipReason != "" {
+			rows = append(rows, "Reason: "+cleanText(r.SkipReason))
+		}
 		if r.Error != "" {
 			rows = append(rows, "", m.surface.Styles.Error.Render("ERROR"), cleanText(r.Error))
 		}
 		if len(r.Args) > 0 {
-			rows = append(rows, "", m.surface.Styles.Accent.Render("RESOLVED INPUTS"))
+			rows = append(rows, "", m.inspectorHeading("RESOLVED INPUTS"))
 			rows = append(rows, workflowValues(withoutWorkflowCode(r.Args))...)
 		}
 		if r.Output != "" {
-			rows = append(rows, "", m.surface.Styles.Accent.Render("OUTPUT"))
+			rows = append(rows, "", m.inspectorHeading("OUTPUT"))
 			rows = append(rows, workflowValues(json.RawMessage(r.Output))...)
 		}
 		if len(r.Iterations) > 0 {
-			rows = append(rows, "", m.surface.Styles.Accent.Render("REPEATED ITEMS"))
+			rows = append(rows, "", m.inspectorHeading("REPEATED ITEMS"))
 			for i, item := range r.Iterations {
 				rows = append(rows, fmt.Sprintf("%d  %s / %s", i+1, item.ID, item.Status))
 				if item.Error != "" {
@@ -295,16 +320,16 @@ func (m *Model) resultRows(step workflow.Step) []string {
 				}
 			}
 		}
-		rows = append(rows, workflowAttemptRows(r.Attempts)...)
+		if len(r.Attempts) > 0 {
+			rows = append(rows, "", m.inspectorHeading("ATTEMPTS"))
+			rows = append(rows, workflowAttemptRows(r.Attempts)...)
+		}
 	}
 	return rows
 }
 
 func workflowAttemptRows(attempts []workflow.Attempt) []string {
-	if len(attempts) == 0 {
-		return nil
-	}
-	rows := []string{"", "ATTEMPTS"}
+	var rows []string
 	for _, attempt := range attempts {
 		status := "unfinished"
 		if attempt.Finished != nil {
