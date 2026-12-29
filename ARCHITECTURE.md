@@ -1,8 +1,14 @@
 # Architecture
 
-An agent asks the model what to do next. A workflow runs the steps in a
-recipe. An agent can write, validate and run a recipe. A recipe only needs a
-model when a step calls one.
+## Responsibilities
+
+| Component | Responsibility |
+|---|---|
+| Agent | Uses a model to decide what to do next. It can create, validate, run and repair recipes. |
+| Workflow | Executes recipe steps and records the inputs, results and artifacts needed to inspect a run. A model is needed only when a step calls one. |
+| TUI | Lets the operator edit drafts, inspect results and approve or reject pending actions. |
+| CLI | Runs saved recipes with explicit inputs so operators and automation can repeat the same procedure. |
+| Eval | Runs scenarios against fixtures and checks observed outcomes against expectations. |
 
 ```text
         CLI          TUI          Eval
@@ -18,8 +24,7 @@ model when a step calls one.
          Workspace, permissions, runtime
 ```
 
-This is a map of execution paths. The CLI and TUI can start either path.
-Eval supplies fixtures and checks outcomes. The same agent loop serves
+The CLI and TUI can start an agent or a workflow. The same agent loop serves
 print, JSON, TUI and stdio RPC. Plan permits read-only tools. Act can edit
 files, run commands and delegate work under the active permission policy.
 
