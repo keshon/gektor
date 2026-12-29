@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/keshon/gektor/internal/conversation"
@@ -19,6 +20,10 @@ type finishOutcome struct {
 // Only incomplete or malformed responses need another model turn.
 func (a *Agent) handleFinish(st *runState, resp llm.ChatResponse, leaked bool, history []llm.Message) finishOutcome {
 	if resp.FinishReason == "length" {
+		if strings.TrimSpace(resp.Message.Content) == "" && len(resp.Message.ToolCalls) == 0 {
+			warning := fmt.Sprintf("Generation limit reached after %d completion tokens without an answer or tool call.", resp.Usage.CompletionTokens)
+			a.report.Warnings = append(a.report.Warnings, warning)
+		}
 		return finishOutcome{history: a.nudge(history, NudgeTruncated, prompts.Truncated+a.hint("truncated"))}
 	}
 	if leaked {
@@ -64,4 +69,24 @@ func (a *Agent) runtimeNudge(history []llm.Message, kind, text string, runtime l
 	marked := harnessText(text)
 	a.notifyNudge(kind, marked)
 	return append(history, llm.Message{Role: llm.RoleUser, Content: marked, Harness: kind, Runtime: runtime})
+}
+
+var onlyJSON = regexp.MustCompile(`(?i)(?:^|[.!?:;\n])\s*(?:please\s+)?(?:return only (?:a )?json|respond only with json|(?:верни|ответь) только json)\b`)
+
+// Only the latest user request can trigger a format correction. Keep the
+// original answer in history instead of silently discarding caveats.
+func fencedJSONOnlyReply(history []llm.Message) bool {
+	last := len(history) - 1
+	if last < 1 || !strings.HasPrefix(strings.TrimSpace(history[last].Content), "```json") {
+		return false
+	}
+
+	for i := last - 1; i >= 0; i-- {
+		msg := history[i]
+		if msg.Role != llm.RoleUser || msg.Harness != "" || msg.Runtime != "" {
+			continue
+		}
+		return onlyJSON.MatchString(msg.Content)
+	}
+	return false
 }

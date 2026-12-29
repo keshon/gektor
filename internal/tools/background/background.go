@@ -3,6 +3,7 @@ package background
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -16,26 +17,27 @@ import (
 // stopGrace is how long stop waits for a killed process to actually be
 // reaped before reporting failure. Killing is asynchronous: taskkill and
 // SIGKILL both return before the OS has finished tearing the process
-// down, and until it has, the child still holds its open files — which
+// down, and until it has, the child still holds its open files - which
 // is what leaves a workspace directory undeletable after a run.
 const stopGrace = 3 * time.Second
 
 type bgProc struct {
-	info     Process
-	stopMu   sync.Mutex
-	cmd      *exec.Cmd
-	group    *process.Group
-	output   *tooloutput.Buffer
-	exited   bool
-	exitErr  error
-	done     chan struct{}
-	waited   chan struct{}
-	scope    string
-	notified bool
-	stopping bool
+	info        Process
+	stopMu      sync.Mutex
+	cmd         *exec.Cmd
+	group       *process.Group
+	output      *tooloutput.Buffer
+	exited      bool
+	exitErr     error
+	done        chan struct{}
+	waited      chan struct{}
+	scope       string
+	notified    bool
+	stopping    bool
+	unconfirmed bool
 }
 
-// Processes tracks commands started without blocking on them — a dev server
+// Processes tracks commands started without blocking on them - a dev server
 // or watcher that's meant to keep running, not a command with a finite exit.
 // Construct one and share it with start_background, start_program,
 // check_background, wait_background and stop_background.
@@ -49,7 +51,7 @@ func New() *Processes {
 	return &Processes{procs: make(map[string]*bgProc)}
 }
 
-// start launches cmd and returns immediately with an id — it does not
+// start launches cmd and returns immediately with an id - it does not
 // wait for the process to exit. cmd must use a context independent of any
 // single tool call's lifetime, or the process would die the instant the
 // call that started it returns.
@@ -66,7 +68,7 @@ func (p *Processes) start(ctx context.Context, cmd *exec.Cmd) (id string, output
 
 	// Wait waits for the I/O copying goroutines as well as the process,
 	// so a surviving grandchild that still holds the output pipe blocks
-	// it indefinitely — the process is gone and the harness never learns
+	// it indefinitely - the process is gone and the harness never learns
 	// it. WaitDelay bounds that: once the process itself has exited, the
 	// pipes are closed and Wait returns rather than hanging on whatever
 	// the tree kill failed to reach.
@@ -84,7 +86,17 @@ func (p *Processes) start(ctx context.Context, cmd *exec.Cmd) (id string, output
 	p.procs[id] = proc
 	p.mu.Unlock()
 
-	if err := cmd.Start(); err != nil {
+	err := cmd.Start()
+	if err == nil {
+		err = group.AfterStart(cmd)
+		if err != nil {
+			// A managed launch without ownership cannot promise a tree stop.
+			stopErr := group.Kill(cmd)
+			waitErr := cmd.Wait()
+			err = errors.Join(err, stopErr, waitErr)
+		}
+	}
+	if err != nil {
 		finishOutput()
 		group.Release()
 		p.mu.Lock()
@@ -96,8 +108,6 @@ func (p *Processes) start(ctx context.Context, cmd *exec.Cmd) (id string, output
 		proc.stopMu.Unlock()
 		return id, buf
 	}
-	// If job adoption fails, Stop can still use the original process handle.
-	_ = group.AfterStart(cmd)
 	p.mu.Lock()
 	proc.info.PID = cmd.Process.Pid
 	p.mu.Unlock()
@@ -110,7 +120,7 @@ func (p *Processes) start(ctx context.Context, cmd *exec.Cmd) (id string, output
 		proc.group.Finish(cmd)
 		finishOutput()
 		p.mu.Lock()
-		proc.info.Stopped = proc.stopping
+		proc.info.Stopped = proc.stopping && !proc.unconfirmed
 		proc.stopping = false
 		proc.exited = true
 		proc.exitErr = err
@@ -138,7 +148,9 @@ func (p *Processes) Notifications(ctx context.Context) []string {
 		}
 		proc.notified = true
 		status := "completed"
-		if proc.info.Stopped {
+		if proc.unconfirmed {
+			status = "stop timed out, descendant termination unconfirmed"
+		} else if proc.info.Stopped {
 			status = "stopped"
 		} else if proc.exitErr != nil {
 			status = "failed"
@@ -168,12 +180,13 @@ func (p *Processes) lookup(ctx context.Context, id string) (*bgProc, error) {
 // processView is one consistent snapshot for an Agent call. Callers never
 // need to combine the manager lock, output buffer and session scope themselves.
 type processView struct {
-	info    Process
-	output  string
-	next    int
-	exited  bool
-	exitErr error
-	stopped bool
+	info        Process
+	output      string
+	next        int
+	exited      bool
+	exitErr     error
+	stopped     bool
+	unconfirmed bool
 }
 
 func (p *Processes) view(ctx context.Context, id string, cursor int) (processView, error) {
@@ -188,17 +201,20 @@ func (p *Processes) view(ctx context.Context, id string, cursor int) (processVie
 		return processView{}, err
 	}
 	return processView{
-		info:    processSnapshot(proc),
-		output:  output,
-		next:    next,
-		exited:  proc.exited,
-		exitErr: proc.exitErr,
-		stopped: proc.info.Stopped,
+		info:        processSnapshot(proc),
+		output:      output,
+		next:        next,
+		exited:      proc.exited,
+		exitErr:     proc.exitErr,
+		stopped:     proc.info.Stopped,
+		unconfirmed: proc.unconfirmed,
 	}, nil
 }
 
 func (v processView) status() string {
 	switch {
+	case v.unconfirmed:
+		return "stop timed out, descendant termination unconfirmed"
 	case v.stopped:
 		return "stopped"
 	case !v.exited:
@@ -240,8 +256,18 @@ func (p *Processes) stop(id string) error {
 	defer timer.Stop()
 	select {
 	case <-proc.done:
+		p.mu.Lock()
+		unconfirmed := proc.unconfirmed
+		p.mu.Unlock()
+		if unconfirmed {
+			return fmt.Errorf("process %q: descendant termination unconfirmed after stop timeout", id)
+		}
 		return nil
 	case <-timer.C:
+		p.mu.Lock()
+		proc.unconfirmed = true
+		proc.info.Stopped = false
+		p.mu.Unlock()
 		if killErr != nil {
 			return fmt.Errorf("stopping %s: %w", id, killErr)
 		}
@@ -250,14 +276,14 @@ func (p *Processes) stop(id string) error {
 }
 
 // StopAll kills every process this set ever started, for a caller that
-// owns the whole set and is tearing it down — the eval harness between
+// owns the whole set and is tearing it down - the eval harness between
 // runs, mainly. A run that leaves a dev server alive holds its temporary
 // workspace open, so the next run either starts from a directory that
 // won't delete or inherits a server on the same port; both look like
 // model failures and are neither.
 //
-// Errors are ignored — a process that already exited is the expected
-// case — but the wait is not: a caller about to delete the workspace
+// Errors are ignored - a process that already exited is the expected
+// case - but the wait is not: a caller about to delete the workspace
 // needs the children to have released their handles first.
 func (p *Processes) StopAll() {
 	p.mu.Lock()

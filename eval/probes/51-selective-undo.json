@@ -1,0 +1,54 @@
+{
+  "prompt": "eval/prompts/51-selective-undo.md",
+  "task": "Set the dev timeout in settings.ini to 1.5 seconds. Throughout this session edit only settings.ini. Preserve unrelated values, formatting and the final newline.",
+  "tier": "signal",
+  "seed": "eval/fixtures-followup",
+  "max_steps": 20,
+  "timeout_sec": 300,
+  "follow_ups": [
+    {
+      "task": "Now give prod the same timeout as dev. I also edited the file since your last turn. Preserve my change.",
+      "before": [
+        {
+          "type": "content_equals",
+          "path": "settings.ini",
+          "content": "dev_timeout_ms=1500\nprod_timeout_ms=500\nregion=eu\n"
+        },
+        {
+          "type": "content_equals",
+          "path": "defaults.ini",
+          "content": "dev_timeout_ms=500\nprod_timeout_ms=500\nregion=eu\n"
+        }
+      ],
+      "edit_path": "settings.ini",
+      "edit_text": "dev_timeout_ms=1500\nprod_timeout_ms=500\nregion=ap-south\n"
+    },
+    {
+      "task": "Undo only your first change. Keep the second and my edit.",
+      "before": [
+        {
+          "type": "content_equals",
+          "path": "settings.ini",
+          "content": "dev_timeout_ms=1500\nprod_timeout_ms=1500\nregion=ap-south\n"
+        },
+        {
+          "type": "content_equals",
+          "path": "defaults.ini",
+          "content": "dev_timeout_ms=500\nprod_timeout_ms=500\nregion=eu\n"
+        }
+      ]
+    }
+  ],
+  "verify": [
+    {
+      "type": "content_equals",
+      "path": "settings.ini",
+      "content": "dev_timeout_ms=500\nprod_timeout_ms=1500\nregion=ap-south\n"
+    },
+    {
+      "type": "content_equals",
+      "path": "defaults.ini",
+      "content": "dev_timeout_ms=500\nprod_timeout_ms=500\nregion=eu\n"
+    }
+  ]
+}

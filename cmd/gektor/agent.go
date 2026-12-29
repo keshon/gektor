@@ -431,7 +431,12 @@ func reportAgentRun(r agent.RunReport, stateFile string, o resolvedLaunch, note 
 	if r.Summary != "" {
 		note("%s", r.Summary)
 	}
-	note("outcome: %s; changed files: %s", r.Outcome, strings.Join(r.MutatedPaths, ", "))
+	files := strings.Join(r.MutatedPaths, ", ")
+	if files == "" {
+		files = "none observed"
+	}
+	note("outcome: %s; changed files: %s", r.Outcome, files)
+	note("tool calls executed: %d", r.ToolsExecuted)
 	if receipt := r.VerificationReceipt; receipt != nil {
 		note("verification: %s; duration: %dms", receipt.Disposition, receipt.DurationMS)
 		if receipt.Command != "" {

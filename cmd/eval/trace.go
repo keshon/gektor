@@ -5,6 +5,7 @@ import (
 	"fmt"
 	pathmatch "path"
 	"regexp"
+	"strings"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/llm"
@@ -119,11 +120,32 @@ func checkTrace(p Probe, calls []call) []string {
 	return out
 }
 
+// Diagnostic only. A matching example inside Markdown never earns a pass.
+func matchingFencedAnswer(answer string, schema json.RawMessage) bool {
+	body, ok := strings.CutPrefix(strings.TrimSpace(answer), "```json")
+	if !ok {
+		return false
+	}
+	body, _, ok = strings.Cut(body, "```")
+	if !ok {
+		return false
+	}
+	err := validateAnswerJSON(body)
+	if err != nil {
+		return false
+	}
+	return workflow.ValidateJSON(json.RawMessage(body), schema) == nil
+}
+
 func checkAnswer(p Probe, answer string) []string {
 	var out []string
 	if len(p.AnswerSchema) > 0 {
 		if err := validateAnswerJSON(answer); err != nil {
-			out = append(out, "answer JSON: "+err.Error())
+			failure := "answer JSON: " + err.Error()
+			if matchingFencedAnswer(answer, p.AnswerSchema) {
+				failure += " (fenced JSON matches schema, response format invalid)"
+			}
+			out = append(out, failure)
 		} else if err := workflow.ValidateJSON(json.RawMessage(answer), p.AnswerSchema); err != nil {
 			out = append(out, "answer schema: "+err.Error())
 		}

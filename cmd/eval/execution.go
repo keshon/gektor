@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/roles"
@@ -48,35 +50,45 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// A fresh copy per run. Without it the second run starts from the
-	// first run's output and measures nothing.
-	workspaceParent := ""
-	if keepWorkspaces {
-		var err error
-		workspaceParent, err = filepath.Abs(filepath.Join(runDir, "_workspaces"))
-		if err != nil {
-			res.RunError = "resolve workspace directory: " + err.Error()
-			return res
-		}
-		err = os.MkdirAll(workspaceParent, 0700)
-		if err != nil {
-			res.RunError = "create workspace directory: " + err.Error()
-			return res
-		}
-	}
-	tempRoot, err := os.MkdirTemp(workspaceParent, "gektor-eval-")
+	// Always execute outside the output tree. A surrounding repository
+	// can otherwise hide the entire fixture from git ls-files and grep.
+	tempRoot, err := os.MkdirTemp("", "gektor-eval-")
 	if err != nil {
 		res.RunError = "mkdir temp: " + err.Error()
+		res.Errored = true
 		return res
 	}
-
-	if !keepWorkspaces {
-		defer os.RemoveAll(tempRoot)
-	}
+	removeTemp := true
+	defer func() {
+		if removeTemp {
+			_ = os.RemoveAll(tempRoot) // Temporary files may still be locked by external tools.
+		}
+	}()
 
 	work := filepath.Join(tempRoot, "workspace")
+	var archive string
 	if keepWorkspaces {
-		res.Workspace = work
+		archive, err = filepath.Abs(filepath.Join(runDir, "_workspaces", filepath.Base(tempRoot)))
+		if err == nil {
+			err = os.MkdirAll(archive, 0700)
+		}
+		if err != nil {
+			res.RunError = "prepare workspace archive: " + err.Error()
+			res.Errored = true
+			return res
+		}
+		defer func() {
+			copyErr := os.CopyFS(archive, os.DirFS(tempRoot))
+			if copyErr != nil {
+				removeTemp = false
+				res.Workspace = work
+				res.RunError = strings.TrimPrefix(res.RunError+"; archive workspace: "+copyErr.Error(), "; ")
+				res.Errored = true
+				res.Passed = false
+				return
+			}
+			res.Workspace = filepath.Join(archive, "workspace")
+		}()
 	}
 	if err := os.Mkdir(work, 0700); err != nil {
 		res.RunError = "mkdir workspace: " + err.Error()
@@ -157,7 +169,12 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 	defer procs.StopAll()
 
 	var calls []call
+	stepOffset := 0
 	record := func(step int, msg llm.Message) {
+		if step == 0 {
+			stepOffset = res.Steps
+		}
+		step += stepOffset
 		if step+1 > res.Steps {
 			res.Steps = step + 1
 		}
@@ -187,12 +204,13 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 		env.RunTimeout = timeout
 	}
 
+	res.Errored = false
 	answer = executeProbeAgent(runCtx, p, env, images, &res)
 	res.Requests = counter.timings
 	recordProbeUsage(&res, counter, contextLimit, calls)
-	res.Errored = !counter.reached() && !p.InjectOverflowOnce
+	res.Errored = res.Errored || !counter.reached() && !p.InjectOverflowOnce
 	if keepWorkspaces {
-		snapshot := filepath.Join(tempRoot, "model-workspace")
+		snapshot := filepath.Join(archive, "model-workspace")
 		err = os.CopyFS(snapshot, os.DirFS(work))
 		if err != nil {
 			if res.RunError != "" {
@@ -300,7 +318,7 @@ func observeProbeResults(env roles.Env, res *Result, calls *[]call, started time
 		}
 	}
 	env.OnPrompt = func(report llm.ContextReport) {
-		if report.Request == 1 {
+		if report.Request == 1 && res.StartupContext.Request == 0 {
 			res.StartupContext = report
 		}
 	}
@@ -380,9 +398,30 @@ func executeProbeAgent(ctx context.Context, p Probe, env roles.Env, images []str
 		history = append(history, p.Continuation...)
 		final, err = session.Continue(ctx, history, "")
 	}
-	res.RunSeconds = time.Since(runStarted).Seconds()
 	report := session.Report()
-	res.Warnings, res.Summary = report.Warnings, report.Summary
+	res.Warnings = append(res.Warnings, report.Warnings...)
+	for index, turn := range p.FollowUps {
+		if err != nil {
+			break
+		}
+
+		err = turn.prepare(ctx, env.WS, index+1, res)
+		if err != nil {
+			break
+		}
+		history, loadErr := conversation.ReadHistory(stateFile)
+		if loadErr != nil {
+			res.Errored = true
+			err = fmt.Errorf("reload turn %d: %w", index+1, loadErr)
+			break
+		}
+
+		final, err = session.Continue(ctx, history, turn.Task)
+		report = session.Report()
+		res.Warnings = append(res.Warnings, report.Warnings...)
+	}
+	res.RunSeconds = time.Since(runStarted).Seconds()
+	res.Summary = report.Summary
 	if err != nil {
 		res.RunError = firstLine(err.Error())
 	}

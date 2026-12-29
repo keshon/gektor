@@ -12,7 +12,7 @@ func EmitOutcome(e *events.Emitter, r agent.RunReport, stateFile string) {
 		return
 	}
 	r = r.Clone()
-	e.Emit("outcome", map[string]any{"outcome": r.Outcome, "files": r.MutatedPaths, "verification": r.Verification, "verification_receipt": r.VerificationReceipt, "warnings": r.Warnings, "resume": stateFile, "open_todos": r.OpenTodos, "summary": r.Summary})
+	e.Emit("outcome", map[string]any{"outcome": r.Outcome, "tools_executed": r.ToolsExecuted, "files": r.MutatedPaths, "verification": r.Verification, "verification_receipt": r.VerificationReceipt, "warnings": r.Warnings, "resume": stateFile, "open_todos": r.OpenTodos, "summary": r.Summary})
 }
 
 // EmitStep writes one step for the CLI and session driver. harnessReply

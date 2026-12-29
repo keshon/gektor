@@ -56,6 +56,8 @@ type Probe struct {
 	// resumes without inventing a new user message.
 	Continuation []llm.Message `json:"continuation,omitempty"`
 
+	FollowUps []followUp `json:"follow_ups,omitempty"`
+
 	// Verify is the workspace verdict. Every check must pass.
 	Verify []Check `json:"verify"`
 
@@ -249,6 +251,13 @@ func loadProbes(dir, only string) ([]Probe, error) {
 				}
 
 				seen[name] = true
+			}
+		}
+
+		for i, turn := range p.FollowUps {
+			err := turn.validate()
+			if err != nil {
+				return nil, fmt.Errorf("%s: follow_ups[%d]: %w", path, i, err)
 			}
 		}
 

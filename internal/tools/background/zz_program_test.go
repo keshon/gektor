@@ -1,6 +1,7 @@
 package background
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -36,12 +37,19 @@ func testManagedNativeHTTPServerLifecycle(t *testing.T, arguments []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkHTTPStop(t, procs, ctx, out)
+}
+
+func checkHTTPStop(t *testing.T, procs *Processes, ctx context.Context, out string) {
+	t.Helper()
 	id := strings.TrimPrefix(strings.Split(out, "\n")[0], "id: ")
 	// A slow CI host may not have printed the URL when the settle timer fires.
 	for i := 0; i < 50 && !strings.Contains(out, "url: http://"); i++ {
 		time.Sleep(50 * time.Millisecond)
 		query, _ := json.Marshal(map[string]any{"id": id, "cursor": 0})
-		out, err = (Check{Procs: procs}).Run(t.Context(), query)
+		check := Check{Procs: procs}
+		var err error
+		out, err = check.Run(ctx, query)
 		if err != nil {
 			t.Fatal(err)
 		}

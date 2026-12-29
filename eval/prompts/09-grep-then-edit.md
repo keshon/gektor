@@ -15,7 +15,7 @@ go run ./cmd/gektor -log-max 300 -workspace sandbox/eval-manual \
 ```
 
 **Pass:**
-- `grep_files` for `Greet` (or `func Greet`) before editing
+- `grep_files` must return the function definition in `sample.go`
 - One surgical edit in `sample.go`
 - Not 5+ `read_file` on unrelated files
 

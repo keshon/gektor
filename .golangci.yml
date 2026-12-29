@@ -157,18 +157,6 @@ linters:
         linters: [errcheck]
         text: "^Error return value of `m\\.credentials\\.Delete` is not checked$"
         source: "^\\s*m\\.credentials\\.Delete\\(r\\)\\s*$"
-      - path: "^internal/process/group_windows\\.go$"
-        linters: [errcheck]
-        text: "^Error return value of `windows\\.CloseHandle` is not checked$"
-        source: "^\\s*defer windows\\.CloseHandle\\(h\\)\\s*$"
-      - path: "^internal/process/group_windows\\.go$"
-        linters: [errcheck]
-        text: "^Error return value of `windows\\.CloseHandle` is not checked$"
-        source: "^\\s*windows\\.CloseHandle\\(g\\.job\\)\\s*$"
-      - path: "^internal/process/group_windows\\.go$"
-        linters: [errcheck]
-        text: "^Error return value of `windows\\.CloseHandle` is not checked$"
-        source: "^\\s*windows\\.CloseHandle\\(job\\)\\s*$"
       - path: "^internal/providers/openai/oauth\\.go$"
         linters: [noctx]
         text: "^net\\.Listen must not be called\\. use \\(\\*net\\.ListenConfig\\)\\.Listen$"

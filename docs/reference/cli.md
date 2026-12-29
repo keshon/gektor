@@ -8,6 +8,12 @@ From the extracted application folder, run a task in your project:
 
 Put flags before the task text. `-verify-cmd` runs after Agent finishes and fails the run if the command fails. Use `.\gektor.exe -tui` for the interactive terminal. On Linux, use `./gektor`.
 
+A completed turn alone does not establish that the task is correct. The JSON
+`outcome` event includes `tools_executed`, observed files and a verification
+receipt. Warnings can flag a claim of passing tests with zero tool calls,
+unfinished checklist items or Go output that only reports missing tests.
+Warnings do not change the command exit code.
+
 ## Invocation
 
 Run from the extracted application folder. Use `gektor.exe` on Windows and
@@ -226,8 +232,8 @@ use `OPENROUTER_API_KEY` or a saved key. Other unconfigured connections send no 
 | `-plan` | `false` | Plan mode: proposes a plan and changes nothing; mutating tool calls are refused |
 | `-yes` | `false` | Print/RPC permission Ask calls are denied instead of prompting. TUI permissions remain interactive |
 | `-audit PATH` | - | Append operator gate decisions as JSONL to PATH (off when empty) |
-| `-verify-cmd CMD` | — | Final command; record output and fail on a command error without another model call |
-| `-resume PATH` | — | Continue an interrupted run from its saved state |
+| `-verify-cmd CMD` | - | Final command. Record output and fail on a command error without another model call |
+| `-resume PATH` | - | Continue an interrupted run from its saved state. For a new CLI task with history use `-fork PATH "task"`. Use `-answer` for pending questions |
 | `-fork PATH` | — | Branch from a prior transcript file but write to a fresh task id |
 | `-answer TEXT` | — | Answer to supply with `-resume` when the run paused on `ask_user` |
 

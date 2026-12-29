@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/config"
@@ -169,6 +170,20 @@ func TestLaunchProfilePreservesAutoAndExplicitContextCaps(t *testing.T) {
 		}
 		if p.Generation.ContextLimit != cap {
 			t.Fatalf("cap %d became %d", cap, p.Generation.ContextLimit)
+		}
+	}
+}
+
+func TestResumeRejectsIgnoredTask(t *testing.T) {
+	_, err := parseLaunchOptions([]string{"-resume", "state.json", "new task"})
+	if err == nil || !strings.Contains(err.Error(), "-fork") {
+		t.Fatalf("resume with inline task: %v", err)
+	}
+
+	for _, args := range [][]string{{"-resume", "state.json", "-answer", "ok"}, {"-fork", "state.json", "new task"}} {
+		_, err = parseLaunchOptions(args)
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

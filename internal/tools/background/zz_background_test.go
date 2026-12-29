@@ -135,3 +135,21 @@ func TestBackgroundProcesses_StopKillsWholeProcessTree(t *testing.T) {
 	// This exercises descendant cleanup on Windows and Unix without shell syntax.
 	testManagedNativeHTTPServerLifecycle(t, []string{"--spawn-http-child"})
 }
+
+func TestTimeoutDoesNotConfirmStop(t *testing.T) {
+	view := processView{unconfirmed: true, exited: true}
+	if !strings.Contains(view.status(), "unconfirmed") {
+		t.Fatal(view.status())
+	}
+
+	procs := New()
+	proc := &bgProc{done: make(chan struct{}), waited: make(chan struct{}), unconfirmed: true}
+	proc.info.PID = 1
+	close(proc.waited)
+	close(proc.done)
+	procs.procs["bg1"] = proc
+	err := procs.stop("bg1")
+	if err == nil || !strings.Contains(err.Error(), "unconfirmed") {
+		t.Fatalf("repeat stop: %v", err)
+	}
+}

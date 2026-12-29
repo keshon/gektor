@@ -20,6 +20,18 @@ dry eval probes. Its race tests use the same ten-minute per-package timeout as C
 The public TUI consumer check remains a separate CI check. If other builds are
 competing for resources, run the local check with `GOFLAGS=-p=3` in its environment.
 
+## Windows Python launcher
+
+With Python installed, run the following in a fresh PowerShell session to test
+a real shell, Python launcher and loopback HTTP child. It checks the response
+before stopping the managed process and attempts another connection afterwards.
+The fixture exits on its own after 15 seconds if stopping fails.
+
+```powershell
+$env:GEKTOR_TEST_PYTHON_ALIAS = "1"
+go test -race ./internal/tools/background -run TestWindowsPythonAliasStop -count=1
+```
+
 ## Terminal screen checks
 
 `go test ./internal/tui/... ./pkg/tui/...` covers the parent application, Agent,

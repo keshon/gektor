@@ -169,3 +169,83 @@ func TestRetryReceivesPersistedVerificationFailure(t *testing.T) {
 		t.Fatal("retry did not use the checkpoint with verification evidence")
 	}
 }
+
+func TestSuccessfulCommandWithoutTestCoverage(t *testing.T) {
+	for _, tc := range []struct {
+		output       string
+		wantWarnings int
+	}{
+		{"?   example.com/app [no test files]", 1},
+		{"?   example.com/app [no test files]\nok  example.com/app/unit 0.1s", 0},
+	} {
+		client := &repeatSeqClient{responses: []llm.ChatResponse{say("done")}}
+		a := New(Config{Client: client, Tools: NewRegistry(), System: "sys", VerifyCommand: "go test ./...", Verify: func(context.Context) (string, error) {
+			return tc.output, nil
+		}})
+		_, err := a.Run(t.Context(), "check")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := a.Report()
+		if r.Outcome != "completed" || len(r.Warnings) != tc.wantWarnings {
+			t.Fatalf("report: %+v", r)
+		}
+	}
+}
+
+func TestUnsupportedTestClaimPreservesAnswer(t *testing.T) {
+	for _, text := range []string{"Done. Updated sample.go and tests passed.", "Все тесты прошли."} {
+		client := &repeatSeqClient{responses: []llm.ChatResponse{say(text)}}
+		a := New(Config{Client: client, Tools: NewRegistry(), System: "sys"})
+		answer, err := a.Run(t.Context(), "update sample.go")
+		if err != nil || answer != text || len(client.reqs) != 1 {
+			t.Fatalf("answer=%q err=%v requests=%d", answer, err, len(client.reqs))
+		}
+
+		report := a.Report()
+		if len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "No tools") {
+			t.Fatal(report.Warnings)
+		}
+	}
+}
+
+func TestEmptyTruncationReportsCost(t *testing.T) {
+	cut := llm.ChatResponse{FinishReason: "length", Usage: llm.Usage{CompletionTokens: 8192}}
+	client := &repeatSeqClient{responses: []llm.ChatResponse{cut, say("done")}}
+	a := New(Config{Client: client, Tools: NewRegistry(), System: "sys"})
+	_, err := a.Run(t.Context(), "task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := a.Report()
+	if len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "8192") {
+		t.Fatal(report.Warnings)
+	}
+}
+
+func TestJSONFormatCorrectionIsBoundedAndToolFree(t *testing.T) {
+	const fenced = "```json\n{}\n```\nNotes"
+	for _, tc := range []struct {
+		task   string
+		second llm.ChatResponse
+		want   string
+		calls  int
+		fail   bool
+	}{
+		{"Return only a JSON object.", say("{}"), "{}", 2, false},
+		{"Return only JSON.", say(fenced), fenced, 2, false},
+		{"Explain the JSON.", say("{}"), fenced, 1, false},
+		{"Do not return only JSON. Explain.", say("{}"), fenced, 1, false},
+		{"Верни только JSON.", stepOf(readCall("a", "file")), "", 2, true},
+	} {
+		client := &repeatSeqClient{responses: []llm.ChatResponse{say(fenced), tc.second}}
+		a := New(Config{Client: client, Tools: NewRegistry(repeatingPlainTool{}), System: "sys"})
+		answer, err := a.Run(t.Context(), tc.task)
+		if (err != nil) != tc.fail || answer != tc.want || len(client.reqs) != tc.calls {
+			t.Fatalf("%s: %q, %v, %d", tc.task, answer, err, len(client.reqs))
+		}
+		if tc.calls == 2 && (len(client.reqs[1].Tools) != 0 || a.Report().ToolsExecuted != 0) {
+			t.Fatal("correction admitted tools")
+		}
+	}
+}

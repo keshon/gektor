@@ -155,6 +155,9 @@ func parseLaunchOptions(args []string) (launchOptions, error) {
 		o.explicitFlags[f.Name] = true
 	})
 	o.task = strings.Join(flags.Args(), " ")
+	if o.resume != "" && o.task != "" && !o.tui {
+		return o, fmt.Errorf("-resume continues interrupted work without a new task. Use -fork <state.json> for a follow-up or -answer for a pending question")
+	}
 	if o.serve {
 		if o.tui || o.task != "" {
 			return o, fmt.Errorf("-serve receives tasks over RPC and cannot be combined with -tui or an inline task")

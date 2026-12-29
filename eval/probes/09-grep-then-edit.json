@@ -19,6 +19,8 @@
   "trace": [
     {
       "tool": "grep_files",
+      "success": true,
+      "output_regex": "sample[.]go:[0-9]+:.*func Greet",
       "mode": "required",
       "why": "locating a definition by reading every file in turn is the search pattern that burns the context window"
     },

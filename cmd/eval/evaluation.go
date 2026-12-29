@@ -36,7 +36,7 @@ func runEvaluation(ctx context.Context) int {
 	outDir := flag.String("out", "eval/results", "directory for results.jsonl and per-run traces")
 	keepWorkspaces := flag.Bool("keep-workspaces", false, "retain per-run workspaces and a snapshot before acceptance checks under the output directory")
 	maxTokens := flag.Int("max-tokens", 8192, "generation budget per response")
-	toolProfile := flag.String("tool-profile", "baseline", "native tool exposure for comparison: baseline or lazy-web")
+	toolProfile := flag.String("tool-profile", "baseline", "native tool exposure for comparison: baseline, lazy-web or coding")
 	deadlineAware := flag.Bool("deadline-aware", false, "reserve part of each probe timeout for a tool-free incomplete-work report")
 	delegateSteps := flag.Int("delegate-steps", 0, "default model steps per delegate (default 12)")
 	delegateMaxSteps := flag.Int("delegate-max-steps", 0, "maximum requested delegate steps (defaults to at least 24)")

@@ -2,18 +2,30 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
 func TestRetainedWorkspaceSeparatesAcceptanceChanges(t *testing.T) {
+	var first atomic.Bool
+	first.Store(true)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if first.Swap(false) {
+			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"search","type":"function","function":{"name":"grep_files","arguments":"{\"pattern\":\"model work\"}"}}]},"finish_reason":"tool_calls"}]}`)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || !strings.Contains(string(body), "model.txt:1:model work") {
+			t.Errorf("search missed the retained fixture: %v", err)
+		}
 		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"done"},"finish_reason":"stop"}]}`)
 	}))
 	defer server.Close()
@@ -31,6 +43,17 @@ func TestRetainedWorkspaceSeparatesAcceptanceChanges(t *testing.T) {
 		Verify: []Check{{Type: "shell", Cmd: "echo acceptance > acceptance.txt"}},
 	}
 	runDir := t.TempDir()
+	// Simulate the ignored eval/results path beneath a developer checkout.
+	git := exec.Command("git", "init", "-q", runDir)
+	err = git.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = os.WriteFile(filepath.Join(runDir, ".gitignore"), []byte("_workspaces/\n"), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	result := runOnce(t.Context(), probe, 1, runDir, "llama", server.URL, "local", 131072, 1024, false, "", "", false, "baseline", true)
 	if !result.Passed || result.Errored || result.ModelWorkspace == "" || result.Workspace == "" {
 		t.Fatalf("retained run: %+v", result)

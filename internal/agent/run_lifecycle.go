@@ -65,6 +65,10 @@ func (a *Agent) finalizeRun(ctx, workCtx context.Context, st *runState, history 
 		runErr = fmt.Errorf("cannot verify workspace effects: %w", st.observationErr)
 	}
 
+	if runErr == nil {
+		a.report.checkEvidence()
+	}
+
 	a.report.Outcome = "completed"
 	if runErr != nil {
 		answer = ""

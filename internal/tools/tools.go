@@ -53,18 +53,21 @@ func Compose(d Dependencies, catalog *toolextension.Capabilities, overrides map[
 		list := definition.tools()
 		all = append(all, list...)
 
-		if definition.exposure == toolextension.Always {
+		exposure, overridden := overrides[definition.id]
+		if !overridden {
+			exposure = definition.exposure
+		}
+		if exposure == toolextension.Always {
 			baseline = append(baseline, list...)
 			continue
 		}
 
-		exposure := definition.exposure
-		if value, ok := overrides[definition.id]; ok {
-			exposure = value
+		id := definition.id
+		if definition.exposure == toolextension.Always {
+			id = "native_" + id
 		}
-
 		catalog.Native = append(catalog.Native, &toolextension.NativePackage{
-			ID:                   definition.id,
+			ID:                   id,
 			Description:          definition.description,
 			Instructions:         definition.instructions,
 			Version:              "1",
@@ -98,6 +101,10 @@ func validateOverrides(definitions []builtinPackage, overrides map[string]toolex
 	}
 
 	for id, exposure := range overrides {
+		// The coding eval can defer these packages without changing production defaults.
+		if exposure == toolextension.Lazy && (id == "git" || id == "processes") {
+			continue
+		}
 		if !optional[id] || (exposure != toolextension.Eager && exposure != toolextension.Lazy) {
 			return fmt.Errorf("unsupported native exposure %q: %d", id, exposure)
 		}

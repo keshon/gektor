@@ -13,9 +13,15 @@ func nativeToolExposure(profile string) (map[string]toolextension.Exposure, erro
 	switch profile {
 	case "baseline":
 		return nil, nil
+	case "coding":
+		return map[string]toolextension.Exposure{
+			tools.NativeWeb: toolextension.Lazy,
+			"processes":     toolextension.Lazy,
+			"git":           toolextension.Lazy,
+		}, nil
 	case "lazy-web":
 		return map[string]toolextension.Exposure{tools.NativeWeb: toolextension.Lazy}, nil
 	default:
-		return nil, fmt.Errorf("unknown -tool-profile %q: want baseline or lazy-web", profile)
+		return nil, fmt.Errorf("unknown -tool-profile %q: want baseline, lazy-web or coding", profile)
 	}
 }

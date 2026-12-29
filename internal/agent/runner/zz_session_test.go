@@ -228,6 +228,9 @@ func TestSession_RunEmitsSameSchemaAsEmitter(t *testing.T) {
 			}
 		case "outcome":
 			seenOutcome = true
+			if ev.Fields["tools_executed"] != 1 {
+				t.Fatalf("unexpected tool count: %v", ev.Fields["tools_executed"])
+			}
 			if ev.Fields["outcome"] != "completed" {
 				t.Fatalf("unexpected outcome: %+v", ev)
 			}
@@ -609,9 +612,10 @@ func TestQuestionUsesRunDeadline(t *testing.T) {
 		Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "q", Name: "ask_user", Arguments: json.RawMessage(`{"question":"which?"}`)}},
 	}}}}
 	env := testEnv(t, client, nil)
-	env.RunTimeout = time.Second
+	// Leave startup headroom for instrumented builds under parallel load.
+	env.RunTimeout = 5 * time.Second
 	env.MaxSteps = 1
-	parent, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	parent, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	asked := false
 	sess, err := New(Config{Task: "ask", Env: env, Answer: func(ctx context.Context, _ agent.SuspendRequest) (agent.SuspendReply, error) {

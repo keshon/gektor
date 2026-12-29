@@ -116,6 +116,20 @@ func TestAnswerSchemaDryValidationAndSchemaOnlyProbe(t *testing.T) {
 			t.Fatal("conflicting duplicate verification accepted", answer)
 		}
 	}
+	for _, tc := range []struct {
+		payload string
+		matches bool
+	}{
+		{`{"verified":false}`, true},
+		{`{"verified":true}`, false},
+		{`{"verified":true,"verified":false}`, false},
+	} {
+		answer := "```json\n" + tc.payload + "\n```\nExtra prose."
+		failures := checkAnswer(p, answer)
+		if len(failures) != 1 || strings.Contains(failures[0], "matches schema") != tc.matches {
+			t.Fatalf("diagnostic for %s: %v", tc.payload, failures)
+		}
+	}
 	p.AnswerSchema = json.RawMessage(`{"type":"invalid"}`)
 	write()
 	if _, err := loadProbes(dir, ""); err == nil {

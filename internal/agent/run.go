@@ -51,12 +51,18 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 
 	toolBudgetNotice := false
 	partialRateLimits := 0
+	formatRetried := false
+	formatPending := false
 	for a.report.Steps < a.cfg.MaxSteps {
 		step := a.report.Steps
 		if err := workCtx.Err(); err != nil {
 			return "", err
 		}
-		history = a.acceptInputs(history, a.cfg.Inbox.Take(false), &st)
+		inputs := a.cfg.Inbox.Take(false)
+		if len(inputs) > 0 {
+			formatPending = false
+		}
+		history = a.acceptInputs(history, inputs, &st)
 		history = a.acceptNotifications(ctx, history)
 		history = a.withCapabilityInstructions(history)
 		history = a.withRecalledMemory(history)
@@ -66,7 +72,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			toolBudgetNotice = true
 		}
 		req := a.modelRequest(history)
-		if toolBudgetReached {
+		if toolBudgetReached || formatPending {
 			req.Tools = nil
 		}
 		estimate := llm.EstimatePromptTokens(req)
@@ -86,7 +92,7 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			history = a.withCapabilityInstructions(history)
 			history = a.withRecalledMemory(history)
 			req = a.modelRequest(history)
-			if toolBudgetReached {
+			if toolBudgetReached || formatPending {
 				req.Tools = nil
 			}
 			estimate = llm.EstimatePromptTokens(req)
@@ -124,6 +130,10 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		partialRateLimits = 0
 		st.overflowRetried = false
 		resp, leakedText := a.recoverLeakedCalls(resp, step)
+		if formatPending && len(resp.Message.ToolCalls) > 0 {
+			return "", fmt.Errorf("unexpected tool call during JSON format correction")
+		}
+		formatPending = false
 		resp.Message.FinishReason = resp.FinishReason
 		message := recordableMessage(resp.Message)
 		if a.cfg.OnStep != nil {
@@ -142,6 +152,14 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 		a.saveState(history)
 
 		if len(resp.Message.ToolCalls) == 0 {
+			canCorrect := !formatRetried && !leakedText && resp.FinishReason != "length" && a.report.Steps < a.cfg.MaxSteps
+			if canCorrect && fencedJSONOnlyReply(history) && a.cfg.Inbox.Len() == 0 {
+				formatRetried = true
+				formatPending = true
+				history = a.nudge(history, "json_format", "Reissue your answer as raw JSON only. Preserve the facts. Do not include Markdown, notes or tool calls.")
+				a.saveState(history)
+				continue
+			}
 			out := a.handleFinish(&st, resp, leakedText, history)
 			history = out.history
 			if out.done {
