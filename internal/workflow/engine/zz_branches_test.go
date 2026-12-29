@@ -19,4 +19,7 @@ func TestSkippedBranchesAndAnyMerge(t *testing.T) {
 	if err != nil || h.calls != 2 || r.Status != "completed" || r.Steps[1].Status != "skipped" || r.Steps[3].Status != "completed" {
 		t.Fatal(r, err, h.calls)
 	}
+	if r.Steps[0].SkipReason != "condition was false" || r.Steps[1].SkipReason != `dependency "no" is skipped` || r.Steps[3].SkipReason != "" {
+		t.Fatal(r.Steps)
+	}
 }

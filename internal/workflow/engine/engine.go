@@ -167,35 +167,8 @@ func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawM
 			}
 			continue
 		}
-		skip := false
-		completed := 0
-		dependencies := 0
-
-		for _, dep := range s.DependsOn {
-			dependencies++
-			if status[dep] == "completed" || s.Finally || (dep == s.OnFailure && status[dep] == "failed") {
-				completed++
-			} else {
-				skip = true
-			}
-		}
-
-		if s.Merge == "any" && dependencies > 0 {
-			skip = completed == 0
-		}
-
-		if s.OnFailure != "" {
-			_, failed := failures[s.OnFailure]
-			skip = skip || !failed
-		}
-		if firstFailure != nil && !s.Finally && s.OnFailure == "" {
-			skip = true
-		}
-		if s.CollectOutputs {
-			skip = firstFailure != nil
-		}
-
-		if !skip && err == nil && len(s.When) > 0 {
+		reason := skipReason(s, status, failures, firstFailure)
+		if reason == "" && err == nil && len(s.When) > 0 {
 			var condition json.RawMessage
 			condition, err = recipe.ResolveOutputs(s.When, outputs)
 			if err == nil {
@@ -203,14 +176,15 @@ func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawM
 				err = json.Unmarshal(condition, &value)
 				if err != nil || string(condition) == "null" {
 					err = fmt.Errorf("step %s condition must resolve to boolean", s.ID)
-				} else {
-					skip = !value
+				} else if !value {
+					reason = "condition was false"
 				}
 			}
 		}
 
-		if skip && err == nil {
+		if reason != "" && err == nil {
 			r.Steps[i].Status = "skipped"
+			r.Steps[i].SkipReason = reason
 			status[s.ID] = "skipped"
 			err = save(r, i)
 			if err != nil {
@@ -363,6 +337,7 @@ func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawM
 
 			for j := i + 1; j < len(r.Steps); j++ {
 				r.Steps[j].Status = "skipped"
+				r.Steps[j].SkipReason = fmt.Sprintf("run stopped at %q", s.ID)
 			}
 
 			now := time.Now().UTC()
@@ -400,4 +375,35 @@ func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawM
 	}
 
 	return r, firstFailure
+}
+
+func skipReason(s workflow.Step, status map[string]string, failures map[string]workflow.Failure, firstFailure error) string {
+	if s.CollectOutputs {
+		if firstFailure != nil {
+			return "earlier step failed"
+		}
+		return ""
+	}
+	if s.OnFailure != "" {
+		if _, failed := failures[s.OnFailure]; !failed {
+			return fmt.Sprintf("step %q did not fail", s.OnFailure)
+		}
+	} else if firstFailure != nil && !s.Finally {
+		return "earlier step failed"
+	}
+
+	for _, dep := range s.DependsOn {
+		ready := status[dep] == "completed" || s.Finally || (dep == s.OnFailure && status[dep] == "failed")
+		if s.Merge == "any" {
+			if ready {
+				return ""
+			}
+		} else if !ready {
+			return fmt.Sprintf("dependency %q is %s", dep, status[dep])
+		}
+	}
+	if s.Merge == "any" && len(s.DependsOn) > 0 {
+		return "no dependency completed"
+	}
+	return ""
 }

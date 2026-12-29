@@ -47,6 +47,7 @@ func PendingCallback(r Run) *CallbackState {
 }
 
 type StepResult struct {
+	SkipReason string          `json:"skip_reason,omitempty"`
 	Failure    *Failure        `json:"failure,omitempty"`
 	Callback   *CallbackState  `json:"callback,omitempty"`
 	Wait       *WaitState      `json:"wait,omitempty"`

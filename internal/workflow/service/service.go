@@ -219,6 +219,7 @@ func (t Service) RunSource(ctx context.Context, source []byte, path string, inpu
 		steps = append(steps, StepSummary{
 			ID:           s.ID,
 			Status:       s.Status,
+			SkipReason:   s.SkipReason,
 			Error:        s.Error,
 			Sources:      evidence.Sources,
 			Items:        evidence.Items,

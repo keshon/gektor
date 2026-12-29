@@ -40,6 +40,7 @@ type Result struct {
 
 // StepSummary carries compact execution evidence; the saved run owns full output.
 type StepSummary struct {
+	SkipReason   string          `json:"skip_reason,omitempty"`
 	FailureStage string          `json:"failure_stage,omitempty"`
 	Recovery     string          `json:"recovery,omitempty"`
 	ID           string          `json:"id"`

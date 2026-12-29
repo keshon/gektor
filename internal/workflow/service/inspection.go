@@ -52,6 +52,7 @@ type RunInspection struct {
 }
 
 type StepInspection struct {
+	SkipReason string            `json:"skip_reason,omitempty"`
 	Attempts   int               `json:"attempt_count,omitempty"`
 	Iterations int               `json:"iteration_count,omitempty"`
 	Failure    *workflow.Failure `json:"failure,omitempty"`
@@ -61,10 +62,18 @@ type StepInspection struct {
 	Error      string            `json:"error,omitempty"`
 }
 
+func inspectStep(id, operation string, step workflow.StepResult) StepInspection {
+	return StepInspection{
+		ID: id, Operation: operation, Status: step.Status, SkipReason: step.SkipReason,
+		Attempts: len(step.Attempts), Iterations: len(step.Iterations),
+		Error: step.Error, Failure: step.Failure,
+	}
+}
+
 func InspectSteps(r workflow.Run) []StepInspection {
 	out := make([]StepInspection, 0, len(r.Steps))
 	for _, s := range workflow.ScopedSteps(r) {
-		out = append(out, StepInspection{Attempts: len(s.Result.Attempts), Iterations: len(s.Result.Iterations), ID: s.ID, Operation: s.Definition.Tool, Status: s.Result.Status, Error: s.Result.Error, Failure: s.Result.Failure})
+		out = append(out, inspectStep(s.ID, s.Definition.Tool, s.Result))
 	}
 	return out
 }
@@ -201,7 +210,7 @@ func InspectRecord(state store.RunState, selection Inspection) (any, error) {
 				continue
 			}
 			step := scoped.Result
-			metadata := StepInspection{Attempts: len(step.Attempts), Iterations: len(step.Iterations), ID: scoped.ID, Operation: scoped.Definition.Tool, Status: step.Status, Error: step.Error, Failure: step.Failure}
+			metadata := inspectStep(scoped.ID, scoped.Definition.Tool, step)
 			if selection.View == "attempts" {
 				attempts := append([]workflow.Attempt{}, step.Attempts...)
 				return AttemptInspection{ID: state.Record.RunID, Step: metadata, Attempts: attempts}, nil
