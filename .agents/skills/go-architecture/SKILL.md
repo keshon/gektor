@@ -47,42 +47,39 @@ internal/
     diff.go
 ```
 
-### Nest real layers under the feature
+### Dependency direction
 
-When a feature has a core package and narrower layers built on it, the core keeps
-the feature name and the layers become subpackages. Do not leave prefixed siblings
-such as `agent`, `agentrun`, `agentrpc`, and do not rename a cohesive core to a
-mechanism (`agentloop`) just to make the three names look parallel.
+Nest a component when it belongs to one feature. Prefer `agent/runner` over
+a row of siblings named `agent`, `agentrun`, `agentrpc`. Shared features stay
+peers. Let ownership decide the import direction.
 
-```
-internal/agent/            core contracts and runtime
-internal/agent/runner/     session/run layer
-internal/agent/rpc/        transport layer
-```
+- A stable core may supply contracts to its children. The children import the
+  core and a separate caller wires them together.
+- A coordinator may import independent children. For example, an exit runtime
+  starts and stops its protocol implementations. Those children do not import
+  the coordinator.
 
-The parent is the stable core. A child may import its parent; the parent must not
-import its children. Name the child by its role (`runner`, `rpc`), not by repeating
-the parent (`agentrun`). Nest only real layers owned by the feature; shared leaves
-such as `llm`, `events` and `permission` stay peers. A construction package that
-combines the feature with its peers stays above it, not inside it: `internal/roles`
-builds roles from `agent` and `tools` and remains top-level. If the core really
-contains several independent responsibilities, split it along those boundaries
-first; do not invent a hierarchy for naming symmetry.
+Follow the repository's dependency map. Keep each boundary acyclic and avoid
+inventing a package solely to break a cycle.
 
 ## 2. Start at `<package>.go`
 
-Prefer a substantive starting file named after the package: `agent.go` for
-`package agent`, `main.go` for `package main`. It holds the package introduction and the main public operations:
-the entry type and its constructor if the package owns state, or the primary
-functions if it is stateless. Keep large state and responsibility-specific behavior
-in companion files named by responsibility (`model.go`, `store.go`). The root file is
-where reading starts. Keep declarations beside the behavior they explain when
-moving them to the root would make an ordinary change harder to follow.
+A multi-file Go package must have a substantive `<package>.go` entry file.
+Use the package clause, including at a module root. For example, start
+`package agent` at `agent.go` and an executable at `main.go`. Count handwritten
+production files only. Tests, generated code and vendored sources do not count.
+Single-file packages can keep a descriptive filename.
 
-Do not add an empty marker file or forwarding wrappers to satisfy the name; rename
-a real file instead. Respect generated files and build constraints. Do not impose
-this on unrelated packages during a local edit. The filename is a navigation
-convention, not evidence that a package or split deserves to exist.
+Put the public starting operation or the owner type and constructor there.
+Keep supporting declarations beside the behavior they explain. Rename a real
+file instead of creating empty markers, wrappers or a second API. A package
+comment in `doc.go` may stay there. Preserve platform suffixes and build tags.
+If all entry points are platform-specific or a tool dictates the filename,
+document the exception in the repository's conventions.
+
+Apply this to new packages, packages gaining a second file and structural
+refactors. Track older exceptions separately. Leave unrelated packages alone
+during a focused fix.
 
 ## 3. Files or packages?
 
@@ -122,14 +119,26 @@ convention, not evidence that a package or split deserves to exist.
   not a registry or map. Keep separate state for a suspended operation or multiple
   outstanding requests only when those lifetimes really coexist.
 
-## 5. Preserve lifecycle and behavior
+## 5. Lifecycle and durable state
 
-Before simplifying, understand validation, permissions, ordering, synchronization,
-persistence, cancellation, and resource limits. Preserve wire formats and
-user-visible behavior. When moving an owner of goroutines or resources, trace
-startup, completion, cancellation, and cleanup together; keep cleanup on
-construction failure, and wait for owned work to stop. No compatibility wrappers
-for internal renames unless real callers require them.
+Trace the ordinary operation and its failure paths before moving code. Keep
+permission checks, ordering, resource limits and external contracts intact.
+
+- Identify who acquires each resource, when ownership transfers and who
+  releases it. On partial failure unwind only acquired resources. Cleanup must
+  never start a service, create a listener or acquire the resource being retired.
+- Separate a request's cancellation from the lifetime of already running work.
+  Stop owned goroutines and wait for them before releasing their dependencies.
+  Bound recovery work that must outlive a cancelled request.
+- Identify the commit point. Before it, discard a failed candidate and preserve
+  the previous state. After it, distinguish failed secondary work from a rejected
+  commit. Specify how derived data is rebuilt from the authoritative state.
+- Verify restored behavior using the same readiness criteria as activation.
+  Preserve recovery information until verification succeeds. Check failure of
+  finalization itself, including retries after interruption.
+- Invalidate cached success on failure. An unchanged desired configuration
+  does not prove that the resource still exists. Bound retries on persistent
+  failure and avoid duplicate side effects on repeated requests.
 
 ## 6. Package readability passes
 
@@ -148,10 +157,9 @@ persistence, and cancellation unchanged.
   responsibility they own.
 - Prune stale comments, reading-guide entries, and links after a move. A comment
   that no longer describes the code is worse than no comment.
-- Every Go package directory has a minimal `README.md` that states what the
-  package owns. Add a reading path when the entry points are hard to find.
-- Name every Go test file `zz_<subject>_test.go` so production files sort first.
-  Update commands, docs, and links that name the old paths.
+- Follow the repository's test naming and package documentation conventions.
+  Update reading paths, build inputs, CI filters and affected examples. Remove
+  unreachable paths, outdated fallback branches and duplicate implementations.
 - Re-run `gofmt`, `go vet`, the affected tests, and `-race` when concurrency
   changed. Stop if the pass only moved complexity around.
 
@@ -173,14 +181,9 @@ order:
 4. Search the repository for both the old import path and old package qualifier.
    Update current code, comments, tests, links, and generated references. Leave
    dated historical records such as `docs/internal/` as history.
-5. In this repository, update the package-layer map in
-   `internal/conventions/zz_conventions_test.go`, the affected package READMEs
-   (including the parent's reading path, test commands and relative links),
-   `docs/development/package-map.md`, `docs/development/conventions.md`, and
-   `ARCHITECTURE.md`. Keep the allowed parent-to-child direction explicit.
-6. Prefix test files moved during a package pass with `zz_`. Do not leave a
-   forwarding package, type alias, or compatibility wrapper at the old path.
-7. Treat the whole repository as affected. Run `gofmt`, `go vet ./...`,
+5. Update local dependency checks, package maps and assembly scripts. Keep
+   compatibility only for actual external contracts or documented migrations.
+6. Treat the whole repository as affected. Run `gofmt`, `go vet ./...`,
    `go build ./...`, and the full test suite; add `-race` for packages with
    concurrency.
 
@@ -192,6 +195,21 @@ order:
   production behavior in fixtures or export internals for tests.
 - Keep assertions when moving tests. Wait for async work before releasing test
   resources.
+
+For stateful changes, choose relevant cases below and assert the resulting
+state as well as the returned error.
+
+| Scenario | Evidence |
+| --- | --- |
+| Success and invalid input | Expected result, rejection before side effects |
+| Partial failure and cancellation | No leaked resources, existing work survives as intended |
+| Retry and concurrent requests | No duplicate effects, lost updates or stale acknowledgements |
+| Restart and migration | Persisted data and external identifiers remain usable |
+| Rollback | Previous behavior verified, failed recovery remains detectable |
+
+Test doubles must model the relevant failure and lifetime behavior. Prefer
+temporary files, local sockets or a real constructor when a stub would conceal
+the effect under test. Exercise old and new readers when promising rollback.
 
 ## 8. Done check
 

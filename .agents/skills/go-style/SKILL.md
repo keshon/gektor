@@ -134,7 +134,8 @@ results when its lifetime has an owner. Framework and stdlib callbacks are fine.
 For every resource, goroutine, and mutable value, a reader must be able to say who
 creates it, who mutates it, and who closes or stops it.
 
-- The creator owns cleanup. The caller defers `Close`/`Stop` right after construction.
+- The creator owns cleanup until ownership transfers. After successful
+  construction the receiving caller schedules `Close` or `Stop` immediately.
 - One owner mutates a value. Do not share one mutable pointer, map, or slice between
   components; pass values, copy at the boundary, or give one type sole control.
 - A mutex lives in the struct with the data it guards, with a comment saying so.
@@ -324,5 +325,7 @@ understand why it exists (validation, ordering, cancellation, persistence format
 resource limits). Run `gofmt`, `go vet`, and affected tests; add `-race` when
 concurrency changed. Keep the diff focused.
 
-For a change review, apply the [review gates](../../../docs/development/review.md).
-Run the repository linter and report the checks actually completed.
+Use the Go version and dependencies declared by the affected module. Consult
+the repository's AGENTS.md for local checks, review requirements and exceptions.
+Run the configured linter where present. Report the checks actually completed
+and any limitations.
