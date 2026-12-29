@@ -79,6 +79,9 @@ Scroll with the up and down arrows. For repeated items, the inspector shows
 attempts for the first ten. Press `Ctrl+J` for the full record. Press `Esc`
 in the inspector to close it.
 
+For a skipped step, **Result** shows the recorded reason when available.
+Follow the named dependency back to the condition that skipped it.
+
 After `D`, **Result** keeps a sample from the run for nodes with matching
 IDs and operations. The draft may have changed since that run.
 
@@ -87,7 +90,22 @@ IDs and operations. The draft may have changed since that run.
 Select a `script_transform` with literal code on the draft canvas and press
 `Ctrl+R`. Check the sample input or enter JSON yourself. Quote strings.
 Press `Ctrl+S` to test just the script with the usual permission checks.
-The test leaves the draft and run history unchanged.
+The test leaves the draft and run history unchanged. Agent can run the
+same check through `workflow_test_script` in `native_workflows`.
+
+### Keep a task limited to authoring
+
+Use `gektor workflow draft` to create and validate a recipe with the
+dedicated author role. For an ordinary Agent session, the following rules
+block direct recipe runs and schedule changes through the workflow tools.
+
+```powershell
+.\gektor.exe -deny "workflow_run=*,workflow_schedule=*" "Validate recipe.json"
+```
+
+The rules still allow isolated script tests. Add `script_transform=*` to
+the deny list to block those too. Other tools such as the shell have
+separate permissions.
 
 ## Change a recipe
 

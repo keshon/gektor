@@ -25,7 +25,7 @@ func workflowEntries(d Dependencies) []toolEntry {
 	listSchedules := schedule
 	listSchedules.List = true
 
-	return []toolEntry{
+	entries := []toolEntry{
 		{&workflow.Schema{Registry: registry, WS: d.WS, StoreDir: d.StoreDir}, true},
 		{&validate, true},
 		{run, false},
@@ -36,6 +36,10 @@ func workflowEntries(d Dependencies) []toolEntry {
 		{&workflow.Data{WS: d.WS, StoreDir: d.StoreDir}, true},
 		{&workflow.Data{WS: d.WS, StoreDir: d.StoreDir, Write: true}, false},
 	}
+	if node, err := d.Workflow.Registry.Node("script_transform"); err == nil {
+		entries = append(entries, toolEntry{&workflow.ScriptTest{Service: d.Workflow, InputSchema: node.InputSchema}, true})
+	}
+	return entries
 }
 
 // NewWorkflow adapts a caller-composed service without constructing dependencies.

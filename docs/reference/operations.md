@@ -219,8 +219,11 @@ and structured records. `workflow_validate` and `workflow_run` accept
 They read that saved workspace file, up to
 64 KiB, and reject unknown fields.
 
-Validation
-checks structure, supported operations, argument schemas, IDs and path scope.
+`workflow_test_script` takes literal `code` and `input`, for example
+`{"code":"return input.n + 1;", "input":{"n":41}}`. It returns `42` without
+creating a run. The same `script_transform` permission applies as in the editor.
+
+Validation checks structure, supported operations, argument schemas, IDs and path scope.
 It does not predict whether future input files exist or encoding will succeed.
 
 The catalog includes these five image operations, `record_read`, `record_write`,

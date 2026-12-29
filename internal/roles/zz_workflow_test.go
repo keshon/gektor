@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
@@ -138,5 +139,42 @@ func TestWorkflowAuthorRequiresAnActualSaveAndHonorsDeny(t *testing.T) {
 	e := testEnv(t)
 	if _, err := WorkflowAuthor(e, filepath.Join("..", "outside.json"), ""); err == nil {
 		t.Fatal("accepted outside path")
+	}
+}
+
+func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
+	e := testEnv(t)
+	e.Policy = permission.Default().WithExtra([]permission.Rule{
+		{Tool: "workflow_run", Pattern: "*", Effect: permission.Deny},
+		{Tool: "script_transform", Pattern: "*", Effect: permission.Deny},
+	})
+	e.NativeExposure = map[string]toolextension.Exposure{"native_workflows": toolextension.Lazy}
+	recipe := `{"version":4,"name":"sample","steps":[{"id":"test","tool":"script_transform","args":{"code":"return input","input":42}}]}`
+	if err := e.WS.WriteFile("recipe.json", []byte(recipe), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.Client = &seqStub{steps: []llm.ChatResponse{
+		extensionCall("enable", "enable_capability", `{"id":"native_workflows"}`),
+		extensionCall("validate", "call_capability", `{"id":"native_workflows","tool":"workflow_validate","arguments":{"recipe_path":"recipe.json"}}`),
+		extensionCall("run", "call_capability", `{"id":"native_workflows","tool":"workflow_run","arguments":{"recipe_path":"recipe.json"}}`),
+		extensionCall("sample", "call_capability", `{"id":"native_workflows","tool":"workflow_test_script","arguments":{"code":"return input","input":42}}`),
+		extensionAnswer(),
+	}}
+	var results []agent.ToolResult
+	e.OnResult = func(r agent.ToolResult) { results = append(results, r) }
+	a, err := Interactive(e, "", filepath.Join(t.TempDir(), "state.json"), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Run(t.Context(), "Validate only"); err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 4 || results[1].Failed || !strings.Contains(results[1].Output, `"valid":true`) {
+		t.Fatal("expected activation, validation and two denied calls", len(results))
+	}
+	for _, result := range results[2:] {
+		if !result.Failed || !strings.Contains(result.Output, "blocked by policy") {
+			t.Fatal("expected policy denial", result.Output)
+		}
 	}
 }

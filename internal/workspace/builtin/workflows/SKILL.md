@@ -25,6 +25,14 @@ network, environment or module access. Python and Node.js are not needed.
 use `input` as the array: `return ['start'].concat(input);`. `input.labels` only
 applies when `args.input` is an object containing a `labels` field.
 
+For validation only, stop after `workflow_validate`. Never run a recipe to
+test a script. If sample execution is authorized, use `workflow_test_script`
+with `code` and literal `input`. Node names are not Agent tools.
+
+Set `review: true` on a step for operator approval before it runs. A callback
+waits for an external event. For exclusive branches, keep output references
+inside the matching branch. `merge: "any"` cannot supply a skipped value.
+
 Use recipe version 4. A recipe has `version`, `name`, `steps`, and optional
 `inputs` and `outputs`. Steps use `id`, `tool`, `args` and documented behavior
 fields. Steps do not have an `outputs` field.
