@@ -1,13 +1,13 @@
 # GEKTOR
 
-GEKTOR is a terminal app for working on code with an AI agent and running saved
-workflows. Agent can read and edit project files, run commands, and use a browser
-when configured. Built-in tools also cover named SSH connections, document
-reading, image processing and audio/video downloads. Workflows run steps you
-define and keep a record of their results.
+GEKTOR is a terminal app for working with an AI coding agent and running
+saved workflows. Ask Agent to investigate a bug, edit files and run tests.
+Use a workflow for a job you want to repeat, such as turning a log into a
+report and pausing for approval before saving it.
 
-Connect a local model server, an OpenAI-compatible API, or an eligible ChatGPT
-account. Workflows without model steps need no connection.
+Agent connects to a local model server, an OpenAI-compatible API or an
+eligible ChatGPT account. Workflows without model steps run offline when
+their operations use only local data.
 
 ![GEKTOR terminal showing an Agent conversation](docs/images/gektor-demo.webp)
 
@@ -18,15 +18,15 @@ On Windows, run `start-tui-agent.cmd`, or `bash ./start-tui-agent.sh` in Git Bas
 On Linux, run `./start-tui-agent.sh`.
 Release binaries need no Go installation.
 
-Follow [Get started](docs/start.md) to select a workspace and run your first
-Agent task, or try a saved workflow without a model.
+[Run your first task](docs/start.md) or
+[build a two-step workflow](docs/guide/workflows.md#create-a-two-node-recipe)
+without a model.
 
 - [Work with Agent](docs/guide/agent.md): plan, edit, inspect results and retry.
-- [Create and run a workflow](docs/guide/workflows.md).
 - [Connect a model](docs/guide/models.md): local servers, APIs and ChatGPT.
 - [Files, images and media](docs/guide/files-and-images.md): attachments, document reading and media downloads.
 - [Workflow examples](examples/workflows/README.md): recipes with requirements and run instructions.
-- [Documentation](docs/README.md): guides, reference and contributor material.
+- [All guides and reference](docs/README.md), including browser, SSH and scheduling.
 
 ## Permissions and verification
 

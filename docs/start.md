@@ -16,7 +16,8 @@ workflow to try saved steps without a model connection.
 2. On Windows, open `start-tui-agent.cmd`. On Linux, run `./gektor -tui`.
 3. Choose **Change workspace…** in **GEKTOR** and select a project folder.
    In the folder browser, **Select folder** selects the folder currently displayed.
-4. Open **Settings > Model connection**. Set the provider, address and model.
+4. If the connection differs from the default, open **Settings > Model connection**
+   and set the provider, address and model.
    If your server needs a key, choose its source under **Authentication**.
    Then choose **Apply**.
 5. Choose **Plan** in **Run**. Send a small request:

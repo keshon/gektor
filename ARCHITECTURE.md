@@ -1,8 +1,31 @@
 # Architecture
 
-GEKTOR uses one coding-agent loop. Plan explores without changing anything; Act
-edits files, runs commands and delegates bounded subtasks. Print, JSON, TUI
-and stdio RPC use the same loop.
+An agent asks the model what to do next. A workflow runs the steps in a
+recipe. An agent can write, validate and run a recipe. A recipe only needs a
+model when a step calls one.
+
+```text
+        CLI          TUI          Eval
+         |            |             |
+         +------------+-------------+
+                      |
+           Application composition
+              /               \
+           Agent ----------> Workflow
+              \               /
+               Shared capabilities
+                      |
+         Workspace, permissions, runtime
+```
+
+This is a map of execution paths. The CLI and TUI can start either path.
+Eval supplies fixtures and checks outcomes. The same agent loop serves
+print, JSON, TUI and stdio RPC. Plan permits read-only tools. Act can edit
+files, run commands and delegate work under the active permission policy.
+
+For example, the TUI can run an unsaved draft while the CLI reads a file.
+Both use `app.NewWorkflow`. The run keeps the recipe it executed, so later
+edits leave the recorded result intact.
 
 ## Package map
 

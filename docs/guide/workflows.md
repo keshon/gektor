@@ -1,249 +1,174 @@
 # Run and edit a workflow
 
-Open a saved recipe, supply its inputs and inspect each step's result. For a first run without a model, follow [Get started](../start.md#run-a-workflow-without-a-model).
-
-## Recipes and runs
-
-A workflow is a set of saved steps.
-The runner follows those steps instead of asking a model to choose each action.
-
-| Term | Meaning | Available today |
-|---|---|---|
-| **Recipe** | Instructions: steps, connections, inputs and outputs | A JSON file in the workspace |
-| **Run** | One execution with its input values and results | Saved separately in your GEKTOR user directory |
-| **Template** | A reusable starting point copied into a new recipe | No template library yet; copy a recipe manually |
-| **Schedule** | A trigger that starts a workflow at set times | Schedule card in the editor; executed by the workflow service |
-
-You can edit and run workflows without a model connection.
-AI change requests need a model. A model-generation node also needs its configured model.
-
-## Open or create a recipe
-
-Finish or stop the active Agent turn first.
-Choose **GEKTOR > Workflows** to enter the editor, then use **Recipe**:
-
-- **Open recipe…** opens a workspace recipe.
-- **New recipe…** starts one.
-You can also use `/workflows` to enter the editor.
-
-The editor has **Recipe / Node / Run / View / Settings / Help** menus.
-Choose a recipe path inside the workspace.
-For example, `workflows/image-report.json` is a useful convention,
-not a required folder.
-There is no automatic recipe library or shared user-directory recipe lookup yet.
-
-In the editor, `Ctrl+O` opens, `Ctrl+N` creates and `Ctrl+S` saves.
-A new draft shows its name and path on the canvas. Choose **Add first node**
-or press `A` to begin. New and Open ask before discarding unsaved edits.
-Save asks for confirmation before replacing another file or a recipe
-that has changed on disk.
+Build two steps that turn `2` into `3` and then `4`. You need a writable
+project folder as your workspace. Both steps run locally without a model.
 
 ## Create a two-node recipe
 
-1. Choose **New recipe…** and enter an unused workspace path such as
-   `increment-twice.json`. Choose **Add first node** on the canvas.
-2. Select `script_transform`. Set the node ID to `first`, enter
-   `return input + 1;` as its code, and enter `2` as its input. Choose **Add node**.
-3. Press `A` and add another `script_transform`. Give it the ID `second`
-   and the same code. Leave its input blank for the connection.
-4. Select `first` and press `C`. Choose **second / Argument: input**.
-   In the mapping form, choose **Whole output** if offered, or leave the
-   manual pointer blank. Apply the mapping.
-5. Press `V` to validate, `Ctrl+S` to save, and `R` to run. Answer permission
-   prompts if shown. In the run view, select `second` and open **Result** to see
-   the value `4`.
+1. Finish or stop the active Agent turn. Choose **GEKTOR > Workflows**.
+2. Choose **Recipe > New recipe…** (`Ctrl+N`). Enter an unused path such as
+   `increment-twice.json` and choose **Add first node**.
+3. Select `script_transform`. Set the ID to `first`, enter `return input + 1;`
+   as the code and `2` as the input. Choose **Add node**.
+4. Press `A` and add another `script_transform` with ID `second` and the same
+   code. Leave its input blank. The first step will supply it.
+5. Select `first`, press `C` and choose **second / Argument: input**.
+   Choose **Whole output** if offered. Otherwise leave the manual pointer
+   blank. Apply the mapping.
+6. Press `V` to validate, `Ctrl+S` to save and `R` to run. Review any
+   permission requests.
 
-The two transforms use local JSON values and require no model connection.
-Press `D` to return to the editable recipe.
+Select `second`, press `Ctrl+T` and open **Result**. Expect `4`. If the
+value is wrong, check that `first` produced `3`, then look at the source of
+`second`'s input in **Properties**.
+
+Press `D` to return to the draft. Change the first input to `10` and run
+again. The second result should now be `12`. Saving the recipe keeps your
+edits. Each run has its own record.
+
+## Recipes and runs
+
+A **recipe** is a JSON file in your workspace. A **draft** is the copy
+you're editing. The TUI runs the current draft, including unsaved edits.
+The CLI reads the saved file. A **run** records the steps and results in
+your GEKTOR user directory. Editing the recipe leaves past runs intact.
+
+AI edits need a connected model. A model-generation step uses the model
+configured for that step.
+
+## TUI editor
+
+From Agent, `/workflows` opens the same editor as **GEKTOR > Workflows**.
+The editor and CLI share the version 4 recipe format and review service.
+
+## Open or create a recipe
+
+Use `Ctrl+O` to open a workspace file or `Ctrl+N` to start a draft. Both
+ask before discarding unsaved edits. `Ctrl+S` asks before replacing another
+file or overwriting a recipe that changed on disk.
 
 ## Read the nodes and connections
 
-Each card shows its name, operation, input and output ports, and status.
-Commander marks the selected card with a double border. Modern uses an accent
-color on its single-line border.
+| On the canvas | Meaning |
+|---|---|
+| Left / right ports | Inputs / outputs |
+| Filled / empty port | Connected / available |
+| Solid line | Pass a value |
+| Dashed line between **then** and **after** | Wait for a step without passing data |
+| Crossing lines | No connection at the crossing |
+| `!` at an output | The editor could not draw a saved connection |
+| **Not run** | No result recorded for this node |
 
-- Inputs are on the left. They receive values.
-- Outputs are on the right. They pass results to other steps.
-- Solid lines carry data, such as text from one step to another.
-- Dashed lines set order. The diamond ports **then** and **after**
-  mean “wait for this step,” without passing a value.
-- Filled ports are connected; empty ports are not.
-- A crossing is not a connection.
-  A `!` at an output means the wire could not be drawn.
-  The recipe still keeps the connection.
-
-**Not run** means there is no run result on that card.
-It does not mean the recipe has passed validation.
-Steps execute one at a time, even when the graph branches.
-
-Click a card or use the arrow keys to select it.
-Drag empty space to pan. Use `Shift+wheel` for horizontal movement,
-or `Alt+arrows` to pan with the keyboard.
-
-**Lock node positions** in View (`G`) prevents accidental card movement.
-You can still pan, inspect and edit.
-When unlocked, drag cards or use `Shift+arrows` to move them.
-`L` arranges them automatically; `F` shows an overview.
+Steps run one at a time even when the graph branches. Select a card with
+the arrow keys or a click. Drag empty space to pan, or use `Alt+arrows`.
+`Shift+wheel` pans horizontally. Press `F` for an overview or `L` to arrange
+cards. `G` locks or unlocks positions. Drag unlocked cards or move them with
+`Shift+arrows`. Layout and locks are local to your user account.
 
 ## Inspect a step
 
-Select a node and press `Ctrl+T`. The inspector has three tabs:
+Press `Ctrl+T` on a node. Use `Tab` to switch focus between canvas and
+inspector. Pick a tab with the left and right arrows or its number.
 
-| Tab | What it answers |
+| Tab | What to check |
 |---|---|
-| **Properties** | What values does this step use? Where do they come from? Who uses its outputs? |
-| **Result** | What happened in the selected run? What values and errors were recorded? |
-| **Code** | What script does this step use, if it has one? |
+| `1` Properties | Arguments, sources, consumers and execution policies |
+| `2` Result | Values, errors and attempts in the selected run |
+| `3` Code | Script for this step, if present |
 
-Click a tab or press `1`, `2` or `3`.
-`Tab` moves focus between canvas and inspector.
-In the focused inspector, left/right changes tabs and up/down scrolls.
-Tabs stay above the scrolling content. Commander brackets the active tab.
-Modern fills it. The focus color identifies the pane receiving keyboard input.
-
-Properties uses the same port names as the cards.
-Result needs a selected run; a draft alone has no recorded result.
-Recorded attempts show their number, start time, duration when finished, and
-failure details. Repeated items show their invocation IDs and attempt history
-for the first ten items; the full record remains available as raw data.
-`Ctrl+J` shows raw data when you need the full record.
-Close the inspector with its close button or focused `Esc`.
+Scroll with the up and down arrows. For repeated items, the inspector shows
+attempts for the first ten. Press `Ctrl+J` for the full record. Press `Esc`
+in the inspector to close it.
 
 ## Change a recipe
 
-1. Press `A`, or choose **Add node…** in Node, to select an operation.
-2. Set the node ID and any arguments you know. You can leave arguments
-   for later connections. Press `Enter` on a node to edit its arguments.
-3. Click an output port, then an input port, to set their connection.
-   Review the mapping in the form before applying.
-4. Choose **Behavior…** in Node (`E` on the canvas), then a section:
-   **Execution** for ordering, conditions, review, error routes and finalizers;
-   **Map** for items, concurrency and item failures; **Loop** for repeated child
-   calls; or **Retry** for attempts, failure codes and delays.
-5. Choose **Recipe settings…** in Recipe to change its name, inputs or outputs.
-   Use **Bind recipe input…** in Node to fill an argument from a declared input.
-   When editing an output, choose a recipe input or node result as its source.
-6. Save with `Ctrl+S`.
+| Task | On the canvas |
+|---|---|
+| Add, edit or remove a node | `A`, `Enter` or `Delete` |
+| Connect two nodes | Select the source, press `C`, pick the destination and apply the mapping |
+| Edit or remove a connection | `B` |
+| Undo or redo a draft edit | `Ctrl+Z` or `Ctrl+Y` |
+| Edit the full JSON | `J` |
+| Rename the recipe or declare inputs and outputs | **Recipe > Recipe settings…** |
+| Use a declared input | **Node > Bind recipe input…** |
 
-`B` opens connections for editing or removal. To connect by keyboard, select
-the source node and press `C`, then choose a destination and review the mapping.
-`Delete` removes a node. `Ctrl+Z` undoes a recipe change; `Ctrl+Y` redoes it.
-These controls do not undo an executed operation.
+You can also click an output and then an input to open the mapping form.
+An output can come from a recipe input or a node result. Undo affects
+draft edits only. It cannot reverse an operation that already ran.
 
-Loop and Retry have an **Enabled** switch. Disabling one removes that policy.
-Clearing Map's items also removes its concurrency and item-failure settings.
-Loop pointers select fields in the child output; an empty pointer selects the
-whole output. Apply changes only the draft. Press `V` to check operation support,
-limits and policy combinations before running. Properties shows the saved
-execution policies, including error routes and finalizers. On an error handler,
-**Handle failure of node** selects the source whose failure activates this handler.
+### Set execution rules
 
-For HTTP and SSH nodes, **Saved connection…** in Node selects an existing
-connection and pins its inspected revision. It shows the HTTP origin or SSH
-endpoint and port. Changing a saved connection later requires selecting it again;
-revoked connections are unavailable. **No credential** removes HTTP authentication.
-The picker preserves other arguments and does not connect or test credentials.
-For mapped nodes, put connection fields in each item's complete arguments.
+Press `E` on the canvas for **Node > Behavior…**. In the inspector, `E`
+edits the selected properties or script instead.
 
-In the focused inspector, `E` edits Properties or Code instead of node behavior.
-Code has a separate script editor. Complex values may still need JSON.
-`J` on the canvas opens the full recipe JSON.
+| Section | Settings |
+|---|---|
+| Execution | Ordering, conditions, review, error routes and finalizers |
+| Map | Items, concurrency and item failures |
+| Loop | Repeated child calls and output pointers |
+| Retry | Attempts, failure codes and delays |
 
-Press `I` to describe a change to the model.
-Review its proposed changes before applying them with `S`.
-Esc discards the proposal.
-Applying changes updates the draft; it does not save or run it.
-Save and validate after reviewing it.
+On an error handler, **Handle failure of node** selects the source step.
+An empty loop pointer selects the whole child output. Disabling Loop or
+Retry removes that policy. Clearing Map items also clears concurrency and
+item failure settings. Press `V` to check the combination.
+
+### Choose a saved connection
+
+For HTTP or SSH, **Node > Saved connection…** shows the origin or endpoint
+and pins the selected revision. The picker preserves other arguments and
+makes no test request. Select the connection again after changing it.
+Revoked connections are unavailable. **No credential** removes HTTP
+authentication. For mapped steps, include connection fields in every item.
+
+### Ask the model for an edit
+
+Press `I` and describe the change. Review the proposal. `S` applies it to
+the draft and `Esc` discards it. Validate and save the draft yourself.
 
 ## Validate and run
 
-1. Press `V`, or choose **Validate recipe…** in Run, to check the recipe.
-   Supply input values if asked. When the diagnostics identify a node, the
-   editor selects it and opens Properties. Close the error dialog and press
-   `Enter` to edit the selected node.
-2. Press `R`, or choose **Run recipe…** in Run, to execute it.
-3. If it declares inputs, the form starts with recipe defaults or the
-   values from the last successful validation of this draft. You can edit
-   the values before running.
-4. Read and answer any permission requests or step reviews.
-5. Select a node and open **Result** to inspect what happened.
+If you see `workflow store must be outside the workspace`, choose a project
+folder that excludes your GEKTOR user directory. Opening your entire home
+directory can include the run store.
 
-Inputs are values the recipe expects from you, such as a folder, a label
-or a list of numbers.
-They let you reuse the same steps with different data.
-Text fields take plain text.
-List fields accept a JSON array such as `[2, 3, 5]`,
-or comma-separated JSON values such as `2, 3, 5`.
-Other complex values use JSON. Recipes without inputs skip the form.
+Press `V` to check the definition and input types. If the editor selects a
+problem node, close the error dialog and press `Enter` to fix its arguments.
+Files, remote services and models can still fail at runtime.
 
-**Run with JSON inputs…** in Run is an advanced option for entering the complete input
-object. It is not needed for ordinary runs.
+Press `R` to run. For recipes with inputs, the form starts with defaults
+or the last values validated for this draft. Text takes plain text. Lists
+accept `[2, 3, 5]` or `2, 3, 5`. Use JSON for other complex values or
+**Run > Run with JSON inputs…** for the complete object.
 
-Validation checks the recipe and input types.
-It does not prove that a later file, server request or model call will succeed.
-The TUI runs the current draft; save it to reopen those edits later.
-
-Press Esc during execution to request cancellation.
-Completed writes and requests remain.
-A failed run stops the remaining work; inspect results before running again.
+Review permission requests before allowing work. `Esc` requests cancellation.
+Completed writes and requests remain. Inspect results before retrying.
 
 ## Review and reopen a run
 
-Press `H`, or choose **Run history…** in Run, to browse saved runs, newest first.
-Press `/` to filter by recipe, status, date or run ID. Choose **Open run**, or
-press `Enter`, to inspect the selected record.
-It shows the recipe captured for that run and its recorded results.
-Editing the current recipe does not change that record.
+Press `H` for history, `/` to filter by recipe, status, date or run ID,
+then `Enter` to inspect the captured recipe and results.
 
-A step may pause for review before it executes.
-Press `P`, or choose **Review run…** in Run, to approve or reject it.
-Approval continues that saved run without repeating completed steps.
-Permissions still apply.
+Press `P` on a run paused for review. Approval continues from the waiting
+step without repeating completed steps. Permissions still apply. Failed
+runs have no general resume action.
 
-Saved runs are read-only.
-Press `D`, or choose **Return to recipe** in Run, to edit the draft again.
-There is no general “resume any failed step” action.
+Press `D` to leave the read-only run and edit your draft again.
 
 ## Try a small example
 
-The bundled [transform-and-review example](../../examples/workflows/transform-and-review/README.md)
-lets you try a run without a model call:
-
-1. Set the workspace to `examples/workflows/transform-and-review` in the application folder.
-2. Open `recipe.json` in Workflows.
-3. Press `V` to validate and keep the default numbers.
-4. Press `R` to run, again keeping the defaults. Answer permission requests if shown.
-5. The run pauses before the **double** step. Press `P` to review it and approve.
-6. Select **double**, open the inspector and choose Result.
-   Its output contains the doubled numbers: `4, 6, 10`.
-7. Press `D` to return to the draft. Run it again with different input numbers.
-
-This example changes data in memory and stores run results; it does not edit
-project files. You do not need to change its script to try different numbers.
+[Run the bundled review example](../start.md#run-a-workflow-without-a-model)
+to practice approving a step and inspecting the result.
 
 ## Save, leave and reuse
 
-`Ctrl+S` saves the recipe file.
-Card positions and the position lock are stored separately in your user directory.
-Moving a card does not change execution.
+`Ctrl+S` saves the file. `Esc` on the canvas returns to Agent and keeps the
+draft in memory until you quit. Closing the TUI ends foreground execution.
 
-Choose **Agent** in GEKTOR, or press Esc on the canvas, to return
-to Agent. The draft stays in memory while the app is open.
-Save before quitting; this in-memory draft is not crash recovery.
-
-To reuse a recipe in another project, copy it into that workspace.
-Check its paths and required profiles.
-Paths inside called recipes are also relative to the workspace,
-not the recipe's own folder.
-There is no automatic shared-template installation.
-
-Background queue management and webhook setup use the
-[CLI/service](../reference/cli.md#workflow-queue-and-service). Schedules can be managed
-from the editor or the CLI.
-Closing the TUI does not keep an ordinary foreground run alive.
-
-See the [workflow reference](../reference/recipes.md) for available operations,
-data mappings, execution rules and examples.
+To reuse a recipe, copy it into another workspace and check its profiles
+and paths. Even nested recipes resolve paths from the workspace root.
+See [schedules and queues](automation.md) for unattended work and the
+[recipe reference](../reference/recipes.md) for operation contracts.
 
 ## Run a record recipe without AI
 
@@ -287,7 +212,3 @@ No model configuration or TUI is involved. The record survives process restarts.
 Running this create recipe again fails with a revision conflict; it does not
 replace the saved note. To update it, use its current revision in
 `expected_revision`, or reference the revision returned by a preceding read step.
-
-## TUI editor
-
-The [workflow workspace](#recipes-and-runs) opens from `/workflows` or GEKTOR, Workflows. It edits the same version 4 recipes used by the CLI and uses the same execution, permission and review services. Canvas layout is user-local metadata, not part of the executable recipe.

@@ -20,6 +20,7 @@ steps run without one.
 
 ## Find the right part of the project
 
+- [Finishing plan](../internal/polish-plan.md) starts with building a workflow from scratch.
 - [Architecture](../../ARCHITECTURE.md) explains runtime ownership and common change paths.
 - [Package map](package-map.md) describes every package: owner, responsibility and consumers.
 - [Conventions](conventions.md) contains enforced project rules.
