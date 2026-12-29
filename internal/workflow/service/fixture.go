@@ -18,6 +18,35 @@ type FixtureReport struct {
 	Outputs json.RawMessage `json:"outputs,omitempty"`
 }
 
+// TestScript runs a single transform on literal sample data. No recipe references
+// are resolved and no workflow run is created.
+func (s Service) TestScript(ctx context.Context, code string, input json.RawMessage) (json.RawMessage, error) {
+	if !json.Valid(input) {
+		return nil, fmt.Errorf("provide a JSON sample for the script")
+	}
+
+	args, err := json.Marshal(struct {
+		Code  string          `json:"code"`
+		Input json.RawMessage `json:"input"`
+	}{code, input})
+	if err != nil {
+		return nil, err
+	}
+
+	step := workflow.Step{ID: "sample", Tool: "script_transform", Args: args}
+	h := handler{registry: s.Registry, authorize: s.authorizeNode}
+	err = h.Validate(step)
+	if err != nil {
+		return nil, err
+	}
+
+	output, err := h.Run(ctx, step)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(output), nil
+}
+
 // Test runs in memory with a separate handler. Only the registry's named pure
 // builtins execute; all external calls require exact fixture matches.
 func (s Service) Test(ctx context.Context, path string, raw []byte) (FixtureReport, error) {
