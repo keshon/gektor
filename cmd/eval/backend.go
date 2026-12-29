@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/keshon/gektor/internal/app"
+	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/llm"
 )
 
@@ -114,7 +116,31 @@ func (o *overflowInjector) Chat(ctx context.Context, req llm.ChatRequest) (llm.C
 }
 
 func newBackend(ctx context.Context, kind, baseURL, model, apiKey, apiKeyEnv string) (*app.Backend, error) {
+	return connectBackend(ctx, kind, baseURL, model, apiKey, apiKeyEnv, nil)
+}
+
+func loadSampling(path, kind string) (*llm.Sampling, error) {
+	if path == "" {
+		return nil, nil
+	}
+	profile, err := config.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	if kind != "llama" || profile.Provider.Kind != "llama" {
+		return nil, fmt.Errorf("-sampling-profile requires a llama profile and backend")
+	}
+
+	sampling := profile.Generation.Sampling
+	if profile.Generation.Temperature > 0 {
+		sampling.Temperature = &profile.Generation.Temperature
+	}
+	return &sampling, nil
+}
+
+func connectBackend(ctx context.Context, kind, baseURL, model, apiKey, apiKeyEnv string, sampling *llm.Sampling) (*app.Backend, error) {
 	return app.NewBackend(ctx, app.BackendOptions{
+		Sampling:  sampling,
 		Kind:      kind,
 		URL:       baseURL,
 		Model:     model,

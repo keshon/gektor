@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "provider": {
+    "kind": "llama",
+    "url": "http://127.0.0.1:9931",
+    "model": "local"
+  },
+  "generation": {
+    "max_tokens": 4096,
+    "context_limit": 0,
+    "temperature": 0,
+    "sampling": {
+      "seed": 42,
+      "temperature": 0,
+      "top_p": 0.95,
+      "top_k": 20,
+      "min_p": 0,
+      "repeat_penalty": 1,
+      "thinking_budget_tokens": 0
+    }
+  },
+  "identity": {
+    "user_name": "User",
+    "system_prompt": "You are a helpful assistant.",
+    "prompt_preset": "coding"
+  }
+}

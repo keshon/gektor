@@ -20,3 +20,27 @@ func TestCloneCopiesIdentity(t *testing.T) {
 		t.Fatal("Clone aliased the identity block")
 	}
 }
+
+func TestLlamaSamplingBounds(t *testing.T) {
+	p := validProfile()
+	p.Provider.Kind = "llama"
+	seed, budget := uint32(0), 0
+	p.Generation.Sampling.Seed = &seed
+	p.Generation.Sampling.ThinkingBudgetTokens = &budget
+	err := p.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed = ^uint32(0)
+	if p.Validate() == nil {
+		t.Fatal("accepted random seed sentinel")
+	}
+	seed, budget = 42, -1
+	if p.Validate() == nil {
+		t.Fatal("accepted negative thinking budget")
+	}
+	err = ApplySection(&p, SectionModel, map[string]string{"kind": "openai"})
+	if err != nil || p.Generation.Sampling.Seed != nil || p.Generation.Sampling.ThinkingBudgetTokens != nil {
+		t.Fatal("failed to clear llama settings on provider change", err)
+	}
+}

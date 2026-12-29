@@ -65,9 +65,8 @@ type ChatRequest struct {
 	// supplies its own for any omitted field, and a measurement taken
 	// under unstated sampling is not comparable to the next one.
 	//
-	// There is deliberately no way to request a literal 0.0: greedy
-	// sampling makes a grammar-constrained weak model loop on repeated
-	// tokens. Structured calls pass a low value instead.
+	// A llama profile can pin zero using Sampling.Temperature. An explicit
+	// positive request temperature takes precedence.
 	Temperature float64
 }
 

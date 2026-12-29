@@ -43,7 +43,8 @@ func (c *Client) request(ctx context.Context, req llm.ChatRequest, stream bool) 
 			wreq.Temperature = &req.Temperature
 		}
 	}
-	if req.SkipReasoning {
+	disableThinking := wreq.ThinkingBudgetTokens != nil && *wreq.ThinkingBudgetTokens == 0
+	if req.SkipReasoning || disableThinking {
 		switch c.dialect.(type) {
 		case llamaDialect:
 			wreq.ThinkingBudgetTokens = new(int)

@@ -3,6 +3,28 @@
 Repeatable Agent tasks, scored from files, tool results and answers.
 Use them to compare models and catch regressions in tool use.
 
+## Comparing repeated runs
+
+```sh
+go run ./cmd/eval -suite repeat -runs 3 -jobs 1 -stable-workspace -sampling-profile profiles/llama-repeatable.json -tool-profile coding -max-tokens 4096 -require-model Qwen4-35B-A3B
+```
+
+The suite covers search and edit, overflow recovery and selective undo.
+Change the model check for other servers. Try `profiles/llama-direct.json`
+to measure the cost of thinking. The profile supplies only llama sampling
+and temperature. Set the endpoint, model, tools and response limit separately.
+Without the profile flag, eval keeps its usual sampling defaults.
+
+`-stable-workspace` requires one job. Each attempt starts with fresh files
+at the same path within this invocation. Separate invocations get different
+paths. Keep the model build, template, server settings and slot count fixed.
+
+Check `probes.<name>.repeats` in `summary.json` for two or more scored runs.
+Compare pass counts first, then median time, step range, distinct hashes of
+nonempty final answers and distinct ordered tool names. Matching names can
+hide different arguments. Errors and skips prevent `all_passed` and do not
+contribute to the ranges or distinct counts.
+
 ## Running
 
 Run from the repository root. Windows users can replace `go run ./cmd/eval`

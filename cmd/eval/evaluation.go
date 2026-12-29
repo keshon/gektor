@@ -24,7 +24,7 @@ func runEvaluation(ctx context.Context) int {
 	model := flag.String("model", "local", "model name: ignored by most local servers, required for remote providers")
 	dir := flag.String("probes", "eval/probes", "directory of probe .json files")
 	only := flag.String("only", "", "run only probes whose name contains this substring")
-	suite := flag.String("suite", "", "named subset: core, workflows, pipelines, visual, documents, delegation, memory, media or media-decisions")
+	suite := flag.String("suite", "", "named subset: core, repeat, workflows, pipelines, visual, documents, delegation, memory, media or media-decisions")
 	jobsN := flag.Int("jobs", 1, "how many probes to run at once. Both backends batch concurrent "+
 		"requests (koboldcpp --parallelrequests, llama-server --parallel) and neither helps unless "+
 		"the client sends them; raising this past what the server was started with just queues")
@@ -54,7 +54,16 @@ func runEvaluation(ctx context.Context) int {
 	apiKey := flag.String("api-key", "", "bearer token for a remote provider")
 	apiKeyEnv := flag.String("api-key-env", "", "env var holding the bearer token")
 	contextLimitFlag := flag.Int("context-limit", 0, "context window override; remote backends default to a per-model estimate")
+	samplingProfile := flag.String("sampling-profile", "", "read llama generation.sampling and temperature from a GEKTOR profile")
+	stable := flag.Bool("stable-workspace", false, "reuse the temporary path with fresh files for serial repeats")
 	flag.Parse()
+	if *stable && *jobsN != 1 {
+		return evaluationError(fmt.Errorf("-stable-workspace requires -jobs 1"))
+	}
+	sampling, sampleErr := loadSampling(*samplingProfile, *backendKind)
+	if sampleErr != nil {
+		return evaluationError(sampleErr)
+	}
 	if _, err := nativeToolExposure(*toolProfile); err != nil {
 		return evaluationError(err)
 	}
@@ -166,6 +175,8 @@ func runEvaluation(ctx context.Context) int {
 		*backend, probe.Backend(), backendModel, contextLimit, len(probes), *runs)
 	if err := writeMeta(runDir, evalMetadata{
 		ToolProfile:      *toolProfile,
+		Sampling:         sampling,
+		StableWorkspace:  *stable,
 		BackendKind:      probe.Backend(),
 		Backend:          *backend,
 		Model:            backendModel,
@@ -182,6 +193,16 @@ func runEvaluation(ctx context.Context) int {
 		KeepWorkspaces:   *keepWorkspaces,
 	}, probes); err != nil {
 		return evaluationError(fmt.Errorf("record experiment metadata: %v", err))
+	}
+
+	settings := trialSettings{budget: delegateBudget, sampling: sampling}
+	if *stable {
+		settings.parent, err = os.MkdirTemp("", "gektor-repeat-")
+		if err != nil {
+			return evaluationError(err)
+		}
+		// Remove only an empty parent. A failed archive must remain recoverable.
+		defer func() { _ = os.Remove(settings.parent) }()
 	}
 
 	results, err := os.Create(resultsPath)
@@ -221,7 +242,7 @@ func runEvaluation(ctx context.Context) int {
 		fmt.Printf("  ....  %-22s run %d  started\n", j.probe.Name, j.run)
 		mu.Unlock()
 		record(runOnce(ctx, j.probe, j.run, runDir, *backendKind, *backend, *model,
-			contextLimit, *maxTokens, *dry_, *apiKey, *apiKeyEnv, *deadlineAware, *toolProfile, *keepWorkspaces, delegateBudget))
+			contextLimit, *maxTokens, *dry_, *apiKey, *apiKeyEnv, *deadlineAware, *toolProfile, *keepWorkspaces, settings))
 	}
 
 	runProbeJobs(probes, *runs, *jobsN, run1)

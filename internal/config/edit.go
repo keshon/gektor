@@ -53,6 +53,10 @@ func ApplySection(profile *Profile, section string, values map[string]string) er
 		identity.PostHistory = values["post"]
 	case SectionModel:
 		profile.Provider.Kind = strings.TrimSpace(values["kind"])
+		if profile.Provider.Kind != "llama" {
+			profile.Generation.Sampling.Seed = nil
+			profile.Generation.Sampling.ThinkingBudgetTokens = nil
+		}
 		profile.Provider.URL = strings.TrimSpace(values["endpoint"])
 		profile.Provider.Model = strings.TrimSpace(values["model"])
 		profile.Provider.APIKeyEnv = strings.TrimSpace(values["key-env"])

@@ -12,6 +12,8 @@ import (
 )
 
 type Result struct {
+	FinalAnswerSHA256  string            `json:"final_answer_sha256,omitempty"`
+	ToolSequence       []string          `json:"tool_sequence,omitempty"`
 	Probe              string            `json:"probe"`
 	Run                int               `json:"run"`
 	Passed             bool              `json:"passed"`
@@ -245,6 +247,7 @@ func recordProbeUsage(res *Result, counter *countingClient, contextLimit int, ca
 
 		for _, c := range calls {
 			res.Tools[c.tool]++
+			res.ToolSequence = append(res.ToolSequence, c.tool)
 		}
 	}
 }

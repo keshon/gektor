@@ -116,6 +116,17 @@ func (p Profile) Validate() error {
 		return fmt.Errorf("profile: temperature must be between 0 and 2; zero uses transport default")
 	}
 	sampling := p.Generation.Sampling
+	if budget := sampling.ThinkingBudgetTokens; budget != nil && (*budget < 0 || p.Provider.Kind != "llama") {
+		return fmt.Errorf("profile: thinking_budget_tokens requires llama and a nonnegative budget")
+	}
+	if sampling.Seed != nil {
+		if p.Provider.Kind != "llama" {
+			return fmt.Errorf("profile: sampling.seed requires llama")
+		}
+		if *sampling.Seed == math.MaxUint32 {
+			return fmt.Errorf("profile: omit sampling.seed for a server-selected seed")
+		}
+	}
 	for _, field := range []struct {
 		name             string
 		value            *float64

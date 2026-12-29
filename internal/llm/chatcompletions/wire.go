@@ -51,8 +51,7 @@ type wireRequest struct {
 	MaxTokens       int             `json:"max_tokens,omitempty"`
 	llm.Sampling
 
-	ThinkingBudgetTokens *int            `json:"thinking_budget_tokens,omitempty"`
-	ChatTemplateKwargs   map[string]bool `json:"chat_template_kwargs,omitempty"`
+	ChatTemplateKwargs map[string]bool `json:"chat_template_kwargs,omitempty"`
 
 	// Repetition controls. Both backends pass unknown fields through to
 	// the sampler, the same route the grammar field takes, and each

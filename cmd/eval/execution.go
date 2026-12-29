@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,8 +22,24 @@ import (
 
 const defaultTimeout = 15 * time.Minute
 
+type trialSettings struct {
+	budget   config.Harness
+	sampling *llm.Sampling
+	parent   string
+}
+
+func (s trialSettings) makeRoot() (string, error) {
+	if s.parent == "" {
+		return os.MkdirTemp("", "gektor-eval-")
+	}
+	// Never reuse content after a failed cleanup or archive.
+	root := filepath.Join(s.parent, "trial")
+	err := os.Mkdir(root, 0700)
+	return root, err
+}
+
 func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend, model string,
-	contextLimit, maxTokens int, drySampler bool, apiKey, apiKeyEnv string, deadlineAware bool, toolProfile string, keepWorkspaces bool, budgets ...config.Harness) (res Result) {
+	contextLimit, maxTokens int, drySampler bool, apiKey, apiKeyEnv string, deadlineAware bool, toolProfile string, keepWorkspaces bool, trials ...trialSettings) (res Result) {
 
 	res = Result{
 		Probe:   p.Name,
@@ -52,7 +69,11 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 
 	// Always execute outside the output tree. A surrounding repository
 	// can otherwise hide the entire fixture from git ls-files and grep.
-	tempRoot, err := os.MkdirTemp("", "gektor-eval-")
+	var settings trialSettings
+	if len(trials) > 0 {
+		settings = trials[0]
+	}
+	tempRoot, err := settings.makeRoot()
 	if err != nil {
 		res.RunError = "mkdir temp: " + err.Error()
 		res.Errored = true
@@ -68,9 +89,14 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 	work := filepath.Join(tempRoot, "workspace")
 	var archive string
 	if keepWorkspaces {
-		archive, err = filepath.Abs(filepath.Join(runDir, "_workspaces", filepath.Base(tempRoot)))
+		parent, pathErr := filepath.Abs(filepath.Join(runDir, "_workspaces"))
+		if pathErr != nil {
+			res.RunError = pathErr.Error()
+			return res
+		}
+		err = os.MkdirAll(parent, 0700)
 		if err == nil {
-			err = os.MkdirAll(archive, 0700)
+			archive, err = os.MkdirTemp(parent, "gektor-eval-")
 		}
 		if err != nil {
 			res.RunError = "prepare workspace archive: " + err.Error()
@@ -108,7 +134,7 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 
 	defer ws.Close()
 
-	kobold, err := newBackend(runCtx, backendKind, backend, model, apiKey, apiKeyEnv)
+	kobold, err := connectBackend(runCtx, backendKind, backend, model, apiKey, apiKeyEnv, settings.sampling)
 	if err != nil {
 		res.RunError = err.Error()
 		return res
@@ -194,9 +220,7 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 		return res
 	}
 	env.WorkflowDir = workflowStoreDir(ws)
-	if len(budgets) > 0 {
-		env.DelegateSteps, env.DelegateMaxSteps = budgets[0].DelegateSteps, budgets[0].DelegateMaxSteps
-	}
+	env.DelegateSteps, env.DelegateMaxSteps = settings.budget.DelegateSteps, settings.budget.DelegateMaxSteps
 
 	env.Vision = len(images) > 0
 	env = observeProbeResults(env, &res, &calls, started)
@@ -206,6 +230,9 @@ func runOnce(ctx context.Context, p Probe, run int, runDir, backendKind, backend
 
 	res.Errored = false
 	answer = executeProbeAgent(runCtx, p, env, images, &res)
+	if answer != "" {
+		res.FinalAnswerSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(answer)))
+	}
 	res.Requests = counter.timings
 	recordProbeUsage(&res, counter, contextLimit, calls)
 	res.Errored = res.Errored || !counter.reached() && !p.InjectOverflowOnce

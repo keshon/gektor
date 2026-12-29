@@ -231,9 +231,16 @@ You can also set `-backend` and `-model` without loading a profile.
 A profile carries three blocks. `provider` names the protocol, endpoint and
 model. `generation` sets the response budget, context cap and sampling.
 A llama.cpp profile can set `generation.sampling` fields `temperature`,
-`top_p`, `top_k`, `min_p`, `presence_penalty`, and `repeat_penalty`.
-Omitted fields use the server values. An explicit `generation.temperature`
-override takes precedence over `generation.sampling.temperature`.
+`top_p`, `top_k`, `min_p`, `presence_penalty`, `repeat_penalty`, `seed`
+and `thinking_budget_tokens`. Omitted fields use the server values.
+A positive `generation.temperature` overrides `generation.sampling.temperature`.
+Set the nested temperature to zero for greedy decoding. Seeds range from
+0 to 4294967294. A zero thinking budget also requests `enable_thinking=false`.
+Positive budgets depend on server and template support.
+
+Use `profiles/llama-repeatable.json` for repeated trials or
+`profiles/llama-direct.json` to try the same settings with thinking disabled.
+Both target port 9931 and limit each response to 4096 tokens.
 A `context_limit` of `0` selects Auto. `identity` sets the persona:
 `user_name`, `share_user_name`, `system_prompt`, `post_history`, `name`,
 `user_persona` and `prompt_preset`.
