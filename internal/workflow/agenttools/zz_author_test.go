@@ -202,7 +202,7 @@ func TestWorkflowContractsAndRunnableExample(t *testing.T) {
 	}
 }
 
-const draftRecipe = `{"version":4,"name":"Draft","inputs":{"exact":{"type":"integer","default":9007199254740993}},"steps":[{"id":"inspect","tool":"image_inspect","args":{"paths":["image.png"]}}]}`
+const draftRecipe = `{"version":4,"name":"Draft \u003c \u0026\u0026 \u003e \\u003c","inputs":{"exact":{"type":"integer","default":9007199254740993}},"steps":[{"id":"inspect","tool":"image_inspect","args":{"paths":["image.png"]}}]}`
 
 func TestSaveRecipeIsScopedAndPreservesNumbers(t *testing.T) {
 	dir := t.TempDir()
@@ -225,6 +225,9 @@ func TestSaveRecipeIsScopedAndPreservesNumbers(t *testing.T) {
 	data, err := ws.ReadFile(save.Path)
 	if err != nil || !strings.Contains(string(data), "9007199254740993") {
 		t.Fatal("integer precision lost", err, string(data))
+	}
+	if !strings.Contains(string(data), `Draft < && > \\u003c`) {
+		t.Fatal("operators or literal backslash changed", string(data))
 	}
 	for _, bad := range []string{
 		`{"path":"other.json","recipe":` + draftRecipe + `}`,
