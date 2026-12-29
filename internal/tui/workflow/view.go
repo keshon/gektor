@@ -293,7 +293,7 @@ func (m *Model) inspectorContent() []string {
 	width := view.Layout(view.Panes(true).Side.Width, true).Body.Width
 	var out []string
 	for _, line := range m.detailRows()[1:] {
-		out = append(out, cell.Wrap(line, width-1)...)
+		out = append(out, cell.Wrap(strings.ReplaceAll(line, "\t", "    "), width-1)...)
 	}
 	return out
 }

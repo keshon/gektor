@@ -402,3 +402,18 @@ func TestResultShowsRetryHistoryAndInvocationIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestInspectorExpandsTabsBeforeWrapping(t *testing.T) {
+	m := workflowTestModel(t)
+	w := m.workflows
+	d := workflowRecipe()
+	w.editor.Replace(d)
+	w.graph.Selected = d.Steps[0].ID
+	w.run = &workflow.Run{Definition: d, Steps: []workflow.StepResult{{ID: w.graph.Selected, Status: "completed", Output: `"14:02\tERROR"`}}}
+	w.inspectorOpen, w.inspect, w.inspectorTab = true, true, 1
+	m.workflowScreen()
+	text := ansi.Strip(strings.Join(w.inspectorContent(), "\n"))
+	if !strings.Contains(text, "14:02    ERROR") {
+		t.Fatalf("tab separator lost: %q", text)
+	}
+}
