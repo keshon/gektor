@@ -96,7 +96,7 @@ func (m *Model) detailRows() []string {
 	}
 	e := &Editor{Definition: m.definition()}
 	nodes := map[string]graph.Node{}
-	for _, n := range e.Graph(m.graph).Nodes {
+	for _, n := range e.graphWithRegistry(m.graph, m.registry).Nodes {
 		nodes[n.ID] = n
 	}
 	n := nodes[step.ID]
@@ -251,11 +251,17 @@ func withoutWorkflowCode(raw json.RawMessage) json.RawMessage {
 }
 
 func (m *Model) resultRows(step workflow.Step) []string {
-	if m.run == nil {
-		return []string{"No recorded result for this draft.", "", "H opens saved runs."}
+	run := m.run
+	label := "Recorded run: "
+	if run == nil {
+		run = m.sampleFor(step)
+		if run == nil {
+			return []string{"No recorded result for this draft.", "", "H opens saved runs. D returns with sample data."}
+		}
+		label = "Sample only - draft may differ. Run: "
 	}
-	rows := []string{"Recorded run: " + m.run.RunID, "Recipe: " + m.run.RecipePath, "Status: " + workflowStepStatus(m.run, step.ID)}
-	for _, r := range m.run.Steps {
+	rows := []string{label + run.RunID, "Recipe: " + run.RecipePath, "Status: " + workflowStepStatus(run, step.ID)}
+	for _, r := range run.Steps {
 		if r.ID != step.ID && !strings.HasPrefix(r.ID, step.ID+"/") {
 			continue
 		}
@@ -365,37 +371,10 @@ func (m *Model) editCode() {
 		m.setNotice(pane.NoticeWarning, "Recorded scripts are read-only")
 		return
 	}
-	step := m.selectedStep()
-	code, ok := workflowScript(step.Args)
+	_, ok := workflowScript(m.selectedStep().Args)
 	if !ok {
 		m.setNotice(pane.NoticeWarning, "No literal script to edit; use node arguments for references")
 		return
 	}
-	draft := m.editor.Source()
-	m.openForm(screen.Form{
-		Title:      "Code / " + step.ID,
-		Hint:       "Edits the draft script. Run and validation remain separate actions.",
-		ApplyLabel: "Apply",
-		Fields:     []formField{{Key: "code", Label: "JavaScript", Value: code, Multiline: true}},
-	}, func(v map[string]string) error {
-		if m.run != nil || m.busy || m.editor.Source() != draft {
-			return fmt.Errorf("draft changed; reopen the script")
-		}
-
-		d := m.editor.Clone()
-		for i := range d.Steps {
-			if d.Steps[i].ID == step.ID {
-				var args map[string]json.RawMessage
-				if err := json.Unmarshal(d.Steps[i].Args, &args); err != nil {
-					return err
-				}
-				args["code"], _ = json.Marshal(v["code"])
-				d.Steps[i].Args, _ = json.Marshal(args)
-				m.editor.Replace(d)
-				m.graph = m.buildGraph(m.graph)
-				return nil
-			}
-		}
-		return fmt.Errorf("node no longer exists")
-	})
+	m.edit()
 }

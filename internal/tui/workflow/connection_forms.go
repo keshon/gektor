@@ -3,11 +3,13 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/pane"
 	"github.com/keshon/gektor/pkg/tui/components/schemaform"
 	"github.com/keshon/gektor/pkg/tui/screen"
@@ -84,6 +86,15 @@ func (m *Model) connectionTarget(from, to string, old *Connection) {
 	}
 	paths, options := m.connectionDestinations(dest)
 	selected := options[0]
+	if old == nil {
+		for _, label := range options {
+			c := paths[label]
+			if c.Field == "args" && connectionValue(m.editor.Definition, to, c.Field, c.Path) == "(unset)" {
+				selected = label
+				break
+			}
+		}
+	}
 	if old != nil {
 		selected = "Current: " + old.Field + old.Path
 		for _, label := range options {
@@ -280,17 +291,31 @@ func (m *Model) connectionEdit(edit workflowConnectionEdit) {
 				}
 			}
 		}
-		if len(hints) > 0 {
-			fields = append(fields, formField{Key: "source_field", Label: "Source field (schema hint)", Value: "Manual JSON pointer"})
-			choices["source_field"] = append([]string{"Manual JSON pointer", "Whole output"}, hints...)
+		selected := "Whole output"
+		switch {
+		case pointer != "" && slices.Contains(hints, pointer):
+			selected = pointer
+		case pointer != "":
+			selected = "Manual JSON pointer"
+		case edit.Old == nil && slices.Contains(hints, c.Path):
+			selected = c.Path
 		}
+		fields = append(fields, formField{Key: "source_field", Label: "Source field", Value: selected})
+		choices["source_field"] = append(append([]string{"Whole output"}, hints...), "Manual JSON pointer")
 		fields = append(fields, formField{Key: "pointer", Label: "Manual JSON pointer (empty = whole output)", Value: pointer})
 	}
 	current := connectionValue(m.editor.Definition, c.To, c.Field, c.Path)
-	fields = append([]formField{{Key: "current", Label: "Current destination: " + c.Field + c.Path, Value: cleanText(current), ReadOnly: true, Multiline: true}}, fields...)
+	if current != "(unset)" {
+		fields = append([]formField{{Key: "current", Label: "Replacing " + c.Field + c.Path, Value: cleanText(current), ReadOnly: true, Multiline: true}}, fields...)
+	}
+	var showWhen map[string][]form.Condition
+	if len(choices["source_field"]) > 0 {
+		showWhen = map[string][]form.Condition{"pointer": {{Key: "source_field", Value: "Manual JSON pointer"}}}
+	}
 	m.openForm(screen.Form{
 		Title:      "Map " + c.From + " → " + c.To,
-		Hint:       "Schema fields are hints. Manual pointers support dynamic outputs.",
+		Hint:       "Destination: " + c.Field + c.Path + ". Check the source before applying.",
+		ShowWhen:   showWhen,
 		ApplyLabel: "Apply",
 		Fields:     fields,
 		Choices:    choices,
@@ -303,14 +328,9 @@ func (m *Model) connectionEdit(edit workflowConnectionEdit) {
 		if edit.FixedSource {
 			c.Pointer = edit.Pointer
 		}
-		if hint := v["source_field"]; hint != "" && hint != "Manual JSON pointer" {
-			valid := false
-			for _, option := range choices["source_field"] {
-				if option == hint {
-					valid = true
-				}
-			}
-			if !valid {
+		hint := v["source_field"]
+		if hint != "" && hint != "Manual JSON pointer" {
+			if !slices.Contains(choices["source_field"], hint) {
 				return fmt.Errorf("choose a source field")
 			}
 			if hint == "Whole output" {

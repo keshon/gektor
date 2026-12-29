@@ -34,7 +34,7 @@ func TestReviewFormSelectsChildOperation(t *testing.T) {
 	}
 	m.workflows.reviewForm()
 	dialog := m.formSnapshot(t)
-	if dialog.Fields[0].Value != "call/save" || !strings.Contains(dialog.Fields[1].Value, "child resolved input") {
+	if dialog.Fields[1].Value != "call/save" || !strings.Contains(dialog.Fields[0].Value, "child resolved input") {
 		t.Fatal("review selected a scope container instead of its operation", dialog)
 	}
 }
@@ -49,7 +49,7 @@ func TestReviewFormSelectsMappedChildOperation(t *testing.T) {
 	}
 	m.workflows.reviewForm()
 	dialog := m.formSnapshot(t)
-	if dialog.Fields[0].Value != "batch[0]/save" || !strings.Contains(dialog.Fields[1].Value, "mapped input") {
+	if dialog.Fields[1].Value != "batch[0]/save" || !strings.Contains(dialog.Fields[0].Value, "mapped input") {
 		t.Fatal("review selected the mapped container", dialog)
 	}
 }

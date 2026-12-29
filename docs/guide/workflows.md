@@ -8,13 +8,12 @@ project folder as your workspace. Both steps run locally without a model.
 1. Finish or stop the active Agent turn. Choose **GEKTOR > Workflows**.
 2. Choose **Recipe > New recipe…** (`Ctrl+N`). Enter an unused path such as
    `increment-twice.json` and choose **Add first node**.
-3. Select `script_transform`. Set the ID to `first`, enter `return input + 1;`
-   as the code and `2` as the input. Choose **Add node**.
-4. Press `A` and add another `script_transform` with ID `second` and the same
-   code. Leave its input blank. The first step will supply it.
-5. Select `first`, press `C` and choose **second / Argument: input**.
-   Choose **Whole output** if offered. Otherwise leave the manual pointer
-   blank. Apply the mapping.
+3. Press `/`, type `script_transform` and press `Enter`. Set the ID to `first`,
+   the code to `return input + 1;` and the input to `2`. Choose **Add node**.
+4. With `first` selected, press `Shift+A`. Add another `script_transform`
+   with ID `second` and the same code. Leave its input blank.
+5. Check that the mapping connects `first` to **Argument: input** on `second`.
+   Choose **Whole output** and apply.
 6. Press `V` to validate, `Ctrl+S` to save and `R` to run. Review any
    permission requests.
 
@@ -80,11 +79,23 @@ Scroll with the up and down arrows. For repeated items, the inspector shows
 attempts for the first ten. Press `Ctrl+J` for the full record. Press `Esc`
 in the inspector to close it.
 
+After `D`, **Result** keeps a sample from the run for nodes with matching
+IDs and operations. The draft may have changed since that run.
+
+### Test a JavaScript step
+
+Select a `script_transform` with literal code on the draft canvas and press
+`Ctrl+R`. Check the sample input or enter JSON yourself. Quote strings.
+Press `Ctrl+S` to test just the script with the usual permission checks.
+The test leaves the draft and run history unchanged.
+
 ## Change a recipe
 
 | Task | On the canvas |
 |---|---|
 | Add, edit or remove a node | `A`, `Enter` or `Delete` |
+| Add and connect the next node | `Shift+A`, then `/` to filter operations |
+| Test a JavaScript step | `Ctrl+R` |
 | Connect two nodes | Select the source, press `C`, pick the destination and apply the mapping |
 | Edit or remove a connection | `B` |
 | Undo or redo a draft edit | `Ctrl+Z` or `Ctrl+Y` |
@@ -93,6 +104,7 @@ in the inspector to close it.
 | Use a declared input | **Node > Bind recipe input…** |
 
 You can also click an output and then an input to open the mapping form.
+Choose a suggested field such as `/id`, **Whole output** or **Manual JSON pointer**.
 An output can come from a recipe input or a node result. Undo affects
 draft edits only. It cannot reverse an operation that already ran.
 
@@ -149,7 +161,8 @@ Completed writes and requests remain. Inspect results before retrying.
 Press `H` for history, `/` to filter by recipe, status, date or run ID,
 then `Enter` to inspect the captured recipe and results.
 
-Press `P` on a run paused for review. Approval continues from the waiting
+Press `P` on a run paused for review. Scroll through the resolved
+arguments with the arrow keys before choosing a decision. Approval continues from the waiting
 step without repeating completed steps. Permissions still apply. Failed
 runs have no general resume action.
 

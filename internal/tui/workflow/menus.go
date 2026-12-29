@@ -29,6 +29,8 @@ func (m *Model) MenuItems(menu string, applicationIdle bool) []screen.MenuItem {
 		bindingEnabled := edit && supportsSavedConnection(step.Tool) && m.selectedSchedule() == nil
 		return []screen.MenuItem{
 			{Text: "Add node…", Command: "/workflows add", Enabled: edit},
+			{Text: "Add connected node…", Command: "/workflows append", Enabled: edit && step.ID != ""},
+			{Text: "Test script…", Command: "/workflows test-script", Enabled: edit && step.Tool == "script_transform"},
 			{Text: "Add schedule trigger…", Command: "/workflows schedule-add", Enabled: edit}, sep,
 			{Text: "Edit arguments…", Command: "/workflows edit", Enabled: edit && hasNode},
 			{Text: "Bind recipe input…", Command: "/workflows bind-input", Enabled: edit && m.selectedStep().ID != "" && len(m.editor.Definition.Inputs) > 0},
@@ -99,6 +101,10 @@ func MenuShortcut(command string) string {
 		return "Ctrl+S"
 	case "/workflows add":
 		return "A"
+	case "/workflows append":
+		return "Shift+A"
+	case "/workflows test-script":
+		return "Ctrl+R"
 	case "/workflows edit":
 		return "Enter"
 	case "/workflows behavior":

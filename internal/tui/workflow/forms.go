@@ -8,6 +8,7 @@ import (
 
 	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/pkg/tui/components/pane"
+	"github.com/keshon/gektor/pkg/tui/components/table"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -38,36 +39,35 @@ func (m *Model) setupForm() tea.Cmd {
 	return nil
 }
 
-func (m *Model) addNodeForm() tea.Cmd {
-	names := append(m.registry.Names(), "Schedule trigger")
-	separator := screen.Separator()
-	descriptions := map[string]string{"Schedule trigger": "Schedule trigger" + separator + "Starts the entire recipe"}
-	for _, name := range m.registry.Names() {
-		node, err := m.registry.Node(name)
-		if err == nil && node.Description != "" {
-			descriptions[name] = name + separator + node.Description
-		}
-	}
-	m.openForm(screen.Form{
-		Title:      "Add node",
-		Hint:       "Choose an operation or a Schedule trigger.",
-		ApplyLabel: "Next",
-		Fields:     []formField{{Key: "type", Label: "Node type", Value: names[0]}},
-		Choices:    map[string][]string{"type": names},
-		Labels:     map[string]map[string]string{"type": descriptions},
-	}, func(v map[string]string) error {
-		if v["type"] == "Schedule trigger" {
-			m.queueAction("schedule-add", "")
-			return nil
-		}
-		_, nodeErr := m.registry.Node(v["type"])
-		if nodeErr != nil {
-			return nodeErr
-		}
-		m.queueAction("add-operation", v["type"])
-		return nil
-	})
+type nodePicker struct {
+	dialog screen.DialogID
+	from   string
+	draft  string
+}
 
+const scheduleChoice = "Schedule trigger"
+
+func (m *Model) addNodeForm(from string) tea.Cmd {
+	names := m.registry.Names()
+	rows := make([]table.Row, 0, len(names)+1)
+	for _, name := range names {
+		node, err := m.registry.Node(name)
+		if err != nil {
+			continue
+		}
+		group, _, _ := strings.Cut(name, "_")
+		rows = append(rows, table.Row{ID: name, Cells: []string{operationLabel(name), group, node.Description}, Search: name + " " + strings.ReplaceAll(name, "_", " ")})
+	}
+	if from == "" {
+		rows = append(rows, table.Row{ID: scheduleChoice, Cells: []string{scheduleChoice, "workflow", "Starts the entire recipe"}})
+	}
+	m.dialogs.PresentDialog(screen.Dialog{Title: "Add node", Table: &screen.Table{
+		Description: "Press / to search by name or description. Enter opens the node settings.",
+		Columns:     []table.Column{{Label: "Operation", Width: 22}, {Label: "Group", Width: 10, HideNarrow: true}, {Label: "Description", HideNarrow: true}},
+		Rows:        rows,
+		Actions:     []table.Action{{ID: "add", Key: "enter", Label: "Choose", Enabled: true}},
+	}})
+	m.addNode = nodePicker{dialog: m.dialogs.DialogID(), from: from, draft: m.editor.Source()}
 	return nil
 }
 
@@ -216,13 +216,13 @@ func (m *Model) reviewForm() tea.Cmd {
 		Hint:       "Approval executes this resolved operation. Completed operations are not repeated.",
 		ApplyLabel: "Continue",
 		Fields: []formField{
+			{Key: "resolved", Label: "Resolved arguments / scroll with arrows", Value: resolved, Multiline: true, ReadOnly: true},
 			{Key: "step", Label: "Waiting node", Value: pending[0], ReadOnly: true},
-			{Key: "resolved", Label: "Resolved arguments", Value: resolved, Multiline: true, ReadOnly: true},
 			{Key: "decision", Label: "Decision", Value: "Reject"},
 		},
 		Choices: map[string][]string{"decision": {"Reject", "Approve"}},
 	}, func(v map[string]string) error {
-		m.queueAction("review-"+strings.ToLower(v["decision"]), v["step"])
+		m.queueAction("review-"+strings.ToLower(v["decision"]), pending[0])
 		return nil
 	})
 

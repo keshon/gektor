@@ -33,6 +33,23 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 		m.refreshRunActions()
 
 	case screen.TableAction:
+		if picker := m.addNode; picker.dialog == dialog {
+			if m.dialogs.DialogID() != dialog || event.Action != "add" || event.Row == "" {
+				return nil
+			}
+			m.dialogs.Close()
+			if m.ctx.Err() != nil || m.busy || m.run != nil || m.editor.Source() != picker.draft {
+				return nil
+			}
+			if event.Row == scheduleChoice {
+				if picker.from == "" {
+					m.queueAction("schedule-add", "")
+				}
+				return nil
+			}
+			m.addOperation(event.Row, picker.from)
+			return nil
+		}
 		if dialog != m.runsDialog || m.dialogs.DialogID() != dialog {
 			return nil
 		}
@@ -42,6 +59,9 @@ func (m *Model) HandleControl(event screen.Event) tea.Cmd {
 		}
 
 	case screen.Closed, screen.Replaced, screen.Suspended:
+		if m.addNode.dialog == dialog {
+			m.addNode = nodePicker{}
+		}
 		if m.form.dialog == dialog {
 			m.form = pendingForm{}
 		}

@@ -47,7 +47,13 @@ func TestRecipeAuthoringFromEmptyCanvas(t *testing.T) {
 	}
 	clickCanvasRow(1)
 	for _, id := range []string{"first", "second"} {
-		submitAuthoringForm(t, m, map[string]string{"type": "script_transform"})
+		for _, r := range "/script_transform" {
+			m.handleKey(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+		m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if m.chrome.DialogInfo().Title != "Add script_transform" {
+			t.Fatal("node picker did not open script arguments")
+		}
 		submitAuthoringForm(t, m, map[string]string{"$id": id, "input": "2", "code": "return input + 1;"})
 		if m.chrome.DialogInfo().Kind != screen.NoDialog {
 			t.Fatal("node creation opened another arguments form")

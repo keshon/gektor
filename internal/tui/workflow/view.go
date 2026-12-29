@@ -125,6 +125,10 @@ func (m *Model) content() string {
 	}
 	canvas.Nodes = append([]graph.Node(nil), canvas.Nodes...)
 	for i := range canvas.Nodes {
+		n := &canvas.Nodes[i]
+		if m.overview && strings.HasPrefix(n.ID, "step_") && n.Title == "" {
+			n.Title = strings.TrimPrefix(n.ID, "step_") + " " + n.Label
+		}
 		canvas.Nodes[i].Detail, canvas.Nodes[i].DetailTone = CardDetail(canvas.Nodes[i].Detail)
 		if view.Styles.Graph.SquarePorts && strings.HasPrefix(canvas.Nodes[i].Detail, "○ ") {
 			canvas.Nodes[i].Detail = "□ " + strings.TrimPrefix(canvas.Nodes[i].Detail, "○ ")

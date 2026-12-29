@@ -35,9 +35,6 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 	case "confirm-replace":
 		m.confirmReplace(a.value)
 		return nil
-	case "add-operation":
-		m.addOperation(a.value)
-		return nil
 	case "schedule-save", "schedule-delete":
 		return m.scheduleChange(a.action, a.value)
 	case "input-form", "invoke":
@@ -87,6 +84,7 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 	case "new-path":
 		m.approvals.Reset()
 		m.runID = ""
+		m.sample = nil
 		m.editor = NewEditor()
 		m.editor.Path = a.value
 		m.graph = graph.Model{}
@@ -96,7 +94,7 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 	case "inspect-run":
 		m.runID = a.value
 		return m.poll(a.value, false)
-	case "open-path", "save-path", "replace-path", "validate-inputs", "run-inputs", "review-approve", "review-reject":
+	case "test-script", "open-path", "save-path", "replace-path", "validate-inputs", "run-inputs", "review-approve", "review-reject":
 	default:
 		return m.command(a.action)
 	}
@@ -143,6 +141,14 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 				}
 			}
 			switch a.action {
+			case "test-script":
+				var sample scriptSample
+				err = json.Unmarshal([]byte(a.value), &sample)
+				if err == nil {
+					var output json.RawMessage
+					output, err = s.TestScript(ctx, sample.Code, sample.Input)
+					result.text = string(output)
+				}
 			case "open-path":
 				var b []byte
 				b, err = s.Snapshot(ctx, a.value)
@@ -283,6 +289,11 @@ func (m *Model) acceptResult(r workflowResult) tea.Cmd {
 		m.dialogs.PresentDialog(screen.Dialog{Title: title, Lines: rows})
 		return nil
 	}
+	if r.action == "test-script" {
+		m.setNotice(pane.NoticeSuccess, "Script test completed")
+		m.dialogs.PresentDialog(screen.Dialog{Title: "Sample output / not saved", Lines: workflowValues(json.RawMessage(r.text))})
+		return nil
+	}
 	if r.action == "schedule-save" || r.action == "schedule-delete" || r.action == "schedule-refresh" {
 		m.schedules = r.schedules
 		m.scheduleStatus, m.workerLeaseHeld = r.scheduleStatus, r.workerLeaseHeld
@@ -309,6 +320,7 @@ func (m *Model) acceptResult(r workflowResult) tea.Cmd {
 			m.approvals.Reset()
 		}
 		m.runID = ""
+		m.sample = nil
 		m.editor = &Editor{Definition: d, Path: r.path, savedPath: r.path}
 		m.editor.Saved = m.editor.Source()
 		m.run = nil
@@ -335,7 +347,11 @@ func (m *Model) acceptResult(r workflowResult) tea.Cmd {
 		case "cancelled":
 			level = pane.NoticeWarning
 		}
-		m.setNotice(level, "Run: "+r.outcome.Status+" / H opens saved runs")
+		message := "Run: " + r.outcome.Status + " / D draft / H history"
+		if r.outcome.Status == "waiting_review" {
+			message = "Waiting for review / P review / D draft"
+		}
+		m.setNotice(level, message)
 	} else if r.outcome.Valid {
 		if r.validation.editor == m.editor {
 			m.validated = r.validation
@@ -381,7 +397,7 @@ func (m *Model) acceptPoll(p workflowPoll) tea.Cmd {
 	}
 	m.run = p.run
 	e := &Editor{Definition: m.definition()}
-	m.graph = e.Graph(m.graph)
+	m.graph = e.graphWithRegistry(m.graph, m.registry)
 	for i := range m.graph.Nodes {
 		for _, s := range p.run.Steps {
 			if m.graph.Nodes[i].ID == s.ID {

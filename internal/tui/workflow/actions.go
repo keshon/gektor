@@ -11,6 +11,7 @@ import (
 
 	"github.com/keshon/gektor/internal/userdirs"
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/internal/workflow/recipe"
 	"github.com/keshon/gektor/internal/workflow/store"
 	fieldform "github.com/keshon/gektor/pkg/tui/components/fields"
 	"github.com/keshon/gektor/pkg/tui/components/graph"
@@ -105,7 +106,14 @@ func (m *Model) command(action string) tea.Cmd {
 	case "save":
 		m.saveForm(m.editor.Path)
 	case "add":
-		return m.addNodeForm()
+		return m.addNodeForm("")
+	case "append":
+		step := m.selectedStep()
+		if step.ID != "" {
+			return m.addNodeForm(step.ID)
+		}
+	case "test-script":
+		m.testScriptForm()
 
 	case "edit":
 		m.edit()
@@ -166,10 +174,17 @@ func (m *Model) command(action string) tea.Cmd {
 		m.editor.Redo()
 		m.graph = m.buildGraph(m.graph)
 	case "draft":
+		if m.run != nil && m.run.RecipePath == m.editor.Path {
+			m.sample = m.run
+		}
 		m.runID = ""
 		m.run = nil
-		m.graph = m.buildGraph(graph.Model{})
+		m.graph = m.buildGraph(graph.Model{Selected: m.graph.Selected})
+		m.loadLayout()
+		m.ensureSelection()
+		m.graph.Reveal(m.canvasSize())
 		m.offset = 0
+		m.setNotice(pane.NoticeInfo, "Editing draft")
 	}
 	return nil
 }
@@ -177,7 +192,7 @@ func (m *Model) command(action string) tea.Cmd {
 // workflowRequiresDraft identifies actions unavailable while inspecting a frozen run.
 func workflowRequiresDraft(action string) bool {
 	switch action {
-	case "edit", "add", "link", "connections", "delete", "recipe", "name", "inputs", "outputs", "ai", "behavior", "binding", "bind-input", "undo", "redo", "save", "run", "validate":
+	case "edit", "add", "append", "test-script", "link", "connections", "delete", "recipe", "name", "inputs", "outputs", "ai", "behavior", "binding", "bind-input", "undo", "redo", "save", "run", "validate":
 		return true
 	default:
 		return false
@@ -280,7 +295,7 @@ func (m *Model) confirmReplace(path string) {
 	})
 }
 
-func (m *Model) addOperation(name string) {
+func (m *Model) addOperation(name, from string) {
 	if m.busy || m.run != nil {
 		return
 	}
@@ -293,7 +308,7 @@ func (m *Model) addOperation(name string) {
 	empty := json.RawMessage(`{}`)
 	choices := schema.Choices()
 	fields := []formField{{Key: "$id", Label: "Node ID", Value: m.nextNodeID()}}
-	fields = append(fields, schema.Fields(empty)...)
+	fields = append(fields, nodeFields(name, schema.Fields(empty))...)
 	draft := m.editor.Source()
 	m.openForm(screen.Form{
 		Title:      "Add " + name,
@@ -328,7 +343,11 @@ func (m *Model) addOperation(name string) {
 		m.editor.Replace(d)
 		m.graph.Selected = id
 		m.graph = m.buildGraph(m.graph)
-		m.setNotice(pane.NoticeSuccess, "Node added. Enter edits arguments; C connects nodes.")
+		if from != "" {
+			pair, _ := json.Marshal([]string{from, id})
+			m.queueAction("link-target", string(pair))
+		}
+		m.setNotice(pane.NoticeSuccess, "Node added / Enter edit / Shift+A add connected node / C connect")
 		return nil
 	})
 }
@@ -344,6 +363,17 @@ func (m *Model) nextNodeID() string {
 			return id
 		}
 	}
+}
+
+func nodeFields(tool string, fields []formField) []formField {
+	if tool == "script_transform" {
+		for i := range fields {
+			if fields[i].Key == "code" {
+				fields[i].Multiline = true
+			}
+		}
+	}
+	return fields
 }
 
 func (m *Model) edit() {
@@ -368,15 +398,35 @@ func (m *Model) edit() {
 		return
 	}
 	schema := schemaform.Parse(n.InputSchema)
-	if m.inspectorOpen && m.inspect && m.inspectorTab == 0 {
-		delete(schema.Properties, "code")
+	if m.inspectorOpen && m.inspect {
+		switch m.inspectorTab {
+		case 0:
+			delete(schema.Properties, "code")
+		case 2:
+			for name := range schema.Properties {
+				if name != "code" {
+					delete(schema.Properties, name)
+				}
+			}
+		}
+	}
+	fields := nodeFields(s.Tool, schema.Fields(s.Args))
+	hint := n.Description + screen.Separator() + "* required. Use JSON objects for references."
+	if s.Tool == "script_transform" {
+		hint = "Ctrl+S applies edits. On the canvas Ctrl+R tests just this script."
+		if m.sample != nil {
+			input, _ := m.scriptInput(s)
+			if input != "" && recipe.HasOutputReferences(s.Args) {
+				fields = append(fields, formField{Key: "$sample", Label: "Sample input / previous run, may be stale", Value: input, Multiline: true, ReadOnly: true})
+			}
+		}
 	}
 	draft := m.editor.Source()
 	m.openForm(screen.Form{
 		Title:      s.ID + " / " + s.Tool,
-		Hint:       n.Description + screen.Separator() + "* required. Use JSON objects for references.",
+		Hint:       hint,
 		ApplyLabel: "Apply",
-		Fields:     schema.Fields(s.Args),
+		Fields:     fields,
 		Choices:    schema.Choices(),
 	}, func(v map[string]string) error {
 		if m.run != nil || m.busy || m.editor.Source() != draft {
@@ -420,6 +470,15 @@ func (m *Model) footerActions() []screen.Action {
 	} else if m.inspectorOpen && m.inspect {
 		back = "Close"
 	}
+	if m.run != nil && !m.busy {
+		return []screen.Action{
+			{Key: 'p', Name: "P", Label: "Review", Enabled: m.run.Status == "waiting_review"},
+			{Key: 'd', Name: "D", Label: "Draft", Enabled: true},
+			{Key: tea.KeyEnter, Name: "Enter", Label: "Inspect", Enabled: hasNode},
+			{Key: 'h', Name: "H", Label: "History", Enabled: true},
+			{Key: tea.KeyEscape, Name: "Esc", Label: back, Enabled: true},
+		}
+	}
 	actions := []screen.Action{
 		{Key: tea.KeyF1, Name: "F1", Label: "Help", Short: "Help", Enabled: true},
 		{Key: 'a', Name: "A", Label: "Add node", Short: "Add", Enabled: edit},
@@ -429,6 +488,9 @@ func (m *Model) footerActions() []screen.Action {
 		{Key: 't', Mod: tea.ModCtrl, Name: "Ctrl+T", Label: "Inspector", Short: "Inspect", Enabled: hasNode},
 		{Key: 's', Mod: tea.ModCtrl, Name: "Ctrl+S", Label: "Save", Short: "Save", Enabled: edit},
 		{Key: tea.KeyEscape, Name: "Esc", Label: back, Short: back, Enabled: true},
+	}
+	if edit && m.selectedStep().Tool == "script_transform" {
+		actions[3] = screen.Action{Key: 'r', Mod: tea.ModCtrl, Name: "Ctrl+R", Label: "Test script", Short: "Test", Enabled: true}
 	}
 	if m.surface.Area.Width < 80 {
 		return []screen.Action{actions[0], actions[1], actions[5], actions[7]}

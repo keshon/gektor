@@ -59,7 +59,7 @@ func (m *Model) recipeSchedules() []store.Schedule {
 // Triggers start the recipe, not individual operations. These edges describe
 // that relationship without adding executable steps or dependencies to JSON.
 func (m *Model) buildGraph(old graph.Model) graph.Model {
-	g := m.editor.Graph(old)
+	g := m.editor.graphWithRegistry(old, m.registry)
 	if m.run != nil {
 		return g
 	}

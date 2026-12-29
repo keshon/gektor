@@ -26,11 +26,15 @@ func nonEmpty(s string) string {
 }
 func isMouseClick(msg tea.MouseMsg) bool { _, ok := msg.(tea.MouseClickMsg); return ok }
 func prettyToolArguments(text string) string {
+	var raw bytes.Buffer
+	if json.Indent(&raw, []byte(text), "", "  ") == nil {
+		return raw.String()
+	}
 	name, args, ok := strings.Cut(text, " ")
 	if !ok {
 		return text
 	}
-	var raw bytes.Buffer
+	raw.Reset()
 	if json.Indent(&raw, []byte(args), "", "  ") != nil {
 		return text
 	}

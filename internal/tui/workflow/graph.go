@@ -5,8 +5,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/internal/workflow/recipe"
 	"github.com/keshon/gektor/pkg/tui/components/graph"
+	"github.com/keshon/gektor/pkg/tui/components/schemaform"
 )
 
 func inputPort(c Connection) string {
@@ -47,7 +49,23 @@ func operationLabel(tool string) string {
 	case "run_program":
 		return "Run program"
 	case "workflow_call":
-		return "Workflow"
+		return "Call workflow"
+	case "workflow_join":
+		return "Join arrays"
+	case "workflow_wait":
+		return "Wait"
+	case "model_generate":
+		return "Generate with model"
+	case "http_request":
+		return "HTTP request"
+	case "artifact_import":
+		return "Import artifact"
+	case "ssh_exec":
+		return "Run over SSH"
+	case "ssh_upload":
+		return "Upload via SSH"
+	case "ssh_download":
+		return "Download via SSH"
 	}
 	label := strings.ReplaceAll(tool, "_", " ")
 	if label != "" {
@@ -57,14 +75,38 @@ func operationLabel(tool string) string {
 }
 
 func (e *Editor) Graph(old graph.Model) graph.Model {
+	return e.graphWithRegistry(old, nil)
+}
+
+func schemaPorts(registry *workflow.Registry, tool string, inputs map[string]string) {
+	if registry == nil {
+		return
+	}
+	node, err := registry.Node(tool)
+	if err != nil {
+		// Unknown operations still show the arguments saved in the draft.
+		return
+	}
+	for name := range schemaform.Parse(node.InputSchema).Properties {
+		if name != "code" {
+			key := "args/" + escapePointer(name)
+			inputs[key] = portLabel(key)
+		}
+	}
+}
+
+func (e *Editor) graphWithRegistry(old graph.Model, registry *workflow.Registry) graph.Model {
 	g := graph.Model{Selected: old.Selected, Pan: old.Pan}
 	links := e.Connections("")
 	for _, step := range e.Definition.Steps {
 		inputs, outputs := map[string]string{"@order": "after"}, map[string]string{"": "result", "@order": "then"}
+		schemaPorts(registry, step.Tool, inputs)
 		var walk func(json.RawMessage, string, int)
 		walk = func(raw json.RawMessage, path string, depth int) {
 			var object map[string]json.RawMessage
 			if depth < 2 && json.Unmarshal(raw, &object) == nil && len(object) > 0 && object["$step"] == nil && object["$input"] == nil {
+				// A populated object exposes its child fields instead of a duplicate parent.
+				delete(inputs, "args"+path)
 				keys := make([]string, 0, len(object))
 				for key := range object {
 					keys = append(keys, key)

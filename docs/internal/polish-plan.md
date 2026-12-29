@@ -33,7 +33,10 @@ first demonstrated obstacle and repeat the task before redesigning the canvas.
 **Verified baseline.** The bundled log report passed CLI validation and paused
 before `save`. Replacing the source log during review, approving in a new
 process and exporting `errors.md` produced exactly the two original error
-lines. Building this job by hand in the TUI is still untested.
+lines. A keyboard replay at 80x24 built the four steps from a blank
+canvas using a five-line synthetic log. It tested the script on the read
+result, approved the write and exported the two expected errors. Human
+discovery and the cross-interface round trip remain open.
 
 ## 2. Compare capabilities
 

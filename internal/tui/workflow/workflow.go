@@ -27,6 +27,7 @@ import (
 type Model struct {
 	permissionDialog, runsDialog, proposalDialog screen.DialogID
 	permissionRequests                           map[screen.DialogID]chan permission.Effect
+	addNode                                      nodePicker
 	runsTable                                    screen.TableID
 	proposalBefore                               string
 	proposalDraft                                workflow.Definition
@@ -65,6 +66,7 @@ type Model struct {
 	cancel                   context.CancelFunc
 	events                   chan tea.Msg
 	run                      *workflow.Run
+	sample                   *workflow.Run
 	runID                    string
 	schedules                []store.Schedule
 	scheduleStatus           []service.ScheduleInspection
