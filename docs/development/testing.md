@@ -20,6 +20,17 @@ dry eval probes. Its race tests use the same ten-minute per-package timeout as C
 The public TUI consumer check remains a separate CI check. If other builds are
 competing for resources, run the local check with `GOFLAGS=-p=3` in its environment.
 
+## Live web search
+
+The race tests and dry eval in `check` ignore inherited `GEKTOR_*` settings.
+Run live integrations separately with `go test`. The Brave diagnostic sends
+real requests and may hit rate limits. To run it from PowerShell in a child
+process with the opt-in scoped to that process, use
+
+```powershell
+cmd /c "set GEKTOR_WEB_LIVE=1&& go test ./internal/tools/web -run ^TestBraveLiveResolve$ -v -count=1"
+```
+
 ## Windows Python launcher
 
 With Python installed, run the following in a fresh PowerShell session to test

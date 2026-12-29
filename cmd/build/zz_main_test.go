@@ -25,3 +25,13 @@ func TestRunArguments(t *testing.T) {
 		t.Fatal("dist accepted unused arguments")
 	}
 }
+
+func TestCheckEnvironmentExcludesLiveSettings(t *testing.T) {
+	t.Setenv("GEKTOR_WEB_LIVE", "1")
+	t.Setenv("gektor_live_backend", "example")
+	t.Setenv("BUILD_TEST_VALUE", "GEKTOR_WEB_LIVE")
+	env := checkEnvironment()
+	if slices.Contains(env, "GEKTOR_WEB_LIVE=1") || slices.Contains(env, "gektor_live_backend=example") || !slices.Contains(env, "BUILD_TEST_VALUE=GEKTOR_WEB_LIVE") {
+		t.Fatal("check must isolate project settings and preserve unrelated variables")
+	}
+}

@@ -4,20 +4,21 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/httptransport"
 )
 
-// TestBraveLiveResolve is a manual diagnostic (skipped in short mode): it
+// TestBraveLiveResolve is a manual diagnostic (opt-in): it
 // fetches a real /go/v1 interstitial and prints what unwrapBraveLink
 // extracts. Run with:
 //
-//	go test ./internal/tools/web/ -run TestBraveLiveResolve -v -count=1
+//	GEKTOR_WEB_LIVE=1 go test ./internal/tools/web/ -run TestBraveLiveResolve -v -count=1
 func TestBraveLiveResolve(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live network test")
+	if testing.Short() || os.Getenv("GEKTOR_WEB_LIVE") != "1" {
+		t.Skip("set GEKTOR_WEB_LIVE=1 to contact Brave")
 	}
 	token := "AX8DeKJBNWFlaxhKyAHoOb9jJ_S-qRAYWc5idjKzgFm9RawyWUOyJnjF2RUywTWunfdACO5GAKUUcTdEEI-LiI71_oW-X0GHOJYBYZgJvlSKqvF-zr68BZobP0meUxl4YpBMVUyWbIuM9963J5vz1zF71tsNiLuxtGUwwNj3G88AUAa4PIyVPAVMW6L-tY9i0brpuh5suG0sCgOGloCIZYoALZWuBNSLc8Xpt9q0iE72FKrWxXF7nRIznhnfzQc"
 	wrapped := "https://search.brave.com/go/v1/" + token
@@ -46,8 +47,6 @@ func TestBraveLiveResolve(t *testing.T) {
 		t.Fatalf("searchBrave failed: %v", err)
 	}
 	for i, r := range results {
-		changed := len(r.URL) > 0 && r.URL != "https://search.brave.com/go/v1/"+r.URL[len("https://search.brave.com/go/v1/"):]
 		fmt.Printf("RESULT[%d]: url=%s resolved=%v\n", i, r.URL, !strings.HasPrefix(r.URL, "https://search.brave.com/go/"))
-		_ = changed
 	}
 }

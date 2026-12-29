@@ -107,7 +107,7 @@ func run(ctx context.Context, args []string) error {
 		return distribution(ctx, root)
 	case "test":
 		testArgs := append([]string{"./cmd/...", "./internal/..."}, args...)
-		return tests(ctx, testArgs...)
+		return tests(ctx, os.Environ(), testArgs...)
 	case "vet":
 		vetArgs := append([]string{"vet", "./cmd/...", "./internal/..."}, args...)
 		return command(ctx, nil, "go", vetArgs...)
@@ -205,14 +205,21 @@ func command(ctx context.Context, env []string, name string, args ...string) err
 	return nil
 }
 
-func tests(ctx context.Context, args ...string) error {
+// Keep opt-in integrations and personal settings out of the local check.
+func checkEnvironment() []string {
+	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		return strings.HasPrefix(strings.ToUpper(key), "GEKTOR_")
+	})
+}
+
+func tests(ctx context.Context, env []string, args ...string) error {
 	directory, err := os.MkdirTemp("", "gektor-build-tests-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(directory) }() // Test state is disposable.
 
-	env := os.Environ()
 	for _, key := range []string{"GOPATH", "GOCACHE"} {
 		cmd := exec.CommandContext(ctx, "go", "env", key)
 		value, queryErr := cmd.Output()
@@ -270,12 +277,13 @@ func check(ctx context.Context) error {
 		return err
 	}
 	fmt.Println("[4/5] Race tests, including convention checks (requires a C compiler)")
-	err = tests(ctx, "-race", "./...", "-count=1", "-timeout=10m")
+	env := checkEnvironment()
+	err = tests(ctx, env, "-race", "./...", "-count=1", "-timeout=10m")
 	if err != nil {
 		return err
 	}
 	fmt.Println("[5/5] Project check: dry eval probes")
-	err = command(ctx, nil, "go", "run", "./cmd/eval", "-dry")
+	err = command(ctx, env, "go", "run", "./cmd/eval", "-dry")
 	if err != nil {
 		return err
 	}
