@@ -138,6 +138,7 @@ func loadWorkflowModel(ctx context.Context, ws *workspace.Workspace, path string
 		KeyMode:          profile.Provider.KeyMode,
 		ReasoningEffort:  profile.Generation.ReasoningEffort,
 		ReasoningSummary: profile.Generation.ReasoningSummary,
+		Sampling:         profile.SamplingOverrides(),
 	}
 	client, err := NewBackend(ctx, options)
 	if err != nil {

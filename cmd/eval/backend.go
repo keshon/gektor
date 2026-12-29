@@ -131,11 +131,7 @@ func loadSampling(path, kind string) (*llm.Sampling, error) {
 		return nil, fmt.Errorf("-sampling-profile requires a llama profile and backend")
 	}
 
-	sampling := profile.Generation.Sampling
-	if profile.Generation.Temperature > 0 {
-		sampling.Temperature = &profile.Generation.Temperature
-	}
-	return &sampling, nil
+	return profile.SamplingOverrides(), nil
 }
 
 func connectBackend(ctx context.Context, kind, baseURL, model, apiKey, apiKeyEnv string, sampling *llm.Sampling) (*app.Backend, error) {

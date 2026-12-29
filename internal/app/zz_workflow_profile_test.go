@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
@@ -144,5 +146,71 @@ func TestWorkflowModelLoadsProfileOnExecutionAndPreservesLimits(t *testing.T) {
 	_, err = node.Execute(t.Context(), args)
 	if err == nil || !strings.Contains(err.Error(), "profile too large") || len(requests) != 0 {
 		t.Fatal("oversized profile reached the backend", err)
+	}
+}
+
+func TestLlamaServerDefaultsAndWorkflowOverrides(t *testing.T) {
+	requests := make(chan map[string]json.RawMessage, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"model_path":"local","default_generation_settings":{"n_ctx":8192}}`)
+			return
+		}
+		var body map[string]json.RawMessage
+		err := json.NewDecoder(r.Body).Decode(&body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		requests <- body
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	defer server.Close()
+
+	ctx := t.Context()
+	backend, err := NewBackend(ctx, BackendOptions{Kind: "llama", URL: server.URL, Model: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "hello"}}}
+	_, err = backend.Chat(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 {
+		t.Fatalf("expected one chat request, got %d", len(requests))
+	}
+	body := <-requests
+	for _, key := range []string{"temperature", "top_p", "top_k", "min_p", "repeat_penalty", "repeat_last_n", "presence_penalty", "seed", "thinking_budget_tokens"} {
+		if _, found := body[key]; found {
+			t.Errorf("unexpected default %s", key)
+		}
+	}
+
+	root := t.TempDir()
+	ws, err := workspace.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	data := fmt.Sprintf(`{"version":1,"provider":{"kind":"llama","url":%q,"model":"local"},"generation":{"max_tokens":512,"sampling":{"temperature":0,"top_k":17}}}`, server.URL)
+	err = os.WriteFile(filepath.Join(root, "model.json"), []byte(data), 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := loadWorkflowModel(ctx, ws, "model.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Client.Chat(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 {
+		t.Fatalf("expected one chat request, got %d", len(requests))
+	}
+	body = <-requests
+	if string(body["temperature"]) != "0" || string(body["top_k"]) != "17" || body["top_p"] != nil {
+		t.Fatalf("unexpected workflow sampling: %s", body)
 	}
 }

@@ -44,3 +44,18 @@ func TestLlamaSamplingBounds(t *testing.T) {
 		t.Fatal("failed to clear llama settings on provider change", err)
 	}
 }
+
+func TestSamplingOverridePrecedence(t *testing.T) {
+	p := DefaultProfile()
+	p.Provider.Kind = "llama"
+	p.Generation.Sampling.Temperature = new(float64)
+	p.Generation.Temperature = 0.8
+	overrides := p.SamplingOverrides()
+	if *overrides.Temperature != 0.8 || *p.Generation.Sampling.Temperature != 0 {
+		t.Fatal("launch temperature must take priority without editing the saved sampling settings")
+	}
+	p.Provider.Kind = "openai"
+	if p.SamplingOverrides() != nil {
+		t.Fatal("llama fields leaked into another backend")
+	}
+}

@@ -6,14 +6,18 @@ Use them to compare models and catch regressions in tool use.
 ## Comparing repeated runs
 
 ```sh
-go run ./cmd/eval -suite repeat -runs 3 -jobs 1 -stable-workspace -sampling-profile profiles/llama-repeatable.json -tool-profile coding -max-tokens 4096 -require-model Qwen4-35B-A3B
+go run ./cmd/eval -suite repeat -runs 3 -jobs 1 -stable-workspace -max-tokens 8192 -require-model Qwen4-35B-A3B
 ```
 
 The suite covers search and edit, overflow recovery and selective undo.
-Change the model check for other servers. Try `profiles/llama-direct.json`
-to measure the cost of thinking. The profile supplies only llama sampling
-and temperature. Set the endpoint, model, tools and response limit separately.
-Without the profile flag, eval keeps its usual sampling defaults.
+Change the model check for other servers. By default, llama.cpp supplies
+sampling settings and eval uses the normal tool catalog. Older eval runs
+used fixed sampler overrides, so record the server settings when comparing runs.
+
+For controlled experiments add `-sampling-profile eval/profiles/llama-repeatable.json`.
+Try `eval/profiles/llama-direct.json` to request the same settings with thinking
+disabled. The profile supplies only llama sampling and temperature. Set the
+endpoint, model, tools and response limit separately.
 
 `-stable-workspace` requires one job. Each attempt starts with fresh files
 at the same path within this invocation. Separate invocations get different

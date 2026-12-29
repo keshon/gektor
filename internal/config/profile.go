@@ -41,6 +41,20 @@ type Generation struct {
 	Sampling         llm.Sampling `json:"sampling,omitzero"`
 }
 
+// SamplingOverrides resolves the llama fields shared by agents, workflows and eval.
+// A positive launch temperature takes precedence over an explicit sampler value.
+func (p Profile) SamplingOverrides() *llm.Sampling {
+	if p.Provider.Kind != "llama" {
+		return nil
+	}
+	sampling := p.Generation.Sampling
+	if p.Generation.Temperature > 0 {
+		temperature := p.Generation.Temperature
+		sampling.Temperature = &temperature
+	}
+	return &sampling
+}
+
 // DefaultProfile is the first-run setup; no file needs to be installed.
 func DefaultProfile() Profile {
 	descriptor := providers.Default()

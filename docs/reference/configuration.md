@@ -238,9 +238,12 @@ Set the nested temperature to zero for greedy decoding. Seeds range from
 0 to 4294967294. A zero thinking budget also requests `enable_thinking=false`.
 Positive budgets depend on server and template support.
 
-Use `profiles/llama-repeatable.json` for repeated trials or
-`profiles/llama-direct.json` to try the same settings with thinking disabled.
-Both target port 9931 and limit each response to 4096 tokens.
+In the TUI, clear a llama sampling field to inherit the server setting.
+Entering `0` for Temperature explicitly requests greedy decoding.
+Switching models on the same server requires no profile change.
+See [repeated eval runs](../../eval/README.md#comparing-repeated-runs)
+for optional test profiles.
+
 A `context_limit` of `0` selects Auto. `identity` sets the persona:
 `user_name`, `share_user_name`, `system_prompt`, `post_history`, `name`,
 `user_persona` and `prompt_preset`.

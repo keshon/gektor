@@ -156,6 +156,10 @@ func NewBackend(ctx context.Context, o BackendOptions) (*Backend, error) {
 			return nil, err
 		}
 		c.Sampling = o.Sampling
+		// An empty llama profile inherits the server's samplers in every entry point.
+		if o.Kind == "llama" && c.Sampling == nil {
+			c.Sampling = &llm.Sampling{}
+		}
 
 		key, err := backendAPIKey(d, o)
 		if err != nil {
