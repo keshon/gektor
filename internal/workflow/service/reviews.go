@@ -47,13 +47,7 @@ func (s Service) Review(ctx context.Context, id, step string, approve bool) (Res
 		return Result{}, err
 	}
 	execute := func(ctx context.Context) (Result, error) {
-		save := func(record workflow.Run, path ...int) error {
-			err := w.Save(record, path...)
-			if err != nil {
-				return &persistenceError{err}
-			}
-			return nil
-		}
+		save := s.checkpoint(w)
 		var runErr error
 		if approve {
 			if r.Approved == nil {

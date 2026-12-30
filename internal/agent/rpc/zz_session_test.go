@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/permission"
 )
 
 func requestResult(t *testing.T, cfg Config, method string, params any) map[string]any {
@@ -123,4 +124,50 @@ func TestLiveQueueTargetsOnlyCurrentRun(t *testing.T) {
 			t.Fatal(m)
 		}
 	}
+}
+
+func TestWorkflowRPCPlanAndCancellation(t *testing.T) {
+	cfg := testServerConfig(t, &hangForever{})
+	cfg.Workflow = func(ctx context.Context, method string, raw json.RawMessage, gate permission.Gate, emit func(string, map[string]any)) (any, error) {
+		if method == "workflow.runs" {
+			return []string{}, nil
+		}
+		emit("workflow_run", map[string]any{"workflow_run_id": "stored"})
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	cfg.Run.Plan = true
+	if got := requestResult(t, cfg, "workflow.runs", nil); got["error"] != nil {
+		t.Fatal(got)
+	}
+	for _, method := range []string{"workflow.run", "workflow.review", "workflow.test_step", "workflow.test"} {
+		if got := requestResult(t, cfg, method, nil); got["error"] == nil {
+			t.Fatal(got)
+		}
+	}
+	cfg.Run.Plan = false
+	in, w := io.Pipe()
+	out := &outLines{ch: make(chan string, 256)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, cfg, in, out) }()
+	defer func() { cancel(); w.Close(); <-done }()
+	if _, err := fmt.Fprintln(w, `{"id":1,"method":"workflow.run","params":{}}`); err != nil {
+		t.Fatal(err)
+	}
+	event := out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["event"] == "workflow_run" })
+	if event["workflow_run_id"] != "stored" {
+		t.Fatal(event)
+	}
+	for i, method := range []string{"input.submit", "run", "cancel"} {
+		id := i + 2
+		if _, err := fmt.Fprintf(w, `{"id":%d,"method":%q,"params":{"run_id":%q,"text":"wrong","task":"other"}}`+"\n", id, method, event["run_id"]); err != nil {
+			t.Fatal(err)
+		}
+		reply := out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(id) })
+		if (reply["error"] == nil) != (method == "cancel") {
+			t.Fatal(reply)
+		}
+	}
+	out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(1) && m["error"] != nil })
 }

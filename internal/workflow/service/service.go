@@ -26,6 +26,7 @@ type Service struct {
 	ScheduleID        string
 	ScheduledFor      *time.Time
 	OnRun             func(string) error
+	OnStep            func(runID, stepID, status string)
 	WS                *workspace.Workspace
 	StoreDir          string
 	ValidateOnly      bool
@@ -74,6 +75,11 @@ func (s Service) ValidateSavedDraft(ctx context.Context, path string) (Result, e
 
 // Run loads an authorized recipe and runs or validates it with typed inputs.
 func (t Service) Run(ctx context.Context, path string, inputs map[string]json.RawMessage) (Result, error) {
+	return t.RunDraft(ctx, path, nil, inputs)
+}
+
+// RunDraft freezes editor bytes or reads the saved recipe when source is nil.
+func (t Service) RunDraft(ctx context.Context, path string, source []byte, inputs map[string]json.RawMessage) (Result, error) {
 	if path == "" {
 		return Result{}, fmt.Errorf("recipe_path must not be empty")
 	}
@@ -98,7 +104,7 @@ func (t Service) Run(ctx context.Context, path string, inputs map[string]json.Ra
 		return Result{}, fmt.Errorf("workflow authorization or workspace unavailable")
 	}
 
-	source, err := t.SnapshotRecipe(ctx, path)
+	source, err = t.freezeSource(ctx, path, source)
 	if err != nil {
 		return Result{}, err
 	}
@@ -147,6 +153,27 @@ func (t Service) readSource(ctx context.Context, path, kind string, limit int64)
 	}
 
 	return source, nil
+}
+
+// Publish root step transitions only after the store has accepted the checkpoint.
+func (s Service) checkpoint(w *store.RunWriter) func(workflow.Run, ...int) error {
+	last := map[string]string{}
+	return func(r workflow.Run, path ...int) error {
+		if err := w.Save(r, path...); err != nil {
+			return &persistenceError{err}
+		}
+		if s.OnStep == nil {
+			return nil
+		}
+		for _, step := range r.Steps {
+			if step.ID == "@outputs" || last[step.ID] == step.Status {
+				continue
+			}
+			last[step.ID] = step.Status
+			s.OnStep(w.ID(), step.ID, step.Status)
+		}
+		return nil
+	}
 }
 
 // RunSource executes the exact saved bytes, including queued snapshots.
@@ -228,17 +255,14 @@ func (t Service) RunSource(ctx context.Context, source []byte, path string, inpu
 		}
 	}
 
+	checkpoint := t.checkpoint(w)
 	save := func(r workflow.Run, indexes ...int) error {
 		r.ScheduleID, r.ScheduledFor = t.ScheduleID, t.ScheduledFor
 		r.RecipePath = path
 		r.RecipeSHA256 = digest
 		r.RecipeSource = string(source)
 
-		err := w.Save(r, indexes...)
-		if err != nil {
-			return &persistenceError{err}
-		}
-		return nil
+		return checkpoint(r, indexes...)
 	}
 	h.artifacts = w.Artifacts
 	r, err := engine.RunWithInputs(ctx, d, inputs, h, save)

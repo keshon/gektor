@@ -23,6 +23,13 @@ type recipeBundle struct {
 	Recipes map[string]json.RawMessage `json:"recipes"`
 }
 
+func (s Service) freezeSource(ctx context.Context, path string, source []byte) ([]byte, error) {
+	if source == nil {
+		return s.SnapshotRecipe(ctx, path)
+	}
+	return s.FreezeRecipe(ctx, source, path)
+}
+
 // SnapshotRecipe freezes the dependency closure at submission, not worker start.
 // Snapshot remains the ordinary file reader used for inputs and schema files.
 func (s Service) SnapshotRecipe(ctx context.Context, path string) ([]byte, error) {

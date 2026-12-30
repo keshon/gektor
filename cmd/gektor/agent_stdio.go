@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/rpc"
 	"github.com/keshon/gektor/internal/agent/runner"
+	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/permission"
 	"github.com/keshon/gektor/internal/userdirs"
 )
@@ -19,9 +21,23 @@ func rpcConfiguration(o resolvedLaunch, cfg runner.Config) rpc.Config {
 	return rpc.Config{
 		Run:            cfg,
 		WorkflowSchema: workflowSchema,
-		ValidateDraft:  validateWorkflowDraft,
-		Directory:      userdirs.Sub("tasks"),
-		Sessions:       userdirs.Sub("sessions"),
+		Workflow: func(ctx context.Context, method string, raw json.RawMessage, gate permission.Gate, emit func(string, map[string]any)) (any, error) {
+			s, err := app.NewWorkflow(cfg.Env.WS, cfg.Env.WorkflowDir, cfg.Env.Policy, gate)
+			if err != nil {
+				return nil, err
+			}
+			s.OnRun = func(id string) error {
+				emit("workflow_run", map[string]any{"workflow_run_id": id})
+				return ctx.Err()
+			}
+			s.OnStep = func(id, step, status string) {
+				emit("workflow_step", map[string]any{"workflow_run_id": id, "step_id": step, "status": status})
+			}
+			return workflowRequest(ctx, s, method, raw)
+		},
+		ValidateDraft: validateWorkflowDraft,
+		Directory:     userdirs.Sub("tasks"),
+		Sessions:      userdirs.Sub("sessions"),
 		Permission: func(answer agent.Suspender) permission.Gate {
 			return permission.LogGate(o.auditPath, "serve", permissionGateContext(o.yes, answer, cfg.Env.WS))
 		},

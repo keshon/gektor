@@ -169,7 +169,7 @@ func (r *activeRun) input(req request) (any, error) {
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		return nil, err
 	}
-	if r == nil || p.RunID != r.id {
+	if r == nil || r.session == nil || p.RunID != r.id {
 		return nil, fmt.Errorf("run is no longer active")
 	}
 	var err error

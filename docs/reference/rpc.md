@@ -97,7 +97,69 @@ or `fixture:true` for contracts. Validate takes the unsaved recipe object and
 returns `valid` plus diagnostics on failure. Use `step_id` and `pointer` when
 present to highlight a field. This is the root-only `workflow validate -draft`
 check. It neither writes files nor runs steps. Keep canvas positions and groups
-outside the recipe. Use the [workflow CLI](cli.md) for execution and review.
+outside the recipe.
+
+### Workflow execution and history
+
+```json
+{"id":16,"method":"workflow.run","params":{"recipe_path":"numbers.json","inputs":{"numbers":[2,3,5]}}}
+{"id":17,"method":"workflow.runs"}
+{"id":18,"method":"workflow.inspect","params":{"run_id":"W","view":"step","step_id":"double"}}
+{"id":19,"method":"workflow.review","params":{"run_id":"W","step_id":"double","decision":"approve"}}
+```
+
+- `workflow.run` reads a saved recipe. Add a `recipe` object to execute an
+  unsaved draft at that logical workspace path without replacing the file.
+  Both paths enforce permissions and freeze the recipe and its children.
+- `workflow.runs` returns the workspace's run summaries. Pass a summary's
+  `id` to `workflow.inspect` as `run_id`. Views are `summary` (default),
+  `steps`, `step`, `attempts`, `invocations` and `full`. Use `step_id` for
+  step or attempts, `pointer` for summary or step, and `offset` and `limit`
+  for invocations. See [inspection](cli.md) for size limits.
+- A `waiting_review` result ends the RPC request. Show the stored step and
+  submit an explicit operator decision, `approve` or `reject`. Approval resumes
+  the frozen run, even after a process restart. A permission gate during
+  execution still requires a separate `respond`.
+
+Each execution, review, history or test request occupies the same single
+active slot as Agent. Wait for its response before sending another one.
+Plan mode allows history and inspection, but blocks execution, tests and review.
+
+| Event | Desktop action |
+| --- | --- |
+| `workflow_start` | Keep its temporary `run_id` for `cancel` and `respond`. |
+| `workflow_run` | Save `workflow_run_id` when a new persistent run starts, even if execution later fails. |
+| `workflow_step` | Update a root node by `step_id` and `status` after a saved checkpoint. Review can re-emit the initial state. |
+
+Use the **persistent** ID (`workflow_run_id` in events, `run_id` in the
+execution result) for history and review. Use the **temporary** ID only
+for controls on the active request.
+
+### Test Step and Pin
+
+```json
+{"id":20,"method":"workflow.test","params":{"recipe_path":"feed.json","fixture_path":"success.json"}}
+{"id":21,"method":"workflow.test_step","params":{"recipe_path":"feed.json","step_id":"format","pins":{"fetch":{"status_code":200,"headers":{},"body":"ok"}}}}
+```
+
+Both methods accept an optional unsaved `recipe` and run in memory.
+`workflow.test` checks the whole [fixture](recipes.md), including expectations
+and unused responses. `workflow.test_step` previews one root step and its
+dependencies. Send `inputs` or an inline `fixture` containing its own inputs.
+Preview uses the fixture's calls without checking whole-run expectations.
+External operations need a matching response or a pin. Pure steps execute
+locally under their normal permissions.
+
+A pin maps a root step ID to literal JSON output. It replaces that step
+and cuts off its upstream execution. The client owns pins. Remove a key
+to unpin. Real runs reject pins. The recipe and children must still compile,
+and required recipe inputs must be supplied. Unpinned reviews and durable
+waits in the selected branch require a real run.
+
+The preview returns overall `status`, step summaries in `steps`, the target's
+resolved `input` and `output` when available, and the IDs actually `pinned`.
+Check the target's own status and `skip_reason` before offering to pin it.
+A completed graph can contain skipped steps.
 
 ### Answer a gate
 

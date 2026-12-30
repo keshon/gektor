@@ -136,33 +136,7 @@ func (s Service) test(ctx context.Context, path string, raw, source []byte) (Fix
 		return report, err
 	}
 
-	if source == nil {
-		source, err = s.SnapshotRecipe(ctx, path)
-	} else {
-		source, err = s.FreezeRecipe(ctx, source, path)
-	}
-	if err != nil {
-		return report, err
-	}
-	validation := &handler{registry: s.Registry, templates: true, scope: fixtureScope, authorize: s.authorizeNode}
-	definition, _, err := s.compile(ctx, source, path, validation)
-	if err != nil {
-		return report, err
-	}
-
-	err = fixtureControls(definition)
-	if err != nil {
-		return report, err
-	}
-
-	h := &fixtureHandler{
-		validation: validation,
-		session:    session,
-	}
-
-	// The engine still checkpoints its ordering; this mode has no durable run or jobs.
-	checkpoint := func(workflow.Run, ...int) error { return ctx.Err() }
-	run, runErr := engine.RunWithInputs(ctx, definition, session.Inputs, h, checkpoint)
+	run, runErr := s.runFixture(ctx, path, source, session, "", nil)
 	report.Status, report.Outputs = run.Status, DeclaredOutputs(run)
 	if runErr != nil && workflow.OperationFailure(runErr) == nil {
 		return report, runErr
@@ -174,6 +148,31 @@ func (s Service) test(ctx context.Context, path string, raw, source []byte) (Fix
 	}
 	report.Passed = true
 	return report, nil
+}
+
+func (s Service) runFixture(ctx context.Context, path string, source []byte, session *fixture.Session, target string, pins map[string]json.RawMessage) (workflow.Run, error) {
+	source, err := s.freezeSource(ctx, path, source)
+	if err != nil {
+		return workflow.Run{}, err
+	}
+	validation := &handler{registry: s.Registry, templates: true, scope: fixtureScope, authorize: s.authorizeNode}
+	definition, _, err := s.compile(ctx, source, path, validation)
+	if err != nil {
+		return workflow.Run{}, err
+	}
+	if target != "" {
+		definition.Steps, err = s.previewSteps(definition.Steps, target, pins)
+		if err != nil {
+			return workflow.Run{}, err
+		}
+		definition.Outputs = nil
+	}
+	if err = fixtureControls(definition); err != nil {
+		return workflow.Run{}, err
+	}
+	h := &fixtureHandler{validation: validation, session: session, pins: pins}
+	checkpoint := func(workflow.Run, ...int) error { return ctx.Err() }
+	return engine.RunWithInputs(ctx, definition, session.Inputs, h, checkpoint)
 }
 
 func fixtureControls(definition workflow.Definition) error {
@@ -194,11 +193,15 @@ func fixtureControls(definition workflow.Definition) error {
 type fixtureHandler struct {
 	validation *handler
 	session    *fixture.Session
+	pins       map[string]json.RawMessage
 }
 
 func (h *fixtureHandler) Validate(step workflow.Step) error { return h.validation.Validate(step) }
 
 func (h *fixtureHandler) Run(ctx context.Context, step workflow.Step) (string, error) {
+	if value, ok := h.pins[step.ID]; ok && step.Tool == "workflow_value" {
+		return string(value), nil
+	}
 	if fixture.Pure(step.Tool) {
 		return h.validation.Run(ctx, step)
 	}

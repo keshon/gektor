@@ -34,6 +34,7 @@ type Config struct {
 	Directory      string
 	Sessions       string
 	Permission     func(agent.Suspender) permission.Gate
+	Workflow       func(context.Context, string, json.RawMessage, permission.Gate, func(string, map[string]any)) (any, error)
 	WorkflowSchema func(context.Context, json.RawMessage) (json.RawMessage, error)
 	ValidateDraft  func(json.RawMessage) (any, error)
 }
@@ -172,19 +173,14 @@ readLoop:
 		case "input.submit", "input.list", "input.edit", "input.remove", "input.steering":
 			result, err := run.input(req)
 			respond(req.ID, result, err)
-		case "run", "session.resume", "session.fork":
-			var params runParams
-			if err := json.Unmarshal(req.Params, &params); err != nil {
-				respond(req.ID, nil, fmt.Errorf("bad run params: %w", err))
-				continue
-			}
-
+		case "run", "session.resume", "session.fork",
+			"workflow.run", "workflow.review", "workflow.runs", "workflow.inspect", "workflow.test_step", "workflow.test":
 			if run != nil {
 				respond(req.ID, nil, fmt.Errorf("run already in progress"))
 				continue
 			}
 
-			run, err := d.prepare(req.Method, params, hub, emitter)
+			run, err := d.prepare(req, hub, emitter)
 			if err != nil {
 				respond(req.ID, nil, err)
 				continue
@@ -194,15 +190,19 @@ readLoop:
 			runMu.Lock()
 			active = run
 			runMu.Unlock()
-			emitter.Emit("run_start", map[string]any{"task": params.Task, "session_id": run.sessionID, "run_id": run.id})
+			if run.session != nil {
+				emitter.Emit("run_start", map[string]any{"task": run.task, "session_id": run.sessionID, "run_id": run.id})
+			} else {
+				emitter.Emit("workflow_start", map[string]any{"method": req.Method, "run_id": run.id})
+			}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				defer cancelFn()
-				answer, err := run.execute(runCtx)
+				result, err := run.execute(runCtx)
 				runMu.Lock()
 				active = nil
-				respond(req.ID, map[string]any{"answer": answer, "session_id": run.sessionID, "run_id": run.id}, err)
+				respond(req.ID, result, err)
 				runMu.Unlock()
 			}()
 		case "respond":
@@ -282,13 +282,44 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 }
 
 type activeRun struct {
-	id, sessionID string
-	session       *runner.Session
-	execute       func(context.Context) (string, error)
-	cancel        context.CancelFunc
+	id, sessionID, task string
+	session             *runner.Session
+	execute             func(context.Context) (any, error)
+	cancel              context.CancelFunc
 }
 
-func (d Config) prepare(method string, p runParams, hub *runner.GateHub, emitter *events.Emitter) (*activeRun, error) {
+func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitter) (*activeRun, error) {
+	method := req.Method
+	if strings.HasPrefix(method, "workflow.") {
+		if d.Workflow == nil {
+			return nil, fmt.Errorf("workflow service unavailable")
+		}
+		if d.Run.Plan && method != "workflow.runs" && method != "workflow.inspect" {
+			return nil, fmt.Errorf("plan mode only permits workflow inspection")
+		}
+		run := &activeRun{id: rand.Text()}
+		run.execute = func(ctx context.Context) (any, error) {
+			if d.Run.Env.RunTimeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, d.Run.Env.RunTimeout)
+				defer cancel()
+			}
+			var gate permission.Gate
+			if d.Permission != nil {
+				gate = d.Permission(hub.Suspender())
+			}
+			return d.Workflow(ctx, method, req.Params, gate, func(name string, fields map[string]any) {
+				fields["run_id"] = run.id
+				emitter.Emit(name, fields)
+			})
+		}
+		return run, nil
+	}
+	var p runParams
+	if err := json.Unmarshal(req.Params, &p); err != nil {
+		return nil, fmt.Errorf("bad run params: %w", err)
+	}
+
 	cfg := d.Run
 	cfg.Task = p.Task
 	cfg.Images = nil
@@ -339,15 +370,19 @@ func (d Config) prepare(method string, p runParams, hub *runner.GateHub, emitter
 	if err != nil {
 		return nil, err
 	}
-	run := &activeRun{id: rand.Text(), sessionID: p.SessionID, session: session, execute: session.Run}
-	if method == "session.resume" {
-		run.execute = func(ctx context.Context) (string, error) {
-			return session.Resume(ctx, saved.History, p.Task, cfg.Images...)
+	run := &activeRun{id: rand.Text(), sessionID: p.SessionID, task: p.Task, session: session}
+	run.execute = func(ctx context.Context) (any, error) {
+		var answer string
+		var err error
+		switch method {
+		case "session.resume":
+			answer, err = session.Resume(ctx, saved.History, p.Task, cfg.Images...)
+		case "session.fork":
+			answer, err = session.Continue(ctx, saved.History, p.Task, cfg.Images...)
+		default:
+			answer, err = session.Run(ctx)
 		}
-	} else if method == "session.fork" {
-		run.execute = func(ctx context.Context) (string, error) {
-			return session.Continue(ctx, saved.History, p.Task, cfg.Images...)
-		}
+		return map[string]any{"answer": answer, "session_id": run.sessionID, "run_id": run.id}, err
 	}
 	return run, nil
 }
