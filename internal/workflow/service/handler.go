@@ -127,8 +127,11 @@ func (h *handler) Validate(s workflow.Step) error {
 			}
 		}
 
+		// A literal list can contain known arguments alongside output references.
 		if h.templates && recipe.HasOutputReferences(s.ForEach) {
-			return nil
+			if s.Tool == "workflow_call" || !strings.HasPrefix(strings.TrimSpace(string(s.ForEach)), "[") {
+				return nil
+			}
 		}
 
 		var items []json.RawMessage
@@ -169,6 +172,10 @@ func (h *handler) Validate(s workflow.Step) error {
 	if h.templates {
 		if n.ValidateTemplate != nil {
 			if err := n.ValidateTemplate(s.Args); err != nil {
+				var located *workflow.StepError
+				if errors.As(err, &located) {
+					return &workflow.StepError{StepID: s.ID, Pointer: located.Pointer, Err: located.Err}
+				}
 				return err
 			}
 		}

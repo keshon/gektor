@@ -144,7 +144,7 @@ func (t Service) RunSource(ctx context.Context, source []byte, path string, inpu
 			Valid:        true,
 			RecipePath:   path,
 			RecipeSHA256: digest,
-			Scope:        "structure, inputs and argument templates; output-dependent values, permissions, record schemas and image compatibility checked during execution",
+			Scope:        "structure, inputs, argument templates and literal JavaScript syntax; output-dependent values, permissions, record schemas and image compatibility checked during execution",
 		}, nil
 	}
 

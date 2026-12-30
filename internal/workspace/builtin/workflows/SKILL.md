@@ -25,9 +25,10 @@ network, environment or module access. Python and Node.js are not needed.
 use `input` as the array: `return ['start'].concat(input);`. `input.labels` only
 applies when `args.input` is an object containing a `labels` field.
 
-For validation only, stop after `workflow_validate`. Never run a recipe to
-test a script. If sample execution is authorized, use `workflow_test_script`
-with `code` and literal `input`. Node names are not Agent tools.
+For validation only, stop after `workflow_validate`. Literal JavaScript is
+parsed without running it. Only normal Agent sessions can use
+`workflow_test_script` with `code` and literal `input` when sample execution
+is authorized. Draft roles cannot execute scripts. Node names are not Agent tools.
 
 Set `review: true` on a step for operator approval before it runs. A callback
 waits for an external event. For exclusive branches, keep output references

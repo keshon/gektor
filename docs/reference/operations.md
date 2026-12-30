@@ -224,6 +224,8 @@ They read that saved workspace file, up to
 creating a run. The same `script_transform` permission applies as in the editor.
 
 Validation checks structure, supported operations, argument schemas, IDs and path scope.
+It parses literal JavaScript without executing it. Code supplied by a previous
+step is checked at runtime. Use a sample to test the result.
 It does not predict whether future input files exist or encoding will succeed.
 
 The catalog includes these five image operations, `record_read`, `record_write`,

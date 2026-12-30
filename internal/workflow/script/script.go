@@ -7,11 +7,25 @@ import (
 	"fmt"
 
 	"github.com/dop251/goja"
+	"github.com/dop251/goja/parser"
 )
 
 type Request struct {
 	Code  string          `json:"code"`
 	Input json.RawMessage `json:"input"`
+}
+
+func program(code string) string {
+	return `JSON.stringify((function(input){"use strict";` + code + `})(input))`
+}
+
+// CheckSyntax parses the worker source without evaluating expressions or loading source maps.
+func CheckSyntax(code string) error {
+	_, err := goja.Parse("", program(code), parser.WithDisableSourceMaps)
+	if err != nil {
+		return fmt.Errorf("javascript: %w", err)
+	}
+	return nil
 }
 
 func Evaluate(ctx context.Context, r Request) (json.RawMessage, error) {
@@ -20,6 +34,7 @@ func Evaluate(ctx context.Context, r Request) (json.RawMessage, error) {
 	}
 
 	vm := goja.New()
+	vm.SetParserOptions(parser.WithDisableSourceMaps)
 	vm.SetMaxCallStackSize(128)
 	stop := context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })
 	defer stop()
@@ -37,7 +52,7 @@ func Evaluate(ctx context.Context, r Request) (json.RawMessage, error) {
 		return nil, err
 	}
 
-	value, err := vm.RunString(`JSON.stringify((function(input){"use strict";` + r.Code + `})(input))`)
+	value, err := vm.RunString(program(r.Code))
 	if err != nil {
 		return nil, fmt.Errorf("javascript: %w", err)
 	}

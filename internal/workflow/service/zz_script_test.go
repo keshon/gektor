@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/workflow"
 	scriptnode "github.com/keshon/gektor/internal/workflow/nodes/script"
 	"github.com/keshon/gektor/internal/workflow/script"
 	"github.com/keshon/gektor/internal/workflow/service"
+	"github.com/keshon/gektor/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -25,6 +27,59 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+func TestScriptOperatorSize(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	registry, err := workflow.NewRegistry(scriptnode.Definition())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := service.Service{
+		WS: ws, Registry: registry, StoreDir: t.TempDir(),
+		AuthorizeResource: func(context.Context, string, string, json.RawMessage) error { return nil },
+	}
+	// The snapshot and worker would exceed their limits if each < took six bytes.
+	raw := []byte(`{"version":4,"name":"Size","steps":[{"id":"js","tool":"script_transform","node_version":1,"args":{"code":"return '` + strings.Repeat("<", 24000) + `'.length;","input":0}}]}`)
+	out, err := s.RunSource(t.Context(), raw, "size.json", nil)
+	if err != nil || out.Status != "completed" {
+		t.Fatalf("run status %q: %v", out.Status, err)
+	}
+}
+
+func TestScriptSyntax(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	registry, err := workflow.NewRegistry(scriptnode.Definition())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := service.Service{WS: ws, Registry: registry, ValidateOnly: true}
+	for _, tc := range []struct{ fields, pointer string }{
+		{`"args":{"code":"throw new Error();","input":0}`, ""},
+		{`"args":{"code":{"$step":"prev"},"input":0}`, ""},
+		{`"args":{"code":"return (","input":{"$step":"prev"}}`, "/args/code"},
+		{`"args":{},"for_each":[{"code":"return 1","input":0},{"code":"return (","input":{"$step":"prev"}}]`, "/for_each/1/code"},
+		{`"args":{"code":"return 'a\nb';","input":0}`, "/args/code"},
+		{`"args":{},"for_each":[{"code":"return (","input":0}]`, "/for_each/0/code"},
+	} {
+		raw := []byte(`{"version":4,"name":"Syntax","steps":[{"id":"prev","tool":"script_transform","node_version":1,"args":{"code":"return 1;","input":0}},{"id":"js","tool":"script_transform","node_version":1,` + tc.fields + `}]}`)
+		_, err := s.RunSource(t.Context(), raw, "syntax.json", nil)
+		if tc.pointer == "" && err == nil {
+			continue
+		}
+		var located *workflow.StepError
+		if tc.pointer == "" || !errors.As(err, &located) || located.StepID != "js" || located.Pointer != tc.pointer {
+			t.Errorf("%s: %v", tc.fields, err)
+		}
+	}
 }
 
 func TestScriptSample(t *testing.T) {
