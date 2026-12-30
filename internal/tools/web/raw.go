@@ -31,14 +31,7 @@ func (Raw) Description() string {
 	return "Fetch a URL and return its raw HTML/content. Use this when you need to parse the structure of a page (e.g., for searching)."
 }
 func (Raw) Schema() json.RawMessage {
-	return json.RawMessage(`{
-		"type": "object",
-		"properties": {
-			"url": {"type": "string"},
-			"max_bytes": {"type": "integer", "description": "optional cap on returned text bytes; omit for the default"}
-		},
-		"required": ["url"]
-	}`)
+	return json.RawMessage(fetchSchema)
 }
 
 func (t Raw) Run(ctx context.Context, args json.RawMessage) (string, error) {

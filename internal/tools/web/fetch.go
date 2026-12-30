@@ -34,14 +34,7 @@ func (Fetch) Description() string {
 		"Use this to read web pages; use check_url only to test whether a server is up."
 }
 func (Fetch) Schema() json.RawMessage {
-	return json.RawMessage(`{
-		"type": "object",
-		"properties": {
-			"url": {"type": "string"},
-			"max_bytes": {"type": "integer", "description": "optional cap on returned text bytes; omit for the default"}
-		},
-		"required": ["url"]
-	}`)
+	return json.RawMessage(fetchSchema)
 }
 
 func (t Fetch) Run(ctx context.Context, args json.RawMessage) (string, error) {

@@ -20,6 +20,15 @@ import (
 // desktop-browser UA plus Accept-Language keeps fetches looking human.
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+const fetchSchema = `{
+		"type": "object",
+		"properties": {
+			"url": {"type": "string"},
+			"max_bytes": {"type": "integer", "description": "optional cap on returned text bytes; omit for the default"}
+		},
+		"required": ["url"]
+	}`
+
 type fetchArgs struct {
 	URL      string `json:"url"`
 	MaxBytes *int   `json:"max_bytes"`
