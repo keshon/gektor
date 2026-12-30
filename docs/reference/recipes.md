@@ -602,7 +602,10 @@ runs mixed outcomes and duplicate inputs without a model.
 
 Every declared output must resolve. `workflow validate` warns when a declared
 output relies on a step that may be skipped. Use an unconditional source or
-omit that output. A warning leaves `valid` true.
+omit that output. The same check applies to references in finalizers and
+`merge: "any"` steps with multiple dependencies. One completed dependency lets
+the step start, but cannot supply another branch's missing value. A warning
+leaves `valid` true.
 
 If `@outputs` fails, earlier writes still stand. Inspect the run and its
 artifacts before starting another run. A new run can repeat those writes.

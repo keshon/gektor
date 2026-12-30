@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -106,13 +108,19 @@ func CallIteration(s workflow.Step, inputs json.RawMessage) (workflow.Step, erro
 }
 
 func bind(raw json.RawMessage, lookup func(map[string]any) (any, error)) (json.RawMessage, error) {
+	return bindAt(raw, "", func(_ string, ref map[string]any) (any, error) { return lookup(ref) })
+}
+
+var escapePointer = strings.NewReplacer("~", "~0", "/", "~1")
+
+func bindAt(raw json.RawMessage, path string, lookup func(string, map[string]any) (any, error)) (json.RawMessage, error) {
 	v, err := jsonValue(raw, MaxArguments)
 	if err != nil {
 		return nil, err
 	}
 
-	var walk func(any, int) (any, error)
-	walk = func(v any, depth int) (any, error) {
+	var walk func(any, int, string) (any, error)
+	walk = func(v any, depth int, path string) (any, error) {
 		if depth > 64 {
 			return nil, fmt.Errorf("argument nesting exceeds 64 levels")
 		}
@@ -122,11 +130,15 @@ func bind(raw json.RawMessage, lookup func(map[string]any) (any, error)) (json.R
 			_, input := value["$input"]
 			_, output := value["$step"]
 			if input || output {
-				return lookup(value)
+				return lookup(path, value)
 			}
 
-			for key, child := range value {
-				resolved, err := walk(child, depth+1)
+			for _, key := range slices.Sorted(maps.Keys(value)) {
+				next := ""
+				if path != "" {
+					next = path + "/" + escapePointer.Replace(key)
+				}
+				resolved, err := walk(value[key], depth+1, next)
 				if err != nil {
 					return nil, err
 				}
@@ -135,7 +147,11 @@ func bind(raw json.RawMessage, lookup func(map[string]any) (any, error)) (json.R
 			}
 		case []any:
 			for i, child := range value {
-				resolved, err := walk(child, depth+1)
+				next := ""
+				if path != "" {
+					next = path + "/" + strconv.Itoa(i)
+				}
+				resolved, err := walk(child, depth+1, next)
 				if err != nil {
 					return nil, err
 				}
@@ -146,7 +162,7 @@ func bind(raw json.RawMessage, lookup func(map[string]any) (any, error)) (json.R
 
 		return v, nil
 	}
-	v, err = walk(v, 0)
+	v, err = walk(v, 0, path)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +199,7 @@ func outputReference(ref map[string]any) (string, string, error) {
 		}
 	}
 
-	if !ok || name == "" || len(ref) > 2 {
+	if !ok || name == "" {
 		return "", "", fmt.Errorf("output reference requires $step and optional pointer")
 	}
 

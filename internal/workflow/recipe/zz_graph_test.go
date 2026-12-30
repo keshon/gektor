@@ -2,10 +2,30 @@ package recipe
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/workflow"
 )
+
+func TestReferenceLocations(t *testing.T) {
+	for _, tc := range []struct {
+		step        workflow.Step
+		path, field string
+	}{
+		{workflow.Step{When: json.RawMessage(`{"$step":"a","pointer":"/ok","equals":true}`)}, "/when", "equals"},
+		{workflow.Step{Args: json.RawMessage(`{"input":{"a/b~c":{"$step":"a","pointer":"/x","merge":"any"}}}`)}, "/args/input/a~1b~0c", "merge"},
+		{workflow.Step{ForEach: json.RawMessage(`[{},{"x":{"$step":"missing"}}]`)}, "/for_each/1/x", "missing"},
+		{workflow.Step{CollectOutputs: true, Args: json.RawMessage(`{"report":{"$step":"a","pointer":"bad"}}`)}, "/outputs/report", "pointer"},
+	} {
+		tc.step.ID = "b"
+		_, err := Order([]workflow.Step{{ID: "a"}, tc.step})
+		got := workflow.Diagnose(err, workflow.Definition{})
+		if len(got) != 1 || got[0].StepID != "b" || got[0].Pointer != tc.path || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), tc.path) {
+			t.Fatalf("%s: %v", tc.path, got)
+		}
+	}
+}
 
 func TestGraphOrderAndCycles(t *testing.T) {
 	steps := []workflow.Step{{ID: "consumer", Args: json.RawMessage(`{"value":{"$step":"producer"}}`)}, {ID: "producer", Args: json.RawMessage(`{}`)}}

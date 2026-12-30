@@ -7,6 +7,41 @@ import (
 	"github.com/keshon/gektor/internal/workflow"
 )
 
+// VisitReferences reports step-relative JSON pointers, including array indexes.
+// The synthetic collection step represents the recipe's top-level outputs.
+func VisitReferences(s workflow.Step, visit func(string, map[string]any) error) error {
+	return mapStepReferences(&s, func(path string, ref map[string]any) (any, error) {
+		return ref, visit(path, ref)
+	})
+}
+
+func mapStepReferences(s *workflow.Step, lookup func(string, map[string]any) (any, error)) error {
+	args := "/args"
+	if s.CollectOutputs {
+		args = "/outputs"
+	}
+	for _, field := range []struct {
+		path string
+		raw  *json.RawMessage
+	}{{args, &s.Args}, {"/when", &s.When}, {"/for_each", &s.ForEach}} {
+		if len(*field.raw) == 0 {
+			continue
+		}
+		resolved, err := bindAt(*field.raw, field.path, func(path string, ref map[string]any) (any, error) {
+			value, err := lookup(path, ref)
+			if err != nil {
+				return nil, &workflow.StepError{StepID: s.ID, Pointer: path, Err: fmt.Errorf("%s: %w", path, err)}
+			}
+			return value, nil
+		})
+		if err != nil {
+			return err
+		}
+		*field.raw = resolved
+	}
+	return nil
+}
+
 // Order produces a stable topological order. Data references imply dependencies;
 // explicit edges also order operations whose only relationship is a side effect.
 func Order(steps []workflow.Step) ([]workflow.Step, error) {
@@ -48,26 +83,28 @@ func Order(steps []workflow.Step) ([]workflow.Step, error) {
 			}
 		}
 
-		for _, raw := range []json.RawMessage{s.Args, s.When, s.ForEach} {
-			if len(raw) == 0 {
-				continue
+		err := VisitReferences(s, func(_ string, ref map[string]any) error {
+			if _, ok := ref["$step"]; !ok {
+				return nil
 			}
-
-			_, err := bind(raw, func(ref map[string]any) (any, error) {
-				if _, ok := ref["$step"]; ok {
-					name, _, err := outputReference(ref)
-					if err != nil {
-						return nil, err
-					}
-
-					deps = append(deps, name)
-				}
-
-				return ref, nil
-			})
+			name, pointer, err := outputReference(ref)
 			if err != nil {
-				return nil, err
+				return err
 			}
+			if _, err := pointerParts(pointer); err != nil {
+				return err
+			}
+			if _, ok := byID[name]; !ok {
+				return fmt.Errorf("unknown dependency %s", name)
+			}
+			if name == s.ID {
+				return fmt.Errorf("step %s depends on itself", name)
+			}
+			deps = append(deps, name)
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
 
 		seen := map[string]bool{}

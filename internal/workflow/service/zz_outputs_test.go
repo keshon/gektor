@@ -72,6 +72,27 @@ func TestConditionalOutputAfterReview(t *testing.T) {
 	}
 }
 
+func TestConditionalArgumentWarnings(t *testing.T) {
+	for _, merge := range []string{"all", "any"} {
+		d := workflow.Definition{Steps: []workflow.Step{
+			{ID: "always"},
+			{ID: "branch", When: json.RawMessage(`false`)},
+			{ID: "text", DependsOn: []string{"branch"}},
+			{ID: "summary", DependsOn: []string{"always", "text"}, Merge: merge, Args: json.RawMessage(`{"input":{"value":{"$step":"text"}}}`)},
+		}}
+		warnings := outputWarnings(d, "backup.json")
+		if merge == "all" {
+			if len(warnings) != 0 {
+				t.Fatal(warnings)
+			}
+			continue
+		}
+		if len(warnings) != 1 || warnings[0].Pointer != "/args/input/value" || warnings[0].StepID != "summary" {
+			t.Fatal(warnings)
+		}
+	}
+}
+
 func TestOutputWarningsFollowDependencies(t *testing.T) {
 	d := workflow.Definition{
 		Steps: []workflow.Step{

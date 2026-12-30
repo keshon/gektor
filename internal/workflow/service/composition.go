@@ -293,6 +293,19 @@ func outputWarnings(d workflow.Definition, path string) []workflow.Diagnostic {
 		if len(step.When) > 0 && string(step.When) != "true" || step.OnFailure != "" {
 			conditional[step.ID] = true
 		}
+		if !step.CollectOutputs && (step.Finally || step.Merge == "any" && len(step.DependsOn) > 1) {
+			// A satisfied execution dependency does not provide missing data.
+			_ = recipe.VisitReferences(step, func(pointer string, ref map[string]any) error {
+				id, _ := ref["$step"].(string)
+				if conditional[id] {
+					warnings = append(warnings, workflow.Diagnostic{
+						RecipePath: path, StepID: step.ID, Pointer: pointer,
+						Message: fmt.Sprintf("Step %q reads %q even when that source may be skipped. Keep the reference inside the matching branch.", step.ID, id),
+					})
+				}
+				return nil
+			})
+		}
 		if step.Finally || step.CollectOutputs {
 			continue
 		}
