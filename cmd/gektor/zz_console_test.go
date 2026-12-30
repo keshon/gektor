@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/permission"
+	"github.com/keshon/gektor/internal/workspace"
 )
 
 func TestPermissionGateSessionScopeAndIsolation(t *testing.T) {
@@ -75,5 +78,35 @@ func TestCancelledPermissionDoesNotRememberGrant(t *testing.T) {
 	}
 	if prompts != 2 {
 		t.Fatal("cancelled grant was remembered")
+	}
+}
+
+func TestPermissionRejectsChangedProposal(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	suspend := func(_ context.Context, req agent.SuspendRequest) (agent.SuspendReply, error) {
+		if !strings.Contains(req.Proposal, "+new") {
+			t.Fatalf("missing proposal %q", req.Proposal)
+		}
+		err := os.WriteFile(filepath.Join(ws.Root(), "a.txt"), []byte("external"), 0600)
+		return agent.SuspendReply{Answer: "y"}, err
+	}
+	gate := permissionGateContext(false, suspend, ws)
+	effect, _ := gate(t.Context(), "write_file", "a.txt", json.RawMessage(`{"path":"a.txt","content":"new"}`))
+	if effect != permission.Deny {
+		t.Fatal("stale proposal allowed")
+	}
+}
+
+func TestAskRulePriority(t *testing.T) {
+	policy := buildPolicy("patch_file=*", "patch_file=*", "patch_file=protected.go")
+	if policy.Evaluate("patch_file", "cmd/app/main.go") != permission.Ask || policy.Evaluate("patch_file", "protected.go") != permission.Deny {
+		t.Fatal("ask must override allow and preserve deny")
+	}
+	if policy.Evaluate("write_file", "main.go") != permission.Allow {
+		t.Fatal("unrelated defaults changed")
 	}
 }

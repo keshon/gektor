@@ -258,10 +258,11 @@ func verificationCommand(command, directory string) func(context.Context) (strin
 	}
 }
 
-func buildPolicy(allow, deny string) permission.Policy {
+func buildPolicy(allow, ask, deny string) permission.Policy {
 	p := permission.Default()
 	var extra []permission.Rule
 	extra = append(extra, parseRuleSpecs(allow, permission.Allow)...)
+	extra = append(extra, parseRuleSpecs(ask, permission.Ask)...)
 	extra = append(extra, parseRuleSpecs(deny, permission.Deny)...)
 	return p.WithExtra(extra)
 }
@@ -290,7 +291,7 @@ func parseRuleSpecs(spec string, eff permission.Effect) []permission.Rule {
 }
 
 func loadAgentCapabilities(o resolvedLaunch) (toolextension.CapabilityConfig, error) {
-	if err := buildPolicy(o.allow, o.deny).Validate(); err != nil {
+	if err := buildPolicy(o.allow, o.ask, o.deny).Validate(); err != nil {
 		return toolextension.CapabilityConfig{}, err
 	}
 	if _, _, _, err := toolextension.ParseMCPFlag(o.mcp); err != nil {

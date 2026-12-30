@@ -3,6 +3,7 @@ package agent
 import (
 	"path/filepath"
 
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
@@ -30,7 +31,7 @@ func (m *Model) menuItems(menu string) []screen.MenuItem {
 	case "session":
 		saved := idle && m.stateFile != ""
 		favorite := "Add to favorites"
-		if m.stateFile != "" && sessionPinned(filepath.Dir(m.stateFile)) {
+		if m.stateFile != "" && conversation.SessionPinned(filepath.Dir(m.stateFile)) {
 			favorite = "Remove from favorites"
 		}
 		return append([]screen.MenuItem{{Text: "New session", Command: "/new", Enabled: idle}, {Text: "Open session…", Command: "/sessions", Enabled: true},

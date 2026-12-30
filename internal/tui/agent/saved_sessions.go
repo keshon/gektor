@@ -139,7 +139,7 @@ func scanSavedSessions(root string, previous map[string]cachedSession, search bo
 		if current.Title == "" {
 			current.Title = current.ID
 		}
-		current.Pinned = sessionPinned(dir)
+		current.Pinned = conversation.SessionPinned(dir)
 		cache[dir] = current
 		entries = append(entries, current.savedSummary)
 	}

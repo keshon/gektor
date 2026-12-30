@@ -29,13 +29,19 @@ func permissionGateContext(autoDeny bool, suspend agent.Suspender, ws *workspace
 		}
 		target := permission.Target(tool, resource)
 		prompt := fmt.Sprintf("\n[permission] %s on %q\n[y] Allow once / [a] Allow for this session on %q / [n] Deny", tool, resource, target)
-		if preview := toolfiles.Preview(ws, tool, args); preview != "" {
+		evidence := toolfiles.Proposal(ws, tool, args)
+		preview := evidence.Preview()
+		if preview == "" {
+			preview = toolfiles.Preview(ws, tool, args)
+		}
+		if preview != "" {
 			prompt += "\n" + preview
 		}
 		rep, err := suspend(ctx, agent.SuspendRequest{
 			Kind:     agent.SuspendPermission,
 			Tool:     tool,
 			Resource: resource,
+			Proposal: evidence.Text,
 			Prompt:   prompt,
 		})
 		if err != nil {
@@ -49,6 +55,9 @@ func permissionGateContext(autoDeny bool, suspend agent.Suspender, ws *workspace
 		err = ctx.Err()
 		if err != nil {
 			return permission.Deny, err
+		}
+		if eff == permission.Allow && !evidence.Current(ws) {
+			return permission.Deny, fmt.Errorf("file changed during approval, request a fresh proposal")
 		}
 		if permission.SessionAnswer(rep.Answer) {
 			approvals.Remember(tool, resource)

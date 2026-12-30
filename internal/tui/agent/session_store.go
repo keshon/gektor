@@ -1,23 +1,12 @@
 package agent
 
 import (
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
 	"github.com/keshon/gektor/internal/conversation"
 )
-
-// removeSavedSession is called only with a validated session directory.
-func removeSavedSession(directory string) error {
-	writer, err := conversation.OpenWriter(filepath.Join(directory, conversation.SnapshotFile))
-	if err != nil {
-		return err
-	}
-	defer writer.Close()
-	return os.RemoveAll(directory)
-}
 
 // renameSavedSession persists a title and returns its display value. An empty
 // title removes the override and falls back to history, then the directory ID.

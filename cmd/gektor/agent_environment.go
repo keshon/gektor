@@ -44,7 +44,7 @@ func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, 
 	env.Identity, env.IdentityName, env.UserName = app.IdentityPrompt(identity), identity.Name, o.userName
 	env.MaxTokens, env.Temperature = o.maxTokens, o.temperature
 	env.MaxSteps, env.DelegateSteps, env.DelegateMaxSteps = o.maxSteps, o.delegateSteps, o.delegateMaxSteps
-	env.RunTimeout, env.Policy = o.runTimeout, buildPolicy(o.allow, o.deny)
+	env.RunTimeout, env.Policy = o.runTimeout, buildPolicy(o.allow, o.ask, o.deny)
 	env.BackendKind = o.backendKind
 	env.HistoryRoot = userdirs.Sub("tasks")
 	env.Stream = o.stream || o.tui

@@ -338,7 +338,7 @@ func TestSessionPinPersistsAndSortsBeforeNewerSessions(t *testing.T) {
 	fresh.activateMenuAction("favorite-current")
 	fresh.openSessions()
 	finishSessionRefresh(t, fresh)
-	if first := fresh.sessions.entries[0]; first.dir != newer || sessionPinned(older) {
+	if first := fresh.sessions.entries[0]; first.dir != newer || conversation.SessionPinned(older) {
 		t.Fatal("unpin did not restore recency order")
 	}
 }

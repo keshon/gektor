@@ -16,7 +16,7 @@ import (
 var workflowCommandName = regexp.MustCompile(`^[a-zA-Z0-9_./\\:-]+$`)
 
 // Guidance is separate from the JSON result so pipes remain machine-readable.
-func workflowGuidance(note io.Writer, result service.Result, directory, workspace, allow, deny string) {
+func workflowGuidance(note io.Writer, result service.Result, directory, workspace, allow, ask, deny string) {
 	if result.Status != "waiting_review" && result.Status != "waiting" {
 		return
 	}
@@ -46,7 +46,7 @@ func workflowGuidance(note io.Writer, result service.Result, directory, workspac
 		fmt.Fprintf(note, "Run %s is waiting for review of step %q. No need to rerun the recipe.\n", result.RunID, step.ID)
 		// Restrict generated shell text to arguments safe in both CMD and
 		// PowerShell (and POSIX shells). Unusual values still remain in JSON.
-		for _, value := range []string{workspace, allow, deny, result.RunID, step.ID} {
+		for _, value := range []string{workspace, allow, ask, deny, result.RunID, step.ID} {
 			if strings.ContainsAny(value, "\"`$%!\r\n\x00") || strings.HasSuffix(value, `\`) {
 				fmt.Fprintln(note, "Use workflow inspect and workflow review with this run ID and the same workspace and permission rules.")
 				return
@@ -61,6 +61,9 @@ func workflowGuidance(note io.Writer, result service.Result, directory, workspac
 		permissions := ""
 		if allow != "" {
 			permissions += " -allow " + quote(allow)
+		}
+		if ask != "" {
+			permissions += " -ask " + quote(ask)
 		}
 		if deny != "" {
 			permissions += " -deny " + quote(deny)

@@ -171,3 +171,40 @@ func TestWorkflowRPCPlanAndCancellation(t *testing.T) {
 	}
 	out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(1) && m["error"] != nil })
 }
+
+func TestSessionManagement(t *testing.T) {
+	stub := &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}}}}
+	cfg := testServerConfig(t, stub)
+	run := requestResult(t, cfg, "run", map[string]string{"task": "start"})
+	id := run["result"].(map[string]any)["session_id"].(string)
+	other := testServerConfig(t, stub)
+	other.Directory = cfg.Directory
+	p := map[string]any{"session_id": id, "title": "Updated", "pinned": true}
+	for _, method := range []string{"session.rename", "session.pin", "session.delete"} {
+		if requestResult(t, other, method, p)["error"] == nil {
+			t.Fatalf("%s crossed workspaces", method)
+		}
+	}
+	for _, method := range []string{"session.rename", "session.pin", "session.pin"} {
+		if reply := requestResult(t, cfg, method, p); reply["error"] != nil {
+			t.Fatal(reply)
+		}
+	}
+	row := requestResult(t, cfg, "session.list", nil)["result"].([]any)[0].(map[string]any)
+	if row["title"] != "Updated" || row["pinned"] != true {
+		t.Fatal(row)
+	}
+	if requestResult(t, cfg, "session.delete", p)["error"] == nil {
+		t.Fatal("missing confirmation")
+	}
+	p["confirm"] = true
+	if requestResult(t, other, "session.delete", p)["error"] == nil {
+		t.Fatal("deleted across workspaces")
+	}
+	if reply := requestResult(t, cfg, "session.delete", p); reply["error"] != nil {
+		t.Fatal(reply)
+	}
+	if len(requestResult(t, cfg, "session.list", nil)["result"].([]any)) != 0 {
+		t.Fatal("not deleted")
+	}
+}

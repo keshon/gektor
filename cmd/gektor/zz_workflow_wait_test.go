@@ -41,7 +41,7 @@ func TestDurableWaitExampleThroughCLIAndWorkerContinuation(t *testing.T) {
 		t.Fatal(out.String(), err)
 	}
 	var note bytes.Buffer
-	workflowGuidance(&note, service.Result{RunID: summary.ID, Status: summary.Status}, home, dir, "", "")
+	workflowGuidance(&note, service.Result{RunID: summary.ID, Status: summary.Status}, home, dir, "", "", "")
 	if !strings.Contains(note.String(), "workflow service") || strings.Contains(note.String(), "Approve:") {
 		t.Fatal(note.String())
 	}
@@ -51,7 +51,7 @@ func TestDurableWaitExampleThroughCLIAndWorkerContinuation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	svc, err := app.NewWorkflow(ws, home, buildPolicy("", ""), permissionGateContext(true, nil, nil))
+	svc, err := app.NewWorkflow(ws, home, buildPolicy("", "", ""), permissionGateContext(true, nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,7 @@ not a background session service.
 - `children.go`: stable child archive paths.
 - `failure.go`: bounded saved failure diagnostics.
 - `verification.go`: measured verification receipt types.
+- `session.go`: pin markers and deletion under a session write lease.
 - `title.go`: session title shaping and storage.
 - `workspace.go`: resolve the saved workspace without falling back to cwd.
 

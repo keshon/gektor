@@ -52,7 +52,7 @@ func (m *Model) deleteActive() {
 		ApplyLabel:    "Delete",
 		Fields:        nil,
 	}, func(_ map[string]string) error {
-		err := removeSavedSession(target)
+		err := conversation.RemoveSession(target)
 		if err != nil {
 			return err
 		}

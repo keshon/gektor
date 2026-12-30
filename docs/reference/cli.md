@@ -86,7 +86,7 @@ this report is available.
 For validate/run, put flags before the recipe path. `-inputs` selects a JSON
 object file inside the workspace, up to 64 KiB. Its read is permission-checked.
 
-These commands support `-workspace`, `-allow`, `-deny`, `-yes` and
+These commands support `-workspace`, `-allow`, `-ask`, `-deny`, `-yes` and
 `-run-timeout` (default 5m, 0 disables). `-yes` denies Ask-gated operations;
 it does not grant permission. Cancellation is cooperative during image encoding.
 Model flags, profiles, browser and external adapters do not apply to execution.
@@ -120,7 +120,7 @@ recipe against that data; `-fixture` is required. Its JSON report identifies
 test exits zero, including a fixture that correctly expects a typed operation
 failure. Test errors exit nonzero.
 
-Test mode supports `-allow`, `-deny`, `-yes` and `-run-timeout` (default 5m).
+Test mode supports `-allow`, `-ask`, `-deny`, `-yes` and `-run-timeout` (default 5m).
 Read permissions apply to fixture and recipe files, including child recipes.
 Local operations such as `script_transform` and `workflow_join` follow their
 normal permissions. Mocked external calls require an exact fixture match and
@@ -262,7 +262,8 @@ fails closed. Rules are pattern tripwires, not process isolation. See
 | Flag | Default | Meaning |
 |---|---|---|
 | `-allow RULES` | — | Comma-separated `tool=pattern` rules to allow, e.g. `"run_shell=go *,read_file=*.go"`. Wins over defaults |
-| `-deny RULES` | — | Comma-separated `tool=pattern` rules to deny, e.g. `"run_shell=rm *,read_file=.env"`. Wins over `-allow` |
+| `-ask RULES` | - | Ask before matching calls, e.g. `"patch_file=*,write_file=*"`. Overrides `-allow`. Without an interactive gate the call is denied |
+| `-deny RULES` | — | Comma-separated `tool=pattern` rules to deny, e.g. `"run_shell=rm *,read_file=.env"`. Wins over `-ask` and `-allow` |
 | `-mcp SERVERS` | - | MCP servers as `"name=cmd args...;name2=https://host/mcp"` over stdio JSON-RPC or Streamable HTTP. Tools appear as `mcp__name__tool`. A server that fails to start is skipped with a warning |
 | `-capabilities FILE` | — | Explicit JSON configuration for optional tool packs and extra skill roots. See [Extensions](../guide/extensions.md) |
 | `-browser CHANNEL` | `chrome` | Select `chrome` or `msedge` for the bundled browser integration, always discoverable on demand through `enable_capability` with `id=browser`. Check prerequisites, prepare pinned Playwright MCP and load its tools only on activation. Setup failures are tool results. See [browser setup](../guide/browser.md) |

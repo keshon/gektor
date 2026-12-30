@@ -28,19 +28,19 @@ func TestWorkflowReviewGuidance(t *testing.T) {
 	w.Close()
 	result := service.Result{RunID: id, Status: "waiting_review"}
 	var note bytes.Buffer
-	workflowGuidance(&note, result, home, dir, "workflow_run=*,record_write=reports/*", "http_request=*DELETE*Copy")
-	for _, want := range []string{"workflow inspect", "-decision approve", "-decision reject", `-workspace "` + dir + `"`, `"` + id + `" "save"`, `-allow "workflow_run=*,record_write=reports/*"`, `-deny "http_request=*DELETE*Copy"`} {
+	workflowGuidance(&note, result, home, dir, "workflow_run=*,record_write=reports/*", "patch_file=*", "http_request=*DELETE*Copy")
+	for _, want := range []string{"workflow inspect", "-decision approve", "-decision reject", `-workspace "` + dir + `"`, `"` + id + `" "save"`, `-allow "workflow_run=*,record_write=reports/*"`, `-ask "patch_file=*"`, `-deny "http_request=*DELETE*Copy"`} {
 		if !strings.Contains(note.String(), want) {
 			t.Fatalf("missing %q in %s", want, &note)
 		}
 	}
 	note.Reset()
-	workflowGuidance(&note, result, home, dir, "workflow_run=$(unsafe)", "")
+	workflowGuidance(&note, result, home, dir, "workflow_run=$(unsafe)", "", "")
 	if strings.Contains(note.String(), "$(unsafe)") || strings.Contains(note.String(), "Approve:") {
 		t.Fatal("unsafe command emitted")
 	}
 	note.Reset()
-	workflowGuidance(&note, service.Result{Status: "completed"}, home, dir, "", "")
+	workflowGuidance(&note, service.Result{Status: "completed"}, home, dir, "", "", "")
 	if note.Len() != 0 {
 		t.Fatal("completed run emitted review guidance")
 	}

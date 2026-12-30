@@ -35,12 +35,16 @@ func (h *GateHub) event(name string, req agent.SuspendRequest) {
 	// Tool/resource ride along so permission UIs can name the gated
 	// call (and confirm session scopes) without keeping gate state.
 	// Ask gates leave them empty. Additive: old consumers ignore them.
-	h.emit(name, map[string]any{
+	fields := map[string]any{
 		"kind":     string(req.Kind),
 		"prompt":   req.Prompt,
 		"tool":     req.Tool,
 		"resource": req.Resource,
-	})
+	}
+	if name == "awaiting_input" && req.Proposal != "" {
+		fields["proposal"] = req.Proposal
+	}
+	h.emit(name, fields)
 }
 
 // Suspender blocks until Respond answers, the context dies, or another

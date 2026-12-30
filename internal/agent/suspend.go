@@ -38,6 +38,8 @@ type SuspendRequest struct {
 	// Tool and Resource further describe a permission gate.
 	Tool     string
 	Resource string
+	// Proposal is operator-only evidence for the pending permission.
+	Proposal string
 }
 
 // SuspendReply answers one blocked gate. Only the fields matching the

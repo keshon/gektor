@@ -66,6 +66,22 @@ result also contains `answer`. An error has an `error.message` instead.
   archived messages. Both take optional `task` and `images` and use the
   server's launch settings. Wait for one result before starting another run.
 
+### Manage saved sessions
+
+Use IDs returned by `session.list`. Pinned sessions have `pinned: true`.
+While idle, rename a session, set its pinned state or permanently delete
+its saved directory. Ask the operator before sending a confirmed deletion.
+
+```json
+{"id":11,"method":"session.rename","params":{"session_id":"abc12345","title":"Backup review"}}
+{"id":12,"method":"session.pin","params":{"session_id":"abc12345","pinned":true}}
+{"id":13,"method":"session.delete","params":{"session_id":"abc12345","confirm":true}}
+```
+
+File permission events can carry a full operator-only `proposal` alongside
+the abbreviated prompt. Discard it when the gate closes. Approval fails
+if the source changed while the operator was reviewing it.
+
 ### Active input
 
 ```json

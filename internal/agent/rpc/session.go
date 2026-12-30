@@ -101,7 +101,46 @@ func (d Config) snapshot(id string) (conversation.Snapshot, error) {
 	return s, nil
 }
 
+func (d Config) manageSession(req request) error {
+	var p struct {
+		ID      string `json:"session_id"`
+		Title   string `json:"title"`
+		Pinned  *bool  `json:"pinned"`
+		Confirm bool   `json:"confirm"`
+	}
+	err := json.Unmarshal(req.Params, &p)
+	if err != nil {
+		return err
+	}
+	_, err = d.snapshot(p.ID)
+	if err != nil {
+		return err
+	}
+	dir := d.sessionDir(p.ID)
+	switch req.Method {
+	case "session.rename":
+		title := conversation.TitleLine(p.Title)
+		if title == "" {
+			return fmt.Errorf("title required")
+		}
+		return conversation.WriteSessionTitle(dir, title)
+	case "session.pin":
+		if p.Pinned == nil {
+			return fmt.Errorf("pinned required")
+		}
+		return conversation.SetSessionPinned(dir, *p.Pinned)
+	case "session.delete":
+		if !p.Confirm {
+			return fmt.Errorf("confirm deletion first")
+		}
+		return conversation.RemoveSession(dir)
+	default:
+		return fmt.Errorf("unknown session operation")
+	}
+}
+
 type summary struct {
+	Pinned  bool      `json:"pinned,omitempty"`
 	ID      string    `json:"session_id"`
 	Title   string    `json:"title"`
 	Updated time.Time `json:"updated"`
@@ -153,7 +192,7 @@ func (d Config) summaries(ctx context.Context, root, prefix string) ([]summary, 
 		if title == "" {
 			title = conversation.TitleFor(s.History)
 		}
-		rows = append(rows, summary{id, title, info.ModTime()})
+		rows = append(rows, summary{ID: id, Title: title, Updated: info.ModTime(), Pinned: conversation.SessionPinned(dir)})
 	}
 
 	return rows, nil

@@ -63,6 +63,7 @@ func workflowFixtureTest(ctx context.Context, args []string, out io.Writer, stor
 	directory := flags.String("workspace", ".", "workspace containing recipe and fixture files")
 	path := flags.String("fixture", "", "workspace-relative fixture JSON file")
 	allow := flags.String("allow", "", "additional tool=pattern permission rules")
+	ask := flags.String("ask", "", "tool=pattern rules requiring confirmation")
 	deny := flags.String("deny", "", "denied tool=pattern permission rules")
 	yes := flags.Bool("yes", false, "deny permission prompts in unattended tests")
 	timeout := flags.Duration("run-timeout", 5*time.Minute, "fixture test deadline; 0 disables")
@@ -89,7 +90,7 @@ func workflowFixtureTest(ctx context.Context, args []string, out io.Writer, stor
 		return err
 	}
 
-	policy := buildPolicy(*allow, *deny)
+	policy := buildPolicy(*allow, *ask, *deny)
 	err = policy.Validate()
 	if err != nil {
 		return err

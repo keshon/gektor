@@ -44,7 +44,7 @@ func TestRepeatCallsPersistReviewsAndFrozenScopes(t *testing.T) {
 			}
 			for n := 0; n < 3; n++ {
 				var guidance bytes.Buffer
-				workflowGuidance(&guidance, service.Result{RunID: summary.ID, Status: summary.Status}, home, dir, "", "")
+				workflowGuidance(&guidance, service.Result{RunID: summary.ID, Status: summary.Status}, home, dir, "", "", "")
 				if !strings.Contains(guidance.String(), fmt.Sprintf(`"pages[%d]/save"`, n)) {
 					t.Fatal("guidance selected the enclosing call instead of its pending review", guidance.String())
 				}

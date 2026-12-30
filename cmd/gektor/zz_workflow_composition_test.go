@@ -157,7 +157,7 @@ func TestQueuedSubworkflowSnapshotsChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	svc, err := app.NewWorkflow(ws, home, buildPolicy("", ""), permissionGateContext(true, nil, nil))
+	svc, err := app.NewWorkflow(ws, home, buildPolicy("", "", ""), permissionGateContext(true, nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func TestChildContinuationRechecksCallPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	svc, err := app.NewWorkflow(ws, home, buildPolicy("", "workflow_call=child.json"), permissionGateContext(true, nil, nil))
+	svc, err := app.NewWorkflow(ws, home, buildPolicy("", "", "workflow_call=child.json"), permissionGateContext(true, nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,7 @@ func workflowQueue(ctx context.Context, args []string, out io.Writer, directory 
 	flags := flag.NewFlagSet("workflow "+command, flag.ContinueOnError)
 	dir := flags.String("workspace", ".", "workspace owning this queue")
 	allow := flags.String("allow", "", "allowed tool=pattern rules for this service")
+	ask := flags.String("ask", "", "tool=pattern rules requiring confirmation")
 	deny := flags.String("deny", "", "denied tool=pattern rules")
 	inputs := flags.String("inputs", "", "workspace-relative JSON input file")
 	cron := flags.String("cron", "", "five-field cron expression")
@@ -60,7 +61,7 @@ func workflowQueue(ctx context.Context, args []string, out io.Writer, directory 
 	if command == "serve" && (!validJobs || !validOperations) {
 		return fmt.Errorf("-max-jobs and -max-operations must be between 1 and 32")
 	}
-	policy := buildPolicy(*allow, *deny)
+	policy := buildPolicy(*allow, *ask, *deny)
 	if err := policy.Validate(); err != nil {
 		return err
 	}
@@ -137,7 +138,7 @@ func workflowQueue(ctx context.Context, args []string, out io.Writer, directory 
 			if writeErr != nil {
 				return errors.Join(recoverErr, writeErr)
 			}
-			workflowGuidance(os.Stderr, result, directory, *dir, *allow, *deny)
+			workflowGuidance(os.Stderr, result, directory, *dir, *allow, *ask, *deny)
 		}
 		return recoverErr
 	}
@@ -151,7 +152,7 @@ func workflowQueue(ctx context.Context, args []string, out io.Writer, directory 
 			if writeErr != nil {
 				return errors.Join(err, writeErr)
 			}
-			workflowGuidance(os.Stderr, result, directory, *dir, *allow, *deny)
+			workflowGuidance(os.Stderr, result, directory, *dir, *allow, *ask, *deny)
 		}
 		return err
 	}

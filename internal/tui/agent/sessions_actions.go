@@ -85,13 +85,6 @@ func (m *Model) commitRename() {
 	}
 }
 
-const sessionPinFile = "pinned"
-
-func sessionPinned(dir string) bool {
-	info, err := os.Lstat(filepath.Join(dir, sessionPinFile))
-	return err == nil && info.Mode().IsRegular()
-}
-
 func (m *Model) toggleActiveFavorite() {
 	if m.stateFile == "" {
 		return
@@ -99,25 +92,13 @@ func (m *Model) toggleActiveFavorite() {
 	dir := filepath.Dir(m.stateFile)
 	target, err := browserSessionDirectory(m.sessionRoot(), dir)
 	if err == nil {
-		err = toggleSessionFavorite(target)
+		err = conversation.SetSessionPinned(target, !conversation.SessionPinned(target))
 	}
 	if err != nil {
 		m.chrome.Open("Session favorite", []string{err.Error()})
 		return
 	}
 	m.refreshSessions()
-}
-
-func toggleSessionFavorite(dir string) error {
-	marker := filepath.Join(dir, sessionPinFile)
-	if sessionPinned(dir) {
-		return os.Remove(marker)
-	}
-	file, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	return file.Close()
 }
 
 func (s *sessionsState) toggleMark(dir string) {
@@ -211,7 +192,7 @@ func (m *Model) deleteSelected(targets []sessionEntry) {
 
 	deleted := 0
 	for i, entry := range targets {
-		err := removeSavedSession(paths[i])
+		err := conversation.RemoveSession(paths[i])
 		if err != nil {
 			s.flash = fmt.Sprintf("Deleted %d of %d. Cannot delete %s: %v", deleted, len(targets), entry.id, err)
 			break

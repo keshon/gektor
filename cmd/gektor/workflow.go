@@ -228,10 +228,10 @@ func workflowDraftOptions(args []string) (launchOptions, error) {
 }
 
 type workflowOptions struct {
-	workspace, recipe, inputs, allow, deny string
-	validateOnly, draft, yes               bool
-	timeout                                time.Duration
-	storeDir                               string
+	workspace, recipe, inputs, allow, ask, deny string
+	validateOnly, draft, yes                    bool
+	timeout                                     time.Duration
+	storeDir                                    string
 }
 
 func parseWorkflowOptions(args []string, note io.Writer) (workflowOptions, error) {
@@ -248,6 +248,7 @@ func parseWorkflowOptions(args []string, note io.Writer) (workflowOptions, error
 	}
 	flags.StringVar(&o.inputs, "inputs", "", "workspace-relative JSON object file containing typed inputs")
 	flags.StringVar(&o.allow, "allow", "", "additional tool=pattern permission rules")
+	flags.StringVar(&o.ask, "ask", "", "comma-separated tool=pattern rules requiring confirmation (wins over -allow)")
 	flags.StringVar(&o.deny, "deny", "", "denied tool=pattern permission rules")
 	flags.BoolVar(&o.yes, "yes", false, "deny permission prompts in unattended runs")
 	flags.DurationVar(&o.timeout, "run-timeout", 5*time.Minute, "execution deadline; 0 disables, cancellation is cooperative")
@@ -264,7 +265,7 @@ func parseWorkflowOptions(args []string, note io.Writer) (workflowOptions, error
 		return o, fmt.Errorf("-run-timeout must not be negative")
 	}
 	o.recipe = flags.Arg(0)
-	return o, buildPolicy(o.allow, o.deny).Validate()
+	return o, buildPolicy(o.allow, o.ask, o.deny).Validate()
 }
 
 // executeWorkflow composes the headless service. A model client is constructed
@@ -283,7 +284,7 @@ func executeWorkflow(ctx context.Context, o workflowOptions, out io.Writer, gate
 		return err
 	}
 	defer ws.Close()
-	policy := buildPolicy(o.allow, o.deny)
+	policy := buildPolicy(o.allow, o.ask, o.deny)
 	if err := policy.Validate(); err != nil {
 		return err
 	}
@@ -374,7 +375,7 @@ func executeWorkflow(ctx context.Context, o workflowOptions, out io.Writer, gate
 		if directory == "" {
 			directory = userdirs.Sub("workflows")
 		}
-		workflowGuidance(os.Stderr, result, directory, o.workspace, o.allow, o.deny)
+		workflowGuidance(os.Stderr, result, directory, o.workspace, o.allow, o.ask, o.deny)
 	}
 	return runErr
 }
