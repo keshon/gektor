@@ -53,17 +53,14 @@ func BuiltinWorkflowGuidePresent(history []llm.Message) bool {
 			}
 		case "enable_capability":
 			err = agent.RejectUnknownFields(call.Arguments, "id")
-			if err != nil || in.ID != "native_workflows" || !strings.HasPrefix(message.Harness, "capability_catalog:") {
+			if err != nil || in.ID != "native_workflows" {
 				continue
 			}
-			header, body, complete := strings.Cut(message.Content, "\n")
-			const prefix = "Capability native_workflows enabled for this session. Call these tools directly using their tool schemas: "
-			if !complete || body != workspace.WorkflowGuide || !strings.HasPrefix(header, prefix) || !strings.HasSuffix(header, ".") {
+			names, ok := agent.CatalogToolNames(message, in.ID)
+			_, body, _ := strings.Cut(message.Content, "\n")
+			if !ok || body != workspace.WorkflowGuide {
 				continue
 			}
-			// The only variable header field is a comma-separated tool-name list.
-			// Reject appended prose even if it retains an identical guide body.
-			names := strings.TrimSuffix(strings.TrimPrefix(header, prefix), ".")
 			valid := true
 			for _, name := range strings.Split(names, ", ") {
 				if name == "" || strings.IndexFunc(name, func(r rune) bool {

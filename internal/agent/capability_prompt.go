@@ -77,11 +77,32 @@ func CapabilityCatalog(state conversation.Capability) string {
 	for _, tool := range state.Tools {
 		names = append(names, tool.Name)
 	}
-	tools := strings.Join(names, ", ")
-	if state.Routed {
-		return fmt.Sprintf("Capability %s enabled for this session. Use call_capability with id %q and one of these tool names: %s. Omit arguments to inspect a tool's schema. Supply an arguments object to execute it.\n%s", state.ID, state.ID, tools, state.Instructions)
+	prefix, suffix := catalogHeader(state.ID, state.Routed)
+	return prefix + strings.Join(names, ", ") + suffix + "\n" + state.Instructions
+}
+
+func catalogHeader(id string, routed bool) (string, string) {
+	if routed {
+		return fmt.Sprintf("Capability %s enabled for this session. Use call_capability with id %q and one of these tool names: ", id, id), ". Omit arguments to inspect a tool's schema. Supply an arguments object to execute it."
 	}
-	return fmt.Sprintf("Capability %s enabled for this session. Call these tools directly using their tool schemas: %s.\n%s", state.ID, tools, state.Instructions)
+	return fmt.Sprintf("Capability %s enabled for this session. Call these tools directly using their tool schemas: ", id), "."
+}
+
+// CatalogToolNames recognizes only the header format matching the archived delivery mode.
+func CatalogToolNames(message llm.Message, id string) (string, bool) {
+	if !strings.HasPrefix(message.Harness, capabilityCatalogPrefix) {
+		return "", false
+	}
+	header, _, ok := strings.Cut(message.Content, "\n")
+	if !ok {
+		return "", false
+	}
+	prefix, suffix := catalogHeader(id, strings.HasSuffix(message.Harness, ":routed"))
+	names, ok := strings.CutPrefix(header, prefix)
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(names, suffix)
 }
 
 func CapabilityCatalogFingerprint(state conversation.Capability) string {

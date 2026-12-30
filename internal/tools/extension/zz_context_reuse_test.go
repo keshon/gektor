@@ -29,10 +29,14 @@ func (c *workflowGuideClient) Chat(_ context.Context, request llm.ChatRequest) (
 }
 
 func TestWorkflowGuideProjectionReusesBothCallOrders(t *testing.T) {
-	for _, skillFirst := range []bool{true, false} {
+	for _, tc := range []struct{ skillFirst, routed bool }{{true, false}, {false, false}, {true, true}, {false, true}} {
+		skillFirst := tc.skillFirst
 		name := "activation first"
 		if skillFirst {
 			name = "skill first"
+		}
+		if tc.routed {
+			name += " routed"
 		}
 		t.Run(name, func(t *testing.T) {
 			ws, err := workspace.NewWithSkillRoots(t.TempDir(), nil)
@@ -48,6 +52,11 @@ func TestWorkflowGuideProjectionReusesBothCallOrders(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if tc.routed {
+				if err := catalog.Registry.Add(CallCapability{Catalog: catalog}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			load := llm.ToolCall{ID: "skill", Name: "load_skill", Arguments: json.RawMessage(`{"id":"workflows"}`)}
 			enable := llm.ToolCall{ID: "activation", Name: "enable_capability", Arguments: json.RawMessage(`{"id":"native_workflows"}`)}
 			calls := []llm.ToolCall{enable, load}
@@ -60,6 +69,9 @@ func TestWorkflowGuideProjectionReusesBothCallOrders(t *testing.T) {
 			_, err = agent.New(cfg).Run(t.Context(), "load workflow guidance")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if catalog.Save()[0].Routed != tc.routed {
+				t.Fatal("wrong catalog delivery mode")
 			}
 			bodies, reminders, projectedBytes := 0, 0, 0
 			for _, message := range client.requests[len(client.requests)-1] {
