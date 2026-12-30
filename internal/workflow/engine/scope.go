@@ -83,3 +83,19 @@ func executeChild(ctx context.Context, s workflow.Step, h workflow.Handler, r *w
 	}
 	return "", fmt.Errorf("child scope has no completed outputs")
 }
+
+// The child runs as step zero. Replace that index with the parent step and iteration.
+func iterationCheckpoint(r *workflow.Run, index, n int, save func(workflow.Run, ...int) error) func(workflow.Run, ...int) error {
+	return func(child workflow.Run, path ...int) error {
+		r.Steps[index].Iterations[n] = child.Steps[0]
+		if child.Paused() {
+			r.Status, r.Steps[index].Status = child.Status, child.Status
+			r.WakeAt = child.WakeAt
+		}
+		parentPath := []int{index, n}
+		if len(path) > 0 {
+			parentPath = append(parentPath, path[1:]...)
+		}
+		return save(*r, parentPath...)
+	}
+}

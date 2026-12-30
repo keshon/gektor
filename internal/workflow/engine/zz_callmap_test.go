@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -217,5 +218,25 @@ func TestMappedCallsBoundAggregateOutputBeforeMoreEffects(t *testing.T) {
 	items := r.Steps[0].Iterations
 	if err == nil || !strings.Contains(err.Error(), "mapped child output exceeds") || r.Status != "failed" || calls == 0 || calls >= 24 || items[0].Status != "completed" || items[23].Status != "skipped" {
 		t.Fatal("unbounded mapped output", r.Status, calls, err)
+	}
+}
+
+func TestIterationReviewCheckpoint(t *testing.T) {
+	for _, d := range []workflow.Definition{mappedDefinition(), repeatDefinition(2)} {
+		t.Run(d.Name, func(t *testing.T) {
+			d.Steps[0].Child.Steps[0].Review = true
+			h := collectionHandler{execute: func(_ context.Context, s workflow.Step) (string, error) { return callInputs(s) }}
+			var saved bool
+			_, err := Run(t.Context(), d, h, func(r workflow.Run, path ...int) error {
+				if r.Status == "waiting_review" && slices.Equal(path, []int{0, 0, workflow.ChildScope, 0}) {
+					saved = true
+					return errors.New("review checkpoint unavailable")
+				}
+				return nil
+			})
+			if !saved || err == nil {
+				t.Fatalf("review checkpoint saved=%t err=%v", saved, err)
+			}
+		})
 	}
 }

@@ -78,18 +78,7 @@ func executeRepeat(ctx context.Context, s workflow.Step, h workflow.Handler, r *
 				return "", err
 			}
 			itemRun := workflow.Run{Status: "running", Steps: []workflow.StepResult{item}}
-			persist := func(child workflow.Run, path ...int) error {
-				r.Steps[index].Iterations[n] = child.Steps[0]
-				if child.Paused() {
-					r.Status, r.Steps[index].Status = child.Status, child.Status
-					r.WakeAt = child.WakeAt
-				}
-				parentPath := []int{index, n}
-				if len(path) > 0 {
-					parentPath = append(parentPath, path[1:]...)
-				}
-				return save(*r, parentPath...)
-			}
+			persist := iterationCheckpoint(r, index, n, save)
 			var output string
 			output, err = executeChild(ctx, call, h, &itemRun, 0, persist, scope)
 			if err == nil && itemRun.Paused() {
