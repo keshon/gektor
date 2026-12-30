@@ -42,7 +42,7 @@ func (t Update) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("provide the memory ID and current revision")
 	}
 	if in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
-		return "", fmt.Errorf("use nonempty memory text of at most %d characters", memory.MaxTextRunes)
+		return "", fmt.Errorf("use nonempty memory text of at most %d characters", memoryTextTarget)
 	}
 	t.Edits.reject(in.ID, in.Text)
 	directory := t.Directory

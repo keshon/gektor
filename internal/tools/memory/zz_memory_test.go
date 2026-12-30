@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,15 @@ func TestSaveDeduplicatesAndRejectsLongEntries(t *testing.T) {
 			t.Fatalf("unexpected save receipt: %s", result)
 		}
 	}
+	target := fmt.Sprintf("%d characters", memoryTextTarget)
+	if memoryTextTarget <= 0 || memoryTextTarget >= memory.MaxTextRunes {
+		t.Fatal("model guidance must leave headroom")
+	}
+	for _, schema := range []json.RawMessage{tool.Schema(), (Update{}).Schema()} {
+		if !strings.Contains(string(schema), target) || strings.Contains(string(schema), "maxLength") {
+			t.Fatalf("expected a soft target below the storage limit: %s", schema)
+		}
+	}
 	atLimit, err := json.Marshal(map[string]string{"text": strings.Repeat("界", memory.MaxTextRunes)})
 	if err != nil {
 		t.Fatal(err)
@@ -65,8 +75,8 @@ func TestSaveDeduplicatesAndRejectsLongEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = tool.Run(t.Context(), long); err == nil {
-		t.Fatal("oversized fact was accepted")
+	if _, err = tool.Run(t.Context(), long); err == nil || !strings.Contains(err.Error(), target) {
+		t.Fatalf("expected retry guidance with headroom, got %v", err)
 	}
 }
 

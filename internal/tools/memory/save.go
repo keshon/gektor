@@ -16,7 +16,10 @@ type Save struct {
 	Edits                    *PendingEdits
 }
 
-var memoryTextSchema = fmt.Sprintf(`{"type":"string","minLength":1,"description":"Up to %d characters."}`, memory.MaxTextRunes)
+// Models often overshoot character counts. Reserve one sixth for that overshoot.
+const memoryTextTarget = memory.MaxTextRunes * 5 / 6
+
+var memoryTextSchema = fmt.Sprintf(`{"type":"string","minLength":1,"description":"Use at most %d characters."}`, memoryTextTarget)
 
 func (Save) Name() string         { return "memory_save" }
 func (Save) Mode() agent.ToolMode { return agent.Exclusive }
@@ -35,7 +38,7 @@ func (t Save) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	}
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
-		return "", fmt.Errorf("use nonempty memory text of at most %d characters", memory.MaxTextRunes)
+		return "", fmt.Errorf("use nonempty memory text of at most %d characters", memoryTextTarget)
 	}
 	if err = ctx.Err(); err != nil {
 		return "", err
