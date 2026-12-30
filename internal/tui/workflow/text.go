@@ -14,7 +14,6 @@ import (
 type formField = form.Field
 
 func cellFrame(s string, width, height int) string { return cell.Frame(s, width, height) }
-func truncate(s string, n int) string              { return cell.Truncate(s, n) }
 func cleanText(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 }

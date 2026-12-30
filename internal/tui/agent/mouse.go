@@ -86,10 +86,6 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return m.scrollViewport(msg)
 }
 
-func (m *Model) dialogScrollbarMouse(msg tea.MouseMsg) bool {
-	return m.chrome.DialogScrollbarMouse(msg)
-}
-
 // scrollDrag is a scrollbar thumb grab: which row of the thumb the
 // pointer holds, and whether it has moved since the grab.
 type scrollDrag = screen.Drag

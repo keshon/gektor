@@ -62,7 +62,7 @@ func toolSummary(text string) (name, action, target string) {
 	action, target = name, args
 	switch name {
 	case "system_info":
-		action, target = "System info", value("group")
+		target = value("group")
 		if target == "skills" {
 			action, target = "List skills", value("filter")
 		} else if target == "tools" {

@@ -22,13 +22,6 @@ func wsRootOf(ws *workspace.Workspace) string {
 	return ws.Root()
 }
 
-// renderBox centers a standalone bordered dialog for previews. The frame
-// itself is components/popup, shared with the completion list, the session
-// search and the header menus so their chrome cannot drift.
-func renderBox(rows []string, availW, availH int) string {
-	return popup.FrameBox(rows, availW, availH, 0, popupSurface())
-}
-
 // popupSurface hands the popup component this palette's three surface
 // styles, so no overlay has to re-derive them.
 func popupSurface() popup.Styles {

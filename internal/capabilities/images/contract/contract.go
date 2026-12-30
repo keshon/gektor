@@ -23,7 +23,6 @@ type operationSpec struct {
 	readOnly    bool
 	retrySafe   bool
 	input       string
-	output      string
 }
 
 func operations() []operationSpec {

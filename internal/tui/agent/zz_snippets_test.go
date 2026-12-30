@@ -46,6 +46,7 @@ func TestToolStatesAgreeAcrossPresentationsAndThemes(t *testing.T) {
 func TestCompactToolActionAndFailure(t *testing.T) {
 	for _, tc := range []struct{ call, action, target string }{
 		{`system_info {"group":"skills"}`, "List skills", ""},
+		{`system_info {"group":"runtime"}`, "Inspect system", "runtime"},
 		{`system_info {"group":"tools"}`, "List tools", ""},
 		{`read_file {"path":"AGENTS.md"}`, "Read file", "AGENTS.md"},
 		{`webfetch {"url":"https://example.com/guide"}`, "Read page", "example.com/guide"},

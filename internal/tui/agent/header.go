@@ -224,13 +224,6 @@ func (m *Model) badgeLine(badges []screen.Badge) string {
 	return cellLine(strings.Join(out, ""), m.transcript.Viewport.Width())
 }
 
-func (m *Model) rawHeaderItems() []screen.MenuItem {
-	if items := m.menuItems(m.chrome.Header.Menu); items != nil {
-		return items
-	}
-	return m.badgeItems(m.chrome.Header.Menu)
-}
-
 func (m *Model) badgeItems(menu string) []screen.MenuItem {
 	info := func(s string) screen.MenuItem { return screen.MenuItem{Text: s} }
 	idle := m.state == stDone

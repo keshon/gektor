@@ -35,7 +35,7 @@ func (m *Model) ToolsetChange(id string, loaded bool) (ToolsetChange, error) {
 	if m.state != stDone {
 		return ToolsetChange{}, fmt.Errorf("wait for the conversation to become idle before changing its tools")
 	}
-	snapshot := conversation.New(nil)
+	var snapshot conversation.Snapshot
 	if m.stateFile == "" {
 		snapshot = m.drafts[""].tools
 	} else {

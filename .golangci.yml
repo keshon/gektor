@@ -137,10 +137,6 @@ linters:
         linters: [staticcheck]
         text: "^SA1019: tar\\.TypeRegA has been deprecated since Go 1\\.11 and an alternative has been available since Go 1\\.1: Use TypeReg instead\\. $"
         source: "^\\s*special := h\\.Typeflag != tar\\.TypeReg && h\\.Typeflag != tar\\.TypeRegA && !directory\\s*$"
-      - path: "^internal/capabilities/images/contract/contract\\.go$"
-        linters: [unused]
-        text: "^field output is unused$"
-        source: "^\\s*output      string\\s*$"
       - path: "^internal/config/json\\.go$"
         linters: [errorlint]
         text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
@@ -213,22 +209,6 @@ linters:
         linters: [staticcheck]
         text: "^S1011: should replace loop with m\\.policyDetails = append\\(m\\.policyDetails, cfg\\.Env\\.Policy\\.Rules\\.\\.\\.\\)$"
         source: "^\\s*for _, rule := range cfg\\.Env\\.Policy\\.Rules \\{\\s*$"
-      - path: "^internal/tui/agent/dialog\\.go$"
-        linters: [unused]
-        text: "^func renderBox is unused$"
-        source: "^\\s*func renderBox\\(rows \\[\\]string, availW, availH int\\) string \\{\\s*$"
-      - path: "^internal/tui/agent/header\\.go$"
-        linters: [unused]
-        text: "^func \\(\\*Model\\)\\.rawHeaderItems is unused$"
-        source: "^\\s*func \\(m \\*Model\\) rawHeaderItems\\(\\) \\[\\]screen\\.MenuItem \\{\\s*$"
-      - path: "^internal/tui/agent/mouse\\.go$"
-        linters: [unused]
-        text: "^func \\(\\*Model\\)\\.dialogScrollbarMouse is unused$"
-        source: "^\\s*func \\(m \\*Model\\) dialogScrollbarMouse\\(msg tea\\.MouseMsg\\) bool \\{\\s*$"
-      - path: "^internal/tui/agent/session_edit\\.go$"
-        linters: [unused]
-        text: "^func \\(\\*Model\\)\\.inspectConnection is unused$"
-        source: "^\\s*func \\(m \\*Model\\) inspectConnection\\(\\) \\{\\s*$"
       - path: "^internal/tui/agent/session_open\\.go$"
         linters: [staticcheck]
         text: "^ST1005: error strings should not be capitalized$"
@@ -237,30 +217,10 @@ linters:
         linters: [staticcheck]
         text: "^ST1005: error strings should not be capitalized$"
         source: "^\\s*return nil, fmt\\.Errorf\\(\"Workspace unassigned; CTRL\\+W\"\\)\\s*$"
-      - path: "^internal/tui/agent/snippets\\.go$"
-        linters: [ineffassign]
-        text: "^ineffectual assignment to action$"
-        source: "^\\s*action, target = \"System info\", value\\(\"group\"\\)\\s*$"
-      - path: "^internal/tui/agent/styles\\.go$"
-        linters: [unused]
-        text: "^func \\(\\*Model\\)\\.graphStyles is unused$"
-        source: "^\\s*func \\(m \\*Model\\) graphStyles\\(\\) graph\\.Styles \\{\\s*$"
-      - path: "^internal/tui/agent/styles\\.go$"
-        linters: [unused]
-        text: "^func \\(\\*Model\\)\\.noticeStyles is unused$"
-        source: "^\\s*func \\(m \\*Model\\) noticeStyles\\(\\) pane\\.NoticeStyles \\{\\s*$"
-      - path: "^internal/tui/agent/styles\\.go$"
-        linters: [unused]
-        text: "^func popupRow is unused$"
-        source: "^\\s*func popupRow\\(style lipgloss\\.Style, text string, width int\\) string \\{\\s*$"
       - path: "^internal/tui/agent/suggestions\\.go$"
         linters: [errorlint]
         text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"
         source: "^\\s*if err != nil && err != io\\.EOF \\{\\s*$"
-      - path: "^internal/tui/agent/tools\\.go$"
-        linters: [staticcheck]
-        text: "^SA4006: this value of snapshot is never used$"
-        source: "^\\s*snapshot := conversation\\.New\\(nil\\)\\s*$"
       - path: "^internal/tui/clipboard/read_windows\\.go$"
         linters: [errcheck]
         text: "^Error return value of `closeClipboard\\.Call` is not checked$"
@@ -273,14 +233,6 @@ linters:
         linters: [errcheck]
         text: "^Error return value of `moveMemory\\.Call` is not checked$"
         source: "^\\s*moveMemory\\.Call\\(uintptr\\(unsafe\\.Pointer\\(&data\\[0\\]\\)\\), ptr, size\\)\\s*$"
-      - path: "^internal/tui/tools\\.go$"
-        linters: [ineffassign]
-        text: "^ineffectual assignment to value$"
-        source: "^\\s*value = \"\"\\s*$"
-      - path: "^internal/tui/workflow/text\\.go$"
-        linters: [unused]
-        text: "^func truncate is unused$"
-        source: "^\\s*func truncate\\(s string, n int\\) string              \\{ return cell\\.Truncate\\(s, n\\) \\}\\s*$"
       - path: "^internal/workflow/api/callbacks\\.go$"
         linters: [errorlint]
         text: "^comparing with != will fail on wrapped errors\\. Use errors\\.Is to check for a specific error$"

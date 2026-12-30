@@ -344,7 +344,6 @@ func (m *Model) applySSHSecret(dialog screen.DialogID) {
 		settings := m.sshSecret
 		err = m.tools.SSHProfiles.SaveWithSecret(settings.Name, settings.Profile, settings.NewSecret, value)
 	}
-	value = ""
 	if err != nil {
 		m.chrome.SetSecretError(dialog, err)
 		return
