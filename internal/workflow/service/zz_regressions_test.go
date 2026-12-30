@@ -51,13 +51,13 @@ func pendingJob(t *testing.T, execute func(context.Context, json.RawMessage) (st
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := Service{WS: ws, StoreDir: t.TempDir(), Registry: reg, AuthorizeResource: func(context.Context, string, string, json.RawMessage) error { return nil }}
+	svc := Service{WS: ws, StoreDir: t.TempDir(), Registry: reg}
 	db, err := store.OpenStore(svc.StoreDir, ws.Root())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	j, err := db.Enqueue(t.Context(), "r.json", json.RawMessage(`{"version":4,"name":"review","steps":[{"id":"review","tool":"echo","review":true,"args":{}}]}`), nil)
+	j, err := db.Enqueue(t.Context(), "./recipes/r.json", json.RawMessage(`{"version":4,"name":"review","steps":[{"id":"review","tool":"echo","review":true,"args":{}}]}`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +65,22 @@ func pendingJob(t *testing.T, execute func(context.Context, json.RawMessage) (st
 	if err != nil {
 		t.Fatal(err)
 	}
+	var resource string
+	svc.AuthorizeResource = func(_ context.Context, name, path string, _ json.RawMessage) error {
+		if name == "workflow_run" {
+			resource = path
+		}
+		return nil
+	}
 	if err := svc.ExecuteJob(t.Context(), db, j); err != nil {
 		t.Fatal(err)
 	}
 	jobs, err := db.Jobs(t.Context())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if resource != "recipes/r.json" {
+		t.Fatalf("queued recipe permission path %q", resource)
 	}
 	return svc, db, jobs[0], node
 }

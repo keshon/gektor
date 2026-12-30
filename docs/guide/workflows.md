@@ -107,6 +107,16 @@ The rules still allow isolated script tests. Add `script_transform=*` to
 the deny list to block those too. Other tools such as the shell have
 separate permissions.
 
+Write recipe rules with workspace-relative paths and forward slashes, even
+on Windows. For example, `-deny "workflow_run=recipes/*.json"` blocks runs
+of `recipes/report.json` while still allowing validation. Use `workflow_validate`
+to control validation in the Agent, CLI and editor. The editor uses `recipe.json`
+until the draft has a path.
+
+Queued jobs, reviews, recovery and waits recheck `workflow_run` against the
+current policy using the saved recipe path. They execute the captured recipe
+even if the file has since changed.
+
 ## Change a recipe
 
 | Task | On the canvas |

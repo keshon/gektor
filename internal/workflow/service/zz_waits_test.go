@@ -47,8 +47,8 @@ func TestDurableWaitsResumeRootChildMapAndRepeat(t *testing.T) {
 
 			svc := Service{WS: ws, StoreDir: t.TempDir(), Registry: registry,
 				Authorize: func(context.Context, string, json.RawMessage) error { return nil },
-				AuthorizeResource: func(_ context.Context, name, _ string, raw json.RawMessage) error {
-					if resuming && ((mode == "run denied" && name == "workflow_run") || (mode == "operation denied" && name == "probe") || (mode == "wait denied" && name == "workflow_wait_callback")) {
+				AuthorizeResource: func(_ context.Context, name, resource string, raw json.RawMessage) error {
+					if resuming && ((mode == "run denied" && name == "workflow_run" && resource == "recipes/root.json") || (mode == "operation denied" && name == "probe") || (mode == "wait denied" && name == "workflow_wait_callback")) {
 						return fmt.Errorf("permission revoked")
 					}
 					return nil
@@ -84,7 +84,7 @@ func TestDurableWaitsResumeRootChildMapAndRepeat(t *testing.T) {
 				source = `{"version":4,"name":"Caller","steps":[{"id":"call","tool":"workflow_call","args":{"recipe_path":"child.json"}` + policy + `}]}`
 			}
 
-			out, err := svc.RunSource(t.Context(), []byte(source), "root.json", nil)
+			out, err := svc.RunSource(t.Context(), []byte(source), "./recipes/root.json", nil)
 			if err != nil {
 				t.Fatal(out, err)
 			}

@@ -389,3 +389,20 @@ func TestRunListRetainsNavigationAcrossInspection(t *testing.T) {
 		t.Fatal("return to saved runs reset navigation", before, after)
 	}
 }
+
+func TestRecipePermissionPath(t *testing.T) {
+	for _, tc := range []struct{ action, tool string }{{"validate-inputs", "workflow_validate"}, {"run-inputs", "workflow_run"}} {
+		t.Run(tc.tool, func(t *testing.T) {
+			m := workflowTestModel(t)
+			w := m.workflows
+			w.editor.Definition = workflowRecipe()
+			w.editor.Path = filepath.Join(m.wsRoot, "recipes", "report.json")
+			w.config.Policy = permission.Policy{Rules: []permission.Rule{{Tool: tc.tool, Pattern: "recipes/*.json", Effect: permission.Deny}}}
+			msg := w.action(workflowAction{tc.action, "{}"})()
+			result, ok := msg.(workflowResult)
+			if !ok || result.err == nil || !strings.Contains(result.err.Error(), tc.tool+" on recipes/report.json") {
+				t.Fatalf("expected denial before execution, got %T valid=%t err=%v", msg, result.outcome.Valid, result.err)
+			}
+		})
+	}
+}

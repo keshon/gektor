@@ -39,6 +39,26 @@ type persistenceError struct{ error }
 
 func (e *persistenceError) Unwrap() error { return e.error }
 
+// Saved runs and jobs may retain absolute or native paths from earlier launches.
+// Normalize only the permission target, without reopening the recipe.
+func (s Service) authorizeStoredRun(ctx context.Context, path string) error {
+	if s.WS == nil || s.AuthorizeResource == nil {
+		return fmt.Errorf("workflow authorization unavailable")
+	}
+	rel, err := s.WS.Relative(path)
+	if err != nil {
+		return err
+	}
+	target := filepath.ToSlash(rel)
+	args, err := json.Marshal(struct {
+		Path string `json:"recipe_path"`
+	}{Path: target})
+	if err != nil {
+		return err
+	}
+	return s.AuthorizeResource(ctx, "workflow_run", target, args)
+}
+
 // Run loads an authorized recipe and runs or validates it with typed inputs.
 func (t Service) Run(ctx context.Context, path string, inputs map[string]json.RawMessage) (Result, error) {
 	if path == "" {

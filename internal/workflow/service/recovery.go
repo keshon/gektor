@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 
 	"github.com/keshon/gektor/internal/workflow"
@@ -33,17 +32,7 @@ func (s Service) Recover(ctx context.Context, id string, request workflow.Recove
 		return Result{}, fmt.Errorf("recipe snapshot hash mismatch")
 	}
 
-	if s.AuthorizeResource == nil {
-		return Result{}, fmt.Errorf("recovery authorization unavailable")
-	}
-	args, err := json.Marshal(struct {
-		Path string `json:"recipe_path"`
-	}{Path: r.RecipePath})
-	if err != nil {
-		return Result{}, err
-	}
-	err = s.AuthorizeResource(ctx, "workflow_run", r.RecipePath, args)
-	if err != nil {
+	if err := s.authorizeStoredRun(ctx, r.RecipePath); err != nil {
 		return Result{}, err
 	}
 	for _, step := range workflow.ScopedSteps(r) {

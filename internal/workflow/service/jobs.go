@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,11 +22,7 @@ func (s Service) ExecuteJob(ctx context.Context, db *store.Store, job store.Job)
 		return nil
 	}
 	_, err := withJob(ctx, db, job, func(ctx context.Context) (Result, error) {
-		if current.AuthorizeResource == nil {
-			return Result{}, fmt.Errorf("queue authorization unavailable")
-		}
-		args, _ := json.Marshal(map[string]string{"recipe_path": job.RecipePath})
-		if err := current.AuthorizeResource(ctx, "workflow_run", job.RecipePath, args); err != nil {
+		if err := current.authorizeStoredRun(ctx, job.RecipePath); err != nil {
 			return Result{}, err
 		}
 		return current.RunSource(ctx, job.Source, job.RecipePath, job.Inputs)

@@ -478,3 +478,16 @@ func TestWorkflowCLIInspectionViewsUseSavedAttempts(t *testing.T) {
 		}
 	}
 }
+
+func TestRecipePermissionPath(t *testing.T) {
+	dir := t.TempDir()
+	for _, operation := range []string{"workflow_run", "workflow_validate"} {
+		for _, path := range []string{"./recipes/report.json", filepath.Join(dir, "recipes", "report.json")} {
+			o := workflowOptions{workspace: dir, recipe: path, storeDir: t.TempDir(), validateOnly: operation == "workflow_validate", deny: operation + "=recipes/*.json"}
+			err := executeWorkflow(t.Context(), o, io.Discard, nil)
+			if err == nil || !strings.Contains(err.Error(), operation+" on recipes/report.json") {
+				t.Fatalf("%s: %v", path, err)
+			}
+		}
+	}
+}

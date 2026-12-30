@@ -69,7 +69,7 @@ func TestRecoveryProcessHelper(t *testing.T) {
 	}
 	svc := recoveryService(t, os.Getenv("GEKTOR_RECOVERY_WORKSPACE"), os.Getenv("GEKTOR_RECOVERY_STORE"))
 	svc.OnRun = func(id string) error { _, err := fmt.Fprintln(os.Stdout, id); return err }
-	_, err := svc.Run(t.Context(), "root.json", nil)
+	_, err := svc.Run(t.Context(), "./root.json", nil)
 	t.Fatal("helper did not stop during the effect", err)
 }
 
@@ -201,8 +201,8 @@ func TestRecoveryRejectsInvalidDecisionsAndCurrentPolicy(t *testing.T) {
 	for _, denied := range []string{"workflow_run", "probe"} {
 		t.Run(denied, func(t *testing.T) {
 			blocked := svc
-			blocked.AuthorizeResource = func(_ context.Context, name, _ string, _ json.RawMessage) error {
-				if name == denied {
+			blocked.AuthorizeResource = func(_ context.Context, name, resource string, _ json.RawMessage) error {
+				if name == denied && (name != "workflow_run" || resource == "root.json") {
 					return fmt.Errorf("permission revoked")
 				}
 				return nil

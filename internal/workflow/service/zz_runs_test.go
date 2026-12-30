@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -139,7 +140,7 @@ func TestReviewContinuesSnapshotWithoutRepeatingEffects(t *testing.T) {
 	}
 	svc := Service{WS: ws, StoreDir: t.TempDir(), Registry: registry, AuthorizeResource: func(context.Context, string, string, json.RawMessage) error { return nil }}
 	raw := []byte(`{"version":4,"name":"review","steps":[{"id":"first","tool":"echo","args":{}},{"id":"publish","tool":"echo","depends_on":["first"],"review":true,"args":{"value":{"$step":"first","pointer":"/value"}}}]}`)
-	out, err := svc.RunSource(t.Context(), raw, "recipe.json", nil)
+	out, err := svc.RunSource(t.Context(), raw, filepath.Join(ws.Root(), "recipes", "report.json"), nil)
 	if err != nil || calls != 1 {
 		t.Fatal(out, err, calls)
 	}
@@ -150,6 +151,16 @@ func TestReviewContinuesSnapshotWithoutRepeatingEffects(t *testing.T) {
 	out, err = svc.Review(t.Context(), summary.RunID, "wrong", true)
 	if err == nil || calls != 1 {
 		t.Fatal("wrong review accepted")
+	}
+	blocked := svc
+	blocked.AuthorizeResource = func(_ context.Context, name, resource string, args json.RawMessage) error {
+		if name == "workflow_run" && resource == "recipes/report.json" && string(args) == `{"recipe_path":"recipes/report.json"}` {
+			return fmt.Errorf("review denied")
+		}
+		return nil
+	}
+	if _, err = blocked.Review(t.Context(), summary.RunID, "publish", true); err == nil || err.Error() != "review denied" || calls != 1 {
+		t.Fatalf("expected denial on workspace-relative path: calls=%d err=%v", calls, err)
 	}
 	out, err = svc.Review(t.Context(), summary.RunID, "publish", true)
 	if err != nil || calls != 2 || out.Status != "completed" {

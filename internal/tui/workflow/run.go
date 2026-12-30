@@ -166,8 +166,12 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 				s.ValidateOnly = a.action == "validate-inputs"
 				var inputs map[string]json.RawMessage
 				err = json.Unmarshal([]byte(a.value), &inputs)
-				if err == nil && !s.ValidateOnly {
-					err = permission.Authorize(ctx, policy, gate, "workflow_run", path, json.RawMessage(source))
+				if err == nil {
+					operation := "workflow_run"
+					if s.ValidateOnly {
+						operation = "workflow_validate"
+					}
+					err = s.AuthorizeResource(ctx, operation, filepath.ToSlash(path), json.RawMessage(source))
 				}
 				if err == nil {
 					result.outcome, err = s.RunSource(ctx, []byte(source), path, inputs)

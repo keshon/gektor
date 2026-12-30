@@ -145,18 +145,21 @@ func TestWorkflowAuthorRequiresAnActualSaveAndHonorsDeny(t *testing.T) {
 func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
 	e := testEnv(t)
 	e.Policy = permission.Default().WithExtra([]permission.Rule{
-		{Tool: "workflow_run", Pattern: "*", Effect: permission.Deny},
+		{Tool: "workflow_run", Pattern: "recipes/*.json", Effect: permission.Deny},
 		{Tool: "script_transform", Pattern: "*", Effect: permission.Deny},
 	})
 	e.NativeExposure = map[string]toolextension.Exposure{"native_workflows": toolextension.Lazy}
 	recipe := `{"version":4,"name":"sample","steps":[{"id":"test","tool":"script_transform","args":{"code":"return input","input":42}}]}`
-	if err := e.WS.WriteFile("recipe.json", []byte(recipe), 0600); err != nil {
+	if err := e.WS.MkdirAll("recipes", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.WS.WriteFile("recipes/report.json", []byte(recipe), 0600); err != nil {
 		t.Fatal(err)
 	}
 	e.Client = &seqStub{steps: []llm.ChatResponse{
 		extensionCall("enable", "enable_capability", `{"id":"native_workflows"}`),
-		extensionCall("validate", "call_capability", `{"id":"native_workflows","tool":"workflow_validate","arguments":{"recipe_path":"recipe.json"}}`),
-		extensionCall("run", "call_capability", `{"id":"native_workflows","tool":"workflow_run","arguments":{"recipe_path":"recipe.json"}}`),
+		extensionCall("validate", "call_capability", `{"id":"native_workflows","tool":"workflow_validate","arguments":{"recipe_path":"./recipes/report.json"}}`),
+		extensionCall("run", "call_capability", `{"id":"native_workflows","tool":"workflow_run","arguments":{"recipe_path":"./recipes/report.json"}}`),
 		extensionCall("sample", "call_capability", `{"id":"native_workflows","tool":"workflow_test_script","arguments":{"code":"return input","input":42}}`),
 		extensionAnswer(),
 	}}
@@ -171,6 +174,9 @@ func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
 	}
 	if len(results) != 4 || results[1].Failed || !strings.Contains(results[1].Output, `"valid":true`) {
 		t.Fatal("expected activation, validation and two denied calls", len(results))
+	}
+	if !strings.Contains(results[2].Output, "workflow_run on recipes/report.json") {
+		t.Fatal(results[2].Output)
 	}
 	for _, result := range results[2:] {
 		if !result.Failed || !strings.Contains(result.Output, "blocked by policy") {

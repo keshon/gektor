@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -39,11 +38,7 @@ func (s Service) Review(ctx context.Context, id, step string, approve bool) (Res
 	if !found {
 		return Result{}, fmt.Errorf("step is not waiting for review")
 	}
-	if s.AuthorizeResource == nil {
-		return Result{}, fmt.Errorf("review authorization unavailable")
-	}
-	args, _ := json.Marshal(map[string]string{"recipe_path": r.RecipePath})
-	if err := s.AuthorizeResource(ctx, "workflow_run", r.RecipePath, args); err != nil {
+	if err := s.authorizeStoredRun(ctx, r.RecipePath); err != nil {
 		return Result{}, err
 	}
 

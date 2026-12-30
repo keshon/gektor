@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -34,20 +33,13 @@ func (s Service) ContinueWait(ctx context.Context, db *store.Store, writer *stor
 		}
 		runErr := ctx.Err()
 		if runErr == nil {
-			args, encodeErr := json.Marshal(struct {
-				Path string `json:"recipe_path"`
-			}{Path: r.RecipePath})
-			runErr = encodeErr
 			digest := sha256.Sum256([]byte(r.RecipeSource))
 			actualDigest := fmt.Sprintf("%x", digest)
-			if runErr == nil && actualDigest != r.RecipeSHA256 {
+			if actualDigest != r.RecipeSHA256 {
 				runErr = fmt.Errorf("recipe snapshot hash mismatch")
 			}
-			if runErr == nil && s.AuthorizeResource == nil {
-				runErr = fmt.Errorf("wait continuation authorization unavailable")
-			}
 			if runErr == nil {
-				runErr = s.AuthorizeResource(ctx, "workflow_run", r.RecipePath, args)
+				runErr = s.authorizeStoredRun(ctx, r.RecipePath)
 			}
 			if runErr == nil {
 				for _, step := range workflow.ScopedSteps(r) {
