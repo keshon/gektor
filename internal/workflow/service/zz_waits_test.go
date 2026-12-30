@@ -148,6 +148,13 @@ func TestDurableWaitsResumeRootChildMapAndRepeat(t *testing.T) {
 			if err != nil || state.Status != wantStatus || after != wantAfter || before != waits || state.Record.WakeAt != nil {
 				t.Fatalf("before=%d after=%d status=%s err=%v", before, after, state.Status, err)
 			}
+			if wantStatus == "failed" {
+				for _, step := range state.Record.Steps {
+					if (step.Status == "skipped") != (step.SkipReason != "") {
+						t.Fatal("skip reason inconsistent with status", step)
+					}
+				}
+			}
 			duplicate, _, claimed, claimErr := db.ClaimWait(t.Context(), time.Now())
 			if duplicate != nil {
 				duplicate.Close()

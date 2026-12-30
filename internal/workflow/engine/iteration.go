@@ -27,6 +27,15 @@ type iterationOutcome struct {
 	Error   string            `json:"error,omitempty"`
 }
 
+func skipPendingItems(items []workflow.StepResult) {
+	for i := range items {
+		if items[i].Status == "pending" {
+			items[i].Status = "skipped"
+			items[i].SkipReason = "collection stopped before dispatch"
+		}
+	}
+}
+
 // The coordinator alone updates the run. Workers wait for checkpoint acknowledgement
 // before effects, and every started worker is joined even after persistence fails.
 func executeIterations(ctx context.Context, s workflow.Step, h workflow.Handler, r *workflow.Run, index int, save func(workflow.Run, ...int) error, remaining *int) (string, error) {
@@ -154,11 +163,7 @@ func executeIterations(ctx context.Context, s workflow.Step, h workflow.Handler,
 
 	workers.Wait()
 	if failure != nil {
-		for n := next; n < len(items); n++ {
-			if r.Steps[index].Iterations[n].Status == "pending" {
-				r.Steps[index].Iterations[n].Status = "skipped"
-			}
-		}
+		skipPendingItems(r.Steps[index].Iterations)
 		return "", failure
 	}
 	data, err := json.Marshal(struct {

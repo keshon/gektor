@@ -308,6 +308,9 @@ func (m *Model) resultRows(step workflow.Step) []string {
 			rows = append(rows, "", m.inspectorHeading("REPEATED ITEMS"))
 			for i, item := range r.Iterations {
 				rows = append(rows, fmt.Sprintf("%d  %s / %s", i+1, item.ID, item.Status))
+				if item.SkipReason != "" {
+					rows = append(rows, "  Reason: "+cleanText(item.SkipReason))
+				}
 				if item.Error != "" {
 					rows = append(rows, "  "+cleanText(item.Error))
 				}

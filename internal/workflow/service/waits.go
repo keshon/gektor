@@ -67,10 +67,11 @@ func (s Service) ContinueWait(ctx context.Context, db *store.Store, writer *stor
 					break
 				}
 			}
-			cancelPaused(&r, time.Now().UTC())
+			cancelPaused(&r, time.Now().UTC(), "wait continuation stopped")
 			if ctx.Err() == nil {
 				r.Status = "failed"
 				if boundary >= 0 {
+					r.Steps[boundary].SkipReason = ""
 					r.Steps[boundary].Status, r.Steps[boundary].Error = "failed", runErr.Error()
 				}
 			}

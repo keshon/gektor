@@ -71,7 +71,7 @@ func TestMappedCallsCollectOnlyExecutionFailures(t *testing.T) {
 				wantCalls = 1
 				wantStatus = "running"
 			}
-			if err == nil || r.Status != wantStatus || calls != wantCalls || items[0].Status != "completed" || items[2].Status != "skipped" {
+			if err == nil || r.Status != wantStatus || calls != wantCalls || items[0].Status != "completed" || items[2].Status != "skipped" || items[2].SkipReason == "" {
 				t.Fatalf("collected a control failure: status=%s calls=%d err=%v", r.Status, calls, err)
 			}
 		})

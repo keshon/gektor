@@ -87,7 +87,9 @@ False skips that node. `merge: "all"` (default) requires all dependencies to
 complete; `merge: "any"` requires at least one. A reference to a skipped output
 still fails; merges do not invent missing values. The run stops on failure.
 Check `skip_reason` in `workflow run` or `workflow inspect -view steps` for
-a false condition or an unmet dependency. If only one branch can run,
+a false condition or an unmet dependency. For skipped collection items,
+use `workflow inspect -view invocations` to see why dispatch stopped.
+If only one branch can run,
 keep references to its results inside that branch.
 
 ### Collection steps

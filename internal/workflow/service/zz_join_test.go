@@ -64,7 +64,7 @@ func TestJoinFixturesExecuteRealLogicAndDetectChangedResults(t *testing.T) {
 }
 
 func TestJoinPersistenceReviewSkipAndFailureRouting(t *testing.T) {
-	for _, mode := range []string{"review", "skip", "failure"} {
+	for _, mode := range []string{"review", "reject", "skip", "failure"} {
 		t.Run(mode, func(t *testing.T) {
 			ws, err := workspace.New(t.TempDir())
 			if err != nil {
@@ -106,7 +106,7 @@ func TestJoinPersistenceReviewSkipAndFailureRouting(t *testing.T) {
 			}
 			definition.Outputs = nil
 			switch mode {
-			case "review":
+			case "review", "reject":
 				definition.Steps = append(definition.Steps, workflow.Step{ID: "publish", Tool: "probe", Review: true, Args: json.RawMessage(`{"pairs":{"$step":"join"}}`)})
 			case "skip":
 				definition.Steps[1].When = json.RawMessage(`false`)
@@ -123,6 +123,12 @@ func TestJoinPersistenceReviewSkipAndFailureRouting(t *testing.T) {
 				t.Fatal(out, err)
 			}
 			summary := out
+			if mode == "reject" {
+				out, err = svc.Review(t.Context(), summary.RunID, "publish", false)
+				if err != nil || out.Status != "cancelled" {
+					t.Fatal(out, err)
+				}
+			}
 			if mode == "review" {
 				if summary.Status != "waiting_review" || calls.Load() != 1 {
 					t.Fatal("join did not finish before review", out, calls.Load())
@@ -145,6 +151,19 @@ func TestJoinPersistenceReviewSkipAndFailureRouting(t *testing.T) {
 			join := saved.Record.Steps[2]
 			if mode == "skip" && (calls.Load() != 0 || join.Status != "skipped") {
 				t.Fatal("skipped dependency became an empty join input", join, calls.Load())
+			}
+			if mode == "skip" || mode == "reject" {
+				view, err := InspectRecord(saved, Inspection{View: "invocations"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				steps := view.(InvocationPage).Invocations
+				if mode == "skip" && (steps[1].SkipReason != "condition was false" || steps[2].SkipReason != `dependency "right" is skipped`) {
+					t.Fatal("missing skipped dependency", steps)
+				}
+				if mode == "reject" && steps[3].SkipReason != "review rejected" {
+					t.Fatal("missing rejection reason", steps)
+				}
 			}
 			if mode == "failure" {
 				route := saved.Record.Steps[3]

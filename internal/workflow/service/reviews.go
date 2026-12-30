@@ -70,7 +70,7 @@ func (s Service) Review(ctx context.Context, id, step string, approve bool) (Res
 			r, runErr = engine.Resume(ctx, r, h, save)
 		} else {
 			now := time.Now().UTC()
-			cancelPaused(&r, now)
+			cancelPaused(&r, now, "review rejected")
 			runErr = save(r)
 		}
 		return Result{RunID: id, Status: r.Status, Outputs: DeclaredOutputs(r)}, runErr
@@ -81,21 +81,22 @@ func (s Service) Review(ctx context.Context, id, step string, approve bool) (Res
 	return execute(ctx)
 }
 
-func cancelPaused(r *workflow.Run, now time.Time) {
+func cancelPaused(r *workflow.Run, now time.Time, reason string) {
 	r.Status, r.Finished, r.WakeAt = "cancelled", &now, nil
-	cancelPausedSteps(r.Steps, now)
+	cancelPausedSteps(r.Steps, now, reason)
 }
 
-func cancelPausedSteps(steps []workflow.StepResult, now time.Time) {
+func cancelPausedSteps(steps []workflow.StepResult, now time.Time, reason string) {
 	for i := range steps {
 		step := &steps[i]
 		if step.Status != "waiting_review" && step.Status != "waiting" && step.Status != "pending" {
 			continue
 		}
 		step.Status = "skipped"
+		step.SkipReason = reason
 		if step.Child != nil {
-			cancelPaused(step.Child, now)
+			cancelPaused(step.Child, now, reason)
 		}
-		cancelPausedSteps(step.Iterations, now)
+		cancelPausedSteps(step.Iterations, now, reason)
 	}
 }

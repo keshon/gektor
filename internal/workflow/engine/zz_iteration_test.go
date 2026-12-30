@@ -258,7 +258,7 @@ func TestCollectionDoesNotCollectControlFailures(t *testing.T) {
 				return "not JSON", nil
 			}}
 			r, err := Run(t.Context(), collectionDefinition(t, 3, 1), h, func(workflow.Run, ...int) error { return nil })
-			if err == nil || r.Status != "failed" || calls != 1 || r.Steps[0].Iterations[1].Status != "skipped" {
+			if err == nil || r.Status != "failed" || calls != 1 || r.Steps[0].Iterations[1].Status != "skipped" || r.Steps[0].Iterations[1].SkipReason == "" {
 				t.Fatal("control failure collected", r, calls, err)
 			}
 		})

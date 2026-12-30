@@ -52,11 +52,7 @@ func executeChildIterations(ctx context.Context, s workflow.Step, h workflow.Han
 		if paused {
 			return
 		}
-		for n := range r.Steps[index].Iterations {
-			if r.Steps[index].Iterations[n].Status == "pending" {
-				r.Steps[index].Iterations[n].Status = "skipped"
-			}
-		}
+		skipPendingItems(r.Steps[index].Iterations)
 	}()
 	for n := range inputs {
 		item := r.Steps[index].Iterations[n]
