@@ -463,6 +463,11 @@ func TestFixtureUsesUnsavedDraft(t *testing.T) {
 	if w.run != nil || w.editor.Path != "unsaved.json" {
 		t.Fatal("fixture changed editor")
 	}
+	w.config.Policy = permission.Default().WithExtra([]permission.Rule{{Tool: "workflow_test", Pattern: "fixture.json", Effect: permission.Deny}})
+	r = w.action(workflowAction{"test-fixture", "./fixture.json"})().(workflowResult)
+	if r.err == nil || !strings.Contains(r.err.Error(), "blocked by policy") {
+		t.Fatal(r)
+	}
 }
 
 func TestCaptureFromHistoryThenReplay(t *testing.T) {

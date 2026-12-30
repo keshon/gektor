@@ -111,8 +111,8 @@ func New(raw []byte) (*Session, error) {
 		for _, response := range call.Responses {
 			hasOutput := len(response.Output) > 0
 			hasFailure := response.Failure != nil
-			if hasOutput == hasFailure {
-				return nil, fmt.Errorf("fixture response requires exactly one output or failure")
+			if !hasOutput && !hasFailure {
+				return nil, fmt.Errorf("fixture response requires output or failure")
 			}
 			if response.Failure != nil && (response.Failure.Code == "" || response.Failure.Message == "") {
 				return nil, fmt.Errorf("fixture failure requires code and message")
@@ -162,7 +162,7 @@ func (s *Session) Run(ctx context.Context, step workflow.Step) (string, error) {
 	s.used[step.ID] = index + 1
 	response := call.Responses[index]
 	if response.Failure != nil {
-		return "", &workflow.ExecutionError{Code: response.Failure.Code, Err: errors.New(response.Failure.Message)}
+		return string(response.Output), &workflow.ExecutionError{Code: response.Failure.Code, Err: errors.New(response.Failure.Message)}
 	}
 	return string(response.Output), nil
 }

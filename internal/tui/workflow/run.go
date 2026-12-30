@@ -146,7 +146,7 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 			switch a.action {
 			case "test-fixture":
 				var report service.FixtureReport
-				err = s.AuthorizeResource(ctx, "workflow_test", filepath.ToSlash(path), json.RawMessage(source))
+				err = s.AuthorizeFixtureTest(ctx, path, a.value)
 				if err == nil {
 					report, err = s.TestFile(ctx, path, a.value, []byte(source))
 				}

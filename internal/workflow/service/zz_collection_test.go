@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/workflow"
+	callnode "github.com/keshon/gektor/internal/workflow/nodes/workflow"
 	"github.com/keshon/gektor/internal/workflow/store"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
 func TestCollectionUsesRealAuthorizationAndOutputContracts(t *testing.T) {
-	for _, mode := range []string{"collect", "deny", "secondary permission", "storage failure", "invalid output", "unsafe concurrency"} {
+	for _, mode := range []string{"collect", "collect without output", "deny", "secondary permission", "storage failure", "invalid output", "unsafe concurrency"} {
 		t.Run(mode, func(t *testing.T) {
 			ws, err := workspace.New(t.TempDir())
 			if err != nil {
@@ -38,12 +39,16 @@ func TestCollectionUsesRealAuthorizationAndOutputContracts(t *testing.T) {
 						return `{}`, nil
 					}
 					if string(raw) == `{"value":1}` {
-						return `{"value":1}`, &workflow.ExecutionError{Err: errors.New("site unavailable")}
+						failure := &workflow.ExecutionError{Err: errors.New("site unavailable")}
+						if mode == "collect without output" {
+							return "", failure
+						}
+						return `{"value":1}`, failure
 					}
 					return string(raw), nil
 				},
 			}
-			registry, err := workflow.NewRegistry(node)
+			registry, err := workflow.NewRegistry(append(callnode.Definitions(), node)...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,9 +65,9 @@ func TestCollectionUsesRealAuthorizationAndOutputContracts(t *testing.T) {
 					return nil
 				},
 			}
-			source := []byte(`{"version":4,"name":"Probe","steps":[{"id":"probe","tool":"probe","args":{},"for_each":[{"value":0},{"value":1},{"value":2}],"concurrency":3,"on_error":"collect"}]}`)
+			source := []byte(`{"version":4,"name":"Probe","steps":[{"id":"probe","tool":"probe","args":{},"for_each":[{"value":0},{"value":1},{"value":2}],"concurrency":3,"on_error":"collect"}],"outputs":{"items":{"$step":"probe","pointer":"/items"}}}`)
 			out, err := svc.RunSource(t.Context(), source, "probe.json", nil)
-			if mode != "collect" {
+			if mode != "collect" && mode != "collect without output" {
 				if err == nil {
 					t.Fatal("control failure collected", out)
 				}
@@ -73,6 +78,14 @@ func TestCollectionUsesRealAuthorizationAndOutputContracts(t *testing.T) {
 			}
 			if err != nil || calls.Load() != 3 {
 				t.Fatal(out, calls.Load(), err)
+			}
+			raw, err := svc.Capture(t.Context(), out.RunID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, err := svc.test(t.Context(), "probe.json", raw, source)
+			if err != nil || !report.Passed || calls.Load() != 3 {
+				t.Fatal(report, err, string(raw))
 			}
 			summary := out
 			db, err := store.OpenStore(svc.StoreDir, ws.Root())

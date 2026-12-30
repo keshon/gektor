@@ -96,6 +96,24 @@ func (s Service) CaptureNew(ctx context.Context, id, path string) (string, error
 	return s.publish(ctx, rel, string(raw), "fixture_path", false)
 }
 
+// AuthorizeFixtureTest mirrors the agent registry's two path checks for direct clients.
+func (s Service) AuthorizeFixtureTest(ctx context.Context, path, fixturePath string) error {
+	if s.WS == nil || s.AuthorizeResource == nil {
+		return fmt.Errorf("fixture authorization unavailable")
+	}
+	args, _ := json.Marshal(map[string]string{"recipe_path": path, "fixture_path": fixturePath})
+	for _, name := range []string{path, fixturePath} {
+		rel, err := s.WS.Relative(name)
+		if err != nil {
+			return err
+		}
+		if err = s.AuthorizeResource(ctx, "workflow_test", filepath.ToSlash(rel), args); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // TestFile reads the fixture and uses the editor source when supplied.
 func (s Service) TestFile(ctx context.Context, path, fixturePath string, source []byte) (FixtureReport, error) {
 	raw, err := s.readSource(ctx, fixturePath, "fixture", fixture.MaxBytes)

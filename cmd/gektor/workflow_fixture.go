@@ -108,6 +108,9 @@ func workflowFixtureTest(ctx context.Context, args []string, out io.Writer, stor
 		return err
 	}
 
+	if err = svc.AuthorizeFixtureTest(ctx, flags.Arg(0), *path); err != nil {
+		return err
+	}
 	report, testErr := svc.TestFile(ctx, flags.Arg(0), *path, nil)
 	writeErr := json.NewEncoder(out).Encode(report)
 	return errors.Join(testErr, writeErr)

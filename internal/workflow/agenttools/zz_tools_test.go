@@ -377,6 +377,14 @@ func TestFixtureSchemaExample(t *testing.T) {
 	if err = workflow.ValidateJSON(contract.Example, contract.Schema); err != nil {
 		t.Fatal(err)
 	}
+	invalid := json.RawMessage(`{"version":1,"calls":[],"expect":{"status":"completed","failure":{"step_id":"fetch","code":"offline"}}}`)
+	if workflow.ValidateJSON(invalid, contract.Schema) == nil {
+		t.Fatal("schema permits failure on success")
+	}
+	withBody := json.RawMessage(`{"version":1,"calls":[{"step_id":"fetch","operation":"http_request","node_version":1,"args":{},"responses":[{"output":{"status_code":404},"failure":{"code":"http_status","message":"not found"}}]}],"expect":{"status":"failed"}}`)
+	if err = workflow.ValidateJSON(withBody, contract.Schema); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = fixture.New(contract.Example); err != nil {
 		t.Fatal(err)
 	}

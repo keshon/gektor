@@ -158,6 +158,16 @@ func TestShippedFixtureExampleRunsWithoutHTTPPermission(t *testing.T) {
 	}
 }
 
+func TestFixtureDeniedOperation(t *testing.T) {
+	dir := filepath.Join("..", "..", "examples", "workflows", "fixture-test")
+	for _, target := range []string{"recipe.json", "fixture.json", "*"} {
+		args := []string{"-workspace", dir, "-fixture", "./fixture.json", "-deny", "workflow_test=" + target, "-yes", "./recipe.json"}
+		if err := workflowFixtureTest(t.Context(), args, io.Discard, t.TempDir(), nil); err == nil || !strings.Contains(err.Error(), "blocked by policy") {
+			t.Errorf("deny %s: %v", target, err)
+		}
+	}
+}
+
 func TestFixtureHelp(t *testing.T) {
 	var out bytes.Buffer
 	if err := workflowFixtureTest(t.Context(), []string{"-h"}, &out, "", nil); err != nil || !strings.Contains(out.String(), "workflow schema -fixture") {

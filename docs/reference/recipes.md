@@ -752,8 +752,9 @@ A fixture is a separate version 1 JSON object, at most 4 MiB:
 
 Each call uses an exact scoped invocation ID, operation name, node version and
 resolved JSON arguments. Supply 1–3 responses in attempt order. A response has
-exactly one `output` JSON value or a typed
-`failure: {"code":"http_status","message":"temporary"}`. The engine applies
+an `output` JSON value, a typed `failure`, or both. For example, an HTTP 404
+can return a response body alongside an `http_status` failure. With
+`on_error: "collect"`, replay retains both in the failed item. The engine applies
 the recipe's retry and error-routing rules; fixture mismatches are terminal test
 errors. Missing, exhausted and unused entries all fail the test. Pure operations
 cannot be replaced by fixtures, so changed script logic is actually tested.
