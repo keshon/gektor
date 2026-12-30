@@ -49,18 +49,7 @@ func (s *Store) ClaimWait(ctx context.Context, now time.Time) (*RunWriter, workf
 	if err != nil {
 		return nil, workflow.Run{}, false, err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		err = rows.Scan(&id)
-		if err != nil {
-			break
-		}
-		ids = append(ids, id)
-	}
-	rowsErr := rows.Err()
-	closeErr := rows.Close()
-	err = errors.Join(err, rowsErr, closeErr)
+	ids, err := scanRunIDs(rows)
 	if err != nil {
 		return nil, workflow.Run{}, false, err
 	}

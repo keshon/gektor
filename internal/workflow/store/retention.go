@@ -19,18 +19,7 @@ func (s *Store) PruneRuns(ctx context.Context, before time.Time) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		err = rows.Scan(&id)
-		if err != nil {
-			break
-		}
-		ids = append(ids, id)
-	}
-	rowsErr := rows.Err()
-	closeErr := rows.Close()
-	err = errors.Join(err, rowsErr, closeErr)
+	ids, err := scanRunIDs(rows)
 	if err != nil {
 		return nil, err
 	}

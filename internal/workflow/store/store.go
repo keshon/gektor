@@ -375,3 +375,20 @@ func (s *Store) EditRun(id string) (*RunWriter, workflow.Run, error) {
 	}
 	return w, r, nil
 }
+
+// Close the cursor before callers acquire run locks.
+func scanRunIDs(rows *sql.Rows) ([]string, error) {
+	var err error
+	var ids []string
+	for rows.Next() {
+		var id string
+		err = rows.Scan(&id)
+		if err != nil {
+			break
+		}
+		ids = append(ids, id)
+	}
+	rowsErr := rows.Err()
+	closeErr := rows.Close()
+	return ids, errors.Join(err, rowsErr, closeErr)
+}
