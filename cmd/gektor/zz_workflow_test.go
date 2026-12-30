@@ -538,3 +538,14 @@ func TestWorkflowCLIValidateDraft(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkflowHelp(t *testing.T) {
+	for _, arg := range []string{"-h", "--help"} {
+		if err := runWorkflow([]string{arg}); err != nil {
+			t.Errorf("%s: %v", arg, err)
+		}
+	}
+	if runWorkflow([]string{"unknown"}) == nil {
+		t.Fatal("unknown workflow command accepted")
+	}
+}

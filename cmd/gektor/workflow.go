@@ -37,6 +37,9 @@ func runWorkflow(args []string) error {
 		return script.Serve(os.Stdin, os.Stdout)
 	}
 	switch args[0] {
+	case "-h", "--help":
+		fmt.Fprintln(os.Stdout, workflowUsage)
+		return nil
 	case "register-credential", "update-credential", "inspect-credential", "revoke-credential":
 		return workflowCredentials(args, os.Stdin, os.Stdout, userdirs.Sub("credentials"))
 	}
