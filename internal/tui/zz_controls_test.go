@@ -112,7 +112,7 @@ func TestReplacedSharedFormCannotApplyPendingValues(t *testing.T) {
 	m.chrome.FocusForm(1)
 	replaceFormText(m, target)
 	m.chrome.ApplyForm()
-	m.openTheme()
+	m.applicationAction("appearance")
 	replacement := m.chrome.DialogID()
 	m.Update(nil)
 	if m.chrome.DialogID() != replacement || m.agent.Appearance().Frame != before {

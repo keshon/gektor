@@ -10,28 +10,6 @@ import (
 	"github.com/keshon/gektor/pkg/tui/screen"
 )
 
-// persistTheme records the choice in the application preferences, so the
-// next launch opens in it. Both entry points go through here.
-func (m *Model) persistTheme(name string) error { return m.application.SaveTheme(name) }
-
-func (m *Model) openTheme() {
-	f := themeChoiceForm()
-	f.Title = "Theme"
-	f.Fields = []form.Field{{Key: "theme", Label: "Theme", Value: screen.CurrentPalette().Name}}
-	m.openForm(f, func(v map[string]string) error {
-		name := v["theme"]
-		if !config.ValidTheme(name) {
-			return fmt.Errorf("choose a theme from the list")
-		}
-		saveErr := m.persistTheme(name)
-		if saveErr != nil {
-			return saveErr
-		}
-		m.applyTheme(name)
-		return nil
-	})
-}
-
 // openAppearance stages presentation choices and saves them together on Apply.
 func (m *Model) openAppearance() {
 	f := themeChoiceForm()
@@ -150,7 +128,7 @@ func (m *Model) applicationAction(command string) bool {
 			m.chrome.Open("Theme", []string{"Choose a theme from the list."})
 			return true
 		}
-		saveErr := m.persistTheme(name)
+		saveErr := m.application.SaveTheme(name)
 		if saveErr != nil {
 			m.chrome.Open("Theme", []string{saveErr.Error()})
 			return true

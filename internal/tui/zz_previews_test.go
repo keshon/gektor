@@ -59,7 +59,7 @@ func TestModalCleanupPreview(t *testing.T) {
 	for _, theme := range config.ThemeNames() {
 		m := sizeModelTo(t, settingsModel(t), 100, 32)
 		m.applyTheme(theme)
-		m.openTheme()
+		m.applicationAction("appearance")
 		if err := os.WriteFile(filepath.Join(dir, "modal-theme-"+theme+".ansi"), []byte(m.View().Content), 0600); err != nil {
 			t.Fatal(err)
 		}

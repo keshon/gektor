@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -271,7 +272,7 @@ func TestPromptPresetIsStagedNotApplied(t *testing.T) {
 		t.Fatal("existing behavior not preserved")
 	}
 	options := m.chrome.FormOptions(m.chrome.DialogID(), "prompt-preset")
-	if len(options) < 5 || settings.ChoiceLabel("prompt-preset", "coding") != "Coding" || !strings.Contains(settings.CatalogDetail("prompt-preset", "coding"), "maintainable") {
+	if len(options) < 5 || settings.ChoiceLabel("prompt-preset", "coding") != "Coding" || !slices.Contains(options, "coding") {
 		t.Fatal(options)
 	}
 	replaceFormText(m, "coding")

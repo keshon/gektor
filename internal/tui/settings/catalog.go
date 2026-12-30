@@ -3,22 +3,7 @@ package settings
 import (
 	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/providers"
-	"github.com/keshon/gektor/pkg/tui/screen"
 )
-
-func CatalogDetail(key, path string) string {
-	if key == "prompt-preset" {
-		preset, err := prompts.ResponsePreset(path)
-		if err != nil {
-			return err.Error()
-		}
-		if preset.ID == "custom" {
-			return "Custom" + screen.Separator() + "Uses your base prompt without adding a response-style preset."
-		}
-		return preset.Name + "" + screen.Separator() + "" + preset.Instruction
-	}
-	return path
-}
 
 func ChoiceLabel(key, value string) string {
 	switch key {

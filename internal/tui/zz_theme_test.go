@@ -23,7 +23,7 @@ func TestEveryThemeCanBeChosenSavedAndReopened(t *testing.T) {
 			if err != nil || p.Theme != theme || currentPalette().Name != theme {
 				t.Fatalf("command did not save and apply %s: %+v, %v", theme, p, err)
 			}
-			m.openTheme()
+			m.applicationAction("appearance")
 			if formSnapshot(m).EditorValue != theme {
 				t.Fatal("theme form lost the saved selection")
 			}
@@ -49,7 +49,7 @@ func TestThemeChangesOnlyAppearanceAndPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	draft := draftOf(m)
-	m.openTheme()
+	m.applicationAction("appearance")
 	replaceFormText(m, "light")
 	m.applyForm()
 	p, err := config.LoadPreferences(path)
@@ -72,7 +72,7 @@ func TestInlineThemeChangesStayInDraftUntilApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	*m.application = Application{PreferencePath: path, Preferences: p}
-	m.openTheme()
+	m.applicationAction("appearance")
 	m.formKey(tea.KeyPressMsg{Code: tea.KeyRight})
 	if formSnapshot(m).Picker != nil || formSnapshot(m).EditorValue != "light" || currentPalette().Name != "dark" {
 		t.Fatal("inline choice opened another modal or applied before confirmation")
@@ -82,7 +82,7 @@ func TestInlineThemeChangesStayInDraftUntilApply(t *testing.T) {
 	if err != nil || saved.Theme != "dark" {
 		t.Fatal("cancel saved the pending theme")
 	}
-	m.openTheme()
+	m.applicationAction("appearance")
 	m.formKey(tea.KeyPressMsg{Code: tea.KeyRight})
 	m.formKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	saved, err = config.LoadPreferences(path)
