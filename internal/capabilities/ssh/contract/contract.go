@@ -72,7 +72,7 @@ func specifications() []specification {
 	return []specification{
 		{
 			name:        "ssh_exec",
-			description: "Run a remote shell command using a registered SSH connection and connection_revision from ssh_connections. Fresh verified connection per call; no interactive terminal, retained working directory or retries. Timeout defaults to 30 seconds (max 600). stdout/stderr are limited to 64 KiB each; overflow discards output. Cancellation cannot guarantee the remote command stopped; verify its outcome before retrying.",
+			description: "Run a remote shell command using a registered SSH connection and connection_revision from ssh_connections. A nonzero exit stops the workflow without dispatching on_failure. Fresh verified connection per call; no interactive terminal, retained working directory or retries. Timeout defaults to 30 seconds (max 600). stdout/stderr are limited to 64 KiB each; overflow discards output. Cancellation cannot guarantee the remote command stopped; verify its outcome before retrying.",
 			input:       execInput,
 			output:      execOutput,
 		},

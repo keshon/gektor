@@ -8,8 +8,8 @@ import (
 
 func ValidateRepeat(s workflow.Step) error {
 	p := s.Repeat
-	if s.Tool != "workflow_call" || s.Child == nil {
-		return fmt.Errorf("repeat requires a frozen workflow_call")
+	if s.Tool != "workflow_call" {
+		return fmt.Errorf("repeat requires a workflow_call")
 	}
 	if len(s.ForEach) > 0 || s.Concurrency != 0 || s.OnError != "" || s.Retry != nil {
 		return fmt.Errorf("repeat cannot combine with for_each, concurrency, on_error or retry")

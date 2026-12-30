@@ -49,7 +49,7 @@ func (s Service) DefinitionSchema() json.RawMessage {
 			"tool":         map[string]any{"type": "string", "enum": s.Registry.Names()},
 			"args":         map[string]any{"type": "object"},
 			"review":       map[string]any{"type": "boolean"},
-			"on_failure":   map[string]any{"type": "string", "minLength": 1, "maxLength": 64, "pattern": `^[^@/][^/]*$`, "description": "Run only after the named ordinary step has a typed operation failure. Does not recover the run; ordinary work stops after failure."},
+			"on_failure":   map[string]any{"type": "string", "minLength": 1, "maxLength": 64, "pattern": `^[^@/][^/]*$`, "description": "Set on the handler step. For example, notify.on_failure = fetch runs notify only when fetch has a typed operation failure. Ordinary work stops and the run stays failed."},
 			"finally":      map[string]any{"type": "boolean", "description": "Run after ordinary steps and error routes settle, on success or typed operation failure. Does not run after cancellation, permission, contract or checkpoint failure."},
 			"for_each":     map[string]any{"description": "Array or reference resolving to an array. Ordinary nodes require args={} and complete argument objects per item. workflow_call keeps a literal recipe_path in args and uses child input objects per item."},
 			"concurrency":  map[string]any{"type": "integer", "minimum": 1, "maximum": 32},

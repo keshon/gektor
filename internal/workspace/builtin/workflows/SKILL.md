@@ -200,8 +200,9 @@ substitute for resolving an uncertain effect. Recorded failures and cancellation
 are not general recovery candidates.
 
 
-For a typed operation error, add an error route with `on_failure:"source-id"`.
-Its args can read `{"$step":"source-id","pointer":"/error/code"}` or
+For a typed operation error, put `"on_failure":"fetch"` on the notification
+step that handles a failed `fetch`. Leave `on_failure` off `fetch` itself.
+The notification step can read `{"$step":"fetch","pointer":"/error/code"}` or
 `/error/message`. Failed operation output remains separate in inspection.
 Ordinary work stops after failure; matching routes and `finally:true` operations
 may continue. Finalizers run last even when placed earlier in the saved file.
@@ -229,6 +230,9 @@ secrets are DPAPI-protected on Windows and owner-only files on Unix. Credential
 registration, revision-checked updates, inspection and revocation are operator CLI
 actions, not agent tools.
 
+A nonzero `ssh_exec` exit stops the workflow without running error routes.
+To report both outcomes, have the remote command return the backup status as
+data with a successful shell exit. Check that status before reporting success.
 SSH operations require `connection` and `connection_revision` from current
 `ssh_connections` metadata or operator `ssh inspect NAME`. Changed or revoked
 bindings stop execution; inspect and review the new binding before updating a recipe.

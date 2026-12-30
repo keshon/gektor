@@ -62,6 +62,9 @@ func (m *Model) acceptProposal(p workflowProposal) {
 	if err == nil {
 		d, err = authoring.Validate([]byte(p.source), s.DefinitionSchema())
 	}
+	if err == nil {
+		err = s.ValidateDraft(d)
+	}
 	if err != nil {
 		m.dialogs.PresentDialog(screen.Dialog{Title: "Invalid AI proposal", Lines: []string{err.Error(), p.source}})
 		return

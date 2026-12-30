@@ -36,6 +36,7 @@ type handler struct {
 	authorize  func(context.Context, string, json.RawMessage) error
 	authorized map[authorization]bool
 	templates  bool
+	draft      bool
 }
 
 func (h *handler) Validate(s workflow.Step) error {
@@ -104,7 +105,7 @@ func (h *handler) Validate(s workflow.Step) error {
 
 	if len(s.ForEach) > 0 {
 		if s.Tool == "workflow_call" {
-			if s.Child == nil || s.Retry != nil {
+			if (s.Child == nil && !h.draft) || s.Retry != nil {
 				return fmt.Errorf("mapped call requires a frozen child and cannot retry")
 			}
 			err = workflow.ValidateJSON(s.Args, n.InputSchema)
@@ -194,7 +195,7 @@ func (h *handler) Validate(s workflow.Step) error {
 		return &workflow.StepError{StepID: s.ID, Pointer: "/args", Err: err}
 	}
 
-	if n.Validate != nil {
+	if n.Validate != nil && !h.draft {
 		return n.Validate(s.Args)
 	}
 

@@ -26,7 +26,7 @@ func ValidateTemplate(d workflow.Definition, h workflow.Handler) error {
 		return err
 	}
 	if len(d.Inputs) == 0 {
-		_, _, err = Prepare(d, nil, h)
+		_, _, err = prepare(d, nil, h)
 		return err
 	}
 	steps := make([]workflow.Step, 0, len(d.Steps)+1)
@@ -53,13 +53,22 @@ func ValidateTemplate(d workflow.Definition, h workflow.Handler) error {
 		steps = append(steps, s)
 	}
 	d.Steps, d.Inputs = steps, nil
-	_, _, err = Prepare(d, nil, h)
+	_, _, err = prepare(d, nil, h)
 	return err
 }
 
 // Prepare binds inputs and checks references before any effects. Output values
 // are unavailable here; handlers validate their argument templates separately.
 func Prepare(d workflow.Definition, values map[string]json.RawMessage, h workflow.Handler) (workflow.Definition, map[string]json.RawMessage, error) {
+	for _, step := range d.Steps {
+		if step.Repeat != nil && step.Child == nil {
+			return d, nil, &workflow.StepError{StepID: step.ID, Err: fmt.Errorf("repeat requires a frozen workflow_call")}
+		}
+	}
+	return prepare(d, values, h)
+}
+
+func prepare(d workflow.Definition, values map[string]json.RawMessage, h workflow.Handler) (workflow.Definition, map[string]json.RawMessage, error) {
 	if d.Version != 4 {
 		return d, nil, fmt.Errorf("workflow version must be 4")
 	}

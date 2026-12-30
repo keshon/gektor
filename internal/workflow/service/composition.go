@@ -259,23 +259,41 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 		}
 		step.Child = &child
 	}
-	if len(d.Outputs) > 0 {
-		deps := make([]string, 0, len(d.Steps))
-		for _, step := range d.Steps {
-			deps = append(deps, step.ID)
-		}
-		var args json.RawMessage
-		args, err = recipe.Marshal(d.Outputs)
-		if err != nil {
-			return d, err
-		}
-		d.Steps = append(d.Steps, workflow.Step{ID: "@outputs", Tool: "workflow_value", Args: args, DependsOn: deps, CollectOutputs: true})
+	d, err = withOutputs(d)
+	if err != nil {
+		return d, err
 	}
 	if depth > 0 {
 		h := &handler{registry: c.service.Registry, templates: true}
 		err = recipe.ValidateTemplate(d, h)
 	}
 	return d, err
+}
+
+// ValidateDraft checks the proposed graph before permissions, runtime inputs
+// or child files are available. Never resolve resources on behalf of a proposal.
+func (s Service) ValidateDraft(d workflow.Definition) error {
+	d, err := withOutputs(d)
+	if err != nil {
+		return err
+	}
+	h := &handler{registry: s.Registry, templates: true, draft: true}
+	return recipe.ValidateTemplate(d, h)
+}
+
+func withOutputs(d workflow.Definition) (workflow.Definition, error) {
+	if len(d.Outputs) > 0 {
+		deps := make([]string, 0, len(d.Steps))
+		for _, step := range d.Steps {
+			deps = append(deps, step.ID)
+		}
+		args, err := recipe.Marshal(d.Outputs)
+		if err != nil {
+			return d, err
+		}
+		d.Steps = append(d.Steps, workflow.Step{ID: "@outputs", Tool: "workflow_value", Args: args, DependsOn: deps, CollectOutputs: true})
+	}
+	return d, nil
 }
 
 // Outputs are collected even when their producers were skipped. A condition
@@ -339,7 +357,7 @@ func outputWarnings(d workflow.Definition, path string) []workflow.Diagnostic {
 }
 
 func (h *handler) validateCall(s workflow.Step) error {
-	if s.Child == nil {
+	if s.Child == nil && !h.draft {
 		return fmt.Errorf("workflow_call requires a frozen child definition")
 	}
 	if s.Retry != nil {
@@ -349,6 +367,12 @@ func (h *handler) validateCall(s workflow.Step) error {
 	err := decode(s.Args, &in)
 	if err != nil {
 		return err
+	}
+	if h.draft {
+		if strings.TrimSpace(in.Path) == "" {
+			return fmt.Errorf("workflow_call requires a literal recipe_path")
+		}
+		return nil
 	}
 	if !h.templates || !recipe.HasOutputReferences(s.Args) {
 		_, err = recipe.BindInputs(s.Child.Inputs, in.Inputs)

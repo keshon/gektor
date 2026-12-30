@@ -174,6 +174,25 @@ func TestWorkflowNestedPermissionDenialAndCancellation(t *testing.T) {
 		}
 	}
 }
+func TestWorkflowRejectsInvalidProposalBeforeReview(t *testing.T) {
+	for _, tc := range []struct{ name, steps, diagnostic string }{
+		{"cycle", `{"id":"a","tool":"script_transform","args":{"code":"return input","input":{"$step":"b"}}},{"id":"b","tool":"script_transform","args":{"code":"return input","input":{"$step":"a"}}}`, "cycle"},
+		{"script", `{"id":"a","tool":"script_transform","args":{"code":"...","input":1}}`, "javascript"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := workflowTestModel(t)
+			w := m.workflows
+			before := w.editor.Source()
+			source := `{"version":4,"name":"Bad","steps":[` + tc.steps + `]}`
+			w.acceptProposal(workflowProposal{before: before, source: source})
+			dialog := m.chrome.DialogSnapshot(m.chrome.DialogID())
+			if len(dialog.Actions) != 0 || !strings.Contains(strings.Join(dialog.Lines, " "), tc.diagnostic) || w.editor.Source() != before {
+				t.Fatalf("unexpected proposal dialog: %s", dialog.Title)
+			}
+		})
+	}
+}
+
 func TestWorkflowAIProposalCannotApplyToChangedDraft(t *testing.T) {
 	m := workflowTestModel(t)
 	w := m.workflows

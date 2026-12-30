@@ -9,12 +9,51 @@ import (
 
 	"github.com/keshon/gektor/internal/workflow"
 	callnode "github.com/keshon/gektor/internal/workflow/nodes/workflow"
+	"github.com/keshon/gektor/internal/workflow/recipe"
 	"github.com/keshon/gektor/internal/workflow/store"
 	"github.com/keshon/gektor/internal/workspace"
 )
 
 const repeatSource = `{"version":4,"name":"Pages","steps":[{"id":"pages","tool":"workflow_call","args":{"recipe_path":"page.json","inputs":{"cursor":0}},"repeat":{"max_iterations":3,"until":"/done","next_inputs":"/next"}}]}`
 const pageSource = `{"version":4,"name":"Page","inputs":{"cursor":{"type":"integer","required":true}},"steps":[{"id":"fetch","tool":"probe","args":{"cursor":{"$input":"cursor"}}}],"outputs":{"done":{"$step":"fetch","pointer":"/done"},"next":{"$step":"fetch","pointer":"/next"}}}`
+
+func TestDraftValidatesCallsWithoutLoadingChild(t *testing.T) {
+	registry, err := workflow.NewRegistry(callnode.Definitions()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{Registry: registry}
+	for _, tc := range []struct {
+		name, source string
+		valid        bool
+	}{
+		{"repeat", repeatSource, true},
+		{"mapped", `{"version":4,"name":"Map","steps":[{"id":"call","tool":"workflow_call","args":{"recipe_path":"child.json"},"for_each":[{"count":1}]}]}`, true},
+		{"dynamic path", `{"version":4,"name":"Bad","inputs":{"path":{"type":"string","required":true}},"steps":[{"id":"call","tool":"workflow_call","args":{"recipe_path":{"$input":"path"}}}]}`, false},
+		{"retry", `{"version":4,"name":"Bad","steps":[{"id":"call","tool":"workflow_call","args":{"recipe_path":"child.json"},"retry":{"max_attempts":1}}]}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d workflow.Definition
+			if err := json.Unmarshal([]byte(tc.source), &d); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.ValidateDraft(d); (err == nil) != tc.valid {
+				t.Fatalf("draft validation: %v", err)
+			}
+		})
+	}
+}
+
+func TestRepeatRequiresFrozenChildBeforeExecution(t *testing.T) {
+	var d workflow.Definition
+	if err := json.Unmarshal([]byte(repeatSource), &d); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := recipe.Prepare(d, nil, &handler{})
+	if err == nil || !strings.Contains(err.Error(), "frozen workflow_call") {
+		t.Fatalf("unresolved repeat: %v", err)
+	}
+}
 
 func TestRepeatReauthorizesEachCallAndValidatesNextInputs(t *testing.T) {
 	for _, mode := range []string{"success", "call denied", "operation denied", "invalid next", "reference injection"} {
