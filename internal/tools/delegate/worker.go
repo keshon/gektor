@@ -45,7 +45,7 @@ func (t StartWorker) Run(ctx context.Context, args json.RawMessage) (string, err
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", err
 	}
-	return t.Start(ctx, agent.ToolCallID(ctx), in.Task, in.Role, in.Steps)
+	return t.Start(ctx, agent.ToolCallID(ctx), assignment(ctx, in.Task), in.Role, in.Steps)
 }
 
 type ControlWorker struct {

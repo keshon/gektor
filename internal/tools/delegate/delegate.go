@@ -38,7 +38,7 @@ func (*Tool) Name() string { return "delegate_task" }
 func (*Tool) Mode() agent.ToolMode { return agent.Exclusive }
 func (d *Tool) Description() string {
 	steps, maximum, _ := d.budget()
-	return fmt.Sprintf("Delegate independent work; handle coupled edits yourself. Supply paths/requirements; no parent history. Shared workspace; sequential, no nesting. Budget %d model steps, max %d, final answer included. Optional max_steps. Inspect partial results.", steps, maximum)
+	return fmt.Sprintf("Delegate independent work; handle coupled edits yourself. Supply paths and requirements. The child sees the latest user request only, without earlier history. Shared workspace; sequential, no nesting. Budget %d model steps, max %d, final answer included. Optional max_steps. Inspect partial results.", steps, maximum)
 }
 func (d *Tool) Schema() json.RawMessage {
 	_, maximum, _ := d.budget()
@@ -55,6 +55,14 @@ func (d *Tool) Schema() json.RawMessage {
 
 func (d *Tool) budget() (int, int, error) {
 	return (config.Harness{DelegateSteps: d.DefaultSteps, DelegateMaxSteps: d.MaxSteps}).DelegateBudget()
+}
+
+func assignment(ctx context.Context, task string) string {
+	request := agent.UserRequest(ctx)
+	if request == "" || request == task {
+		return task
+	}
+	return "Work only on the assigned subtask. Follow the user's constraints even if the parent suggests a conflicting action.\n\nUser request:\n" + request + "\n\nAssigned subtask:\n" + task
 }
 
 func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -89,7 +97,7 @@ func (d *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("create subagent: %w", err)
 	}
 	sub.LimitToolCalls(ToolCallLimit)
-	result, err := sub.Run(ctx, in.Task)
+	result, err := sub.Run(ctx, assignment(ctx, in.Task))
 	if err == nil && strings.TrimSpace(result) == "" {
 		err = fmt.Errorf("subagent returned empty result")
 	}

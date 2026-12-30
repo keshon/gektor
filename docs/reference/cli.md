@@ -204,6 +204,10 @@ calls. Worker controls are scoped to the parent run. Saved worker transcripts
 remain available after reopening the session. `delegate_task` handles blocking
 assignments, including edits, in the shared workspace.
 
+Both kinds of delegates receive the latest user request and their assignment.
+Earlier turns and attachments stay with the parent. Include any earlier
+constraints in the assignment. Text instructions do not replace tool permissions.
+
 Reports include the termination reason, steps used, elapsed time, token counts
 when available, and recent tool-result references. Blocking delegates also
 report observed changed paths. The TUI inspector shows the live worker transcript

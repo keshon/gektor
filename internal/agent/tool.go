@@ -146,6 +146,14 @@ type ToolRouter interface {
 	SchemaRetryHint() string
 }
 
+type userRequestKey struct{}
+
+// UserRequest returns the operator text for the model turn that issued this call.
+func UserRequest(ctx context.Context) string {
+	text, _ := ctx.Value(userRequestKey{}).(string)
+	return text
+}
+
 // ToolCallID identifies the currently executing call without adding model arguments.
 type toolCallIDKey struct{}
 

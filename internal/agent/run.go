@@ -178,7 +178,8 @@ func (a *Agent) run(ctx context.Context, history []llm.Message) (answer string, 
 			a.saveState(history)
 			continue
 		}
-		history = a.executeToolCalls(workCtx, &st, step, resp.FinishReason, resp.Message.ToolCalls, history)
+		toolCtx := context.WithValue(workCtx, userRequestKey{}, req.UserRequest)
+		history = a.executeToolCalls(toolCtx, &st, step, resp.FinishReason, resp.Message.ToolCalls, history)
 		if remaining := a.cfg.MaxSteps - step - 1; remaining == 2 {
 			history = a.nudge(history, "step_limit", "2 model steps remain in this run, including the final answer. Finish the task or report concrete progress and remaining work.")
 		}

@@ -10,7 +10,8 @@ that agent's final answer. It is a tool, not a separate orchestration layer.
 
 ## Contracts to preserve
 
-- The caller supplies a complete task. A subtask that needs user input was not
+- Both delegate modes receive the latest operator request and the assigned task.
+  The caller supplies earlier constraints and any required context. A subtask that needs user input was not
   specified well enough to delegate.
 - `Spawn` owns construction and the tool set. Delegation is normally omitted from
   the child so recursion cannot continue forever.

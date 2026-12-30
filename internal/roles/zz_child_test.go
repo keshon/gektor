@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/conversation"
@@ -44,8 +45,9 @@ func TestDelegatedRunHasSeparateEventsAndSavedHistory(t *testing.T) {
 	if err != nil || len(snapshot.History) < 3 {
 		t.Fatal(snapshot, err)
 	}
-	if snapshot.History[1].Content != "inspect" {
-		t.Fatal("wrong child task")
+	task := snapshot.History[1]
+	if task.Role != llm.RoleUser || !strings.HasSuffix(task.Content, "User request:\ndelegate this\n\nAssigned subtask:\ninspect") {
+		t.Fatal("wrong child request or assignment", task)
 	}
 	if snapshot.Runs[0].Outcome != "completed" {
 		t.Fatal(snapshot.Runs)

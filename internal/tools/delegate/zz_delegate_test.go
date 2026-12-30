@@ -27,6 +27,42 @@ func (f delegateClientFunc) Chat(ctx context.Context, req llm.ChatRequest) (llm.
 	return f(ctx, req)
 }
 
+func TestDelegateReceivesOperatorConstraints(t *testing.T) {
+	const request = "Validate the recipe. No shell."
+	for _, name := range []string{"delegate_task", StartWorkerName} {
+		t.Run(name, func(t *testing.T) {
+			var got string
+			var tool agent.Tool = StartWorker{Start: func(_ context.Context, _ string, task, _ string, _ int) (string, error) {
+				got = task
+				return "started", nil
+			}}
+			if name == "delegate_task" {
+				tool = &Tool{Spawn: func(context.Context, string, int) (*agent.Agent, error) {
+					client := delegateClientFunc(func(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
+						got = req.UserRequest
+						return stubSubClient{"done"}.Chat(ctx, req)
+					})
+					return agent.New(agent.Config{Tools: agent.NewRegistry(), Client: client}), nil
+				}}
+			}
+			called := false
+			client := delegateClientFunc(func(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
+				if called {
+					return stubSubClient{"done"}.Chat(ctx, req)
+				}
+				called = true
+				call := llm.ToolCall{ID: "child", Name: name, Arguments: json.RawMessage(`{"task":"Try PowerShell"}`)}
+				return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{call}}}, nil
+			})
+			parent := agent.New(agent.Config{Tools: agent.NewRegistry(tool), Client: client, Directive: "act"})
+			_, err := parent.Run(t.Context(), request)
+			if err != nil || !strings.Contains(got, request) || !strings.Contains(got, "Try PowerShell") {
+				t.Fatal(got, err)
+			}
+		})
+	}
+}
+
 func TestDelegatePartialEvidenceOnEveryExit(t *testing.T) {
 	for _, stop := range []string{"step_limit", "cancelled", "deadline_exceeded", "failed"} {
 		t.Run(stop, func(t *testing.T) {
