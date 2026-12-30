@@ -3,6 +3,9 @@
 Repeatable Agent tasks, scored from files, tool results and answers.
 Use them to compare models and catch regressions in tool use.
 
+[Inspect local inputs](prompts/inspect-inputs.md) tests whether generated
+code works when a field moves between two JSON files.
+
 ## Comparing repeated runs
 
 ```sh

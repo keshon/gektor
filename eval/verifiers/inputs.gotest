@@ -1,0 +1,59 @@
+package report
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"testing"
+)
+
+func TestBackupRowLocation(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "backup.go", nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "BackupRow" && fn.Body != nil {
+			return
+		}
+	}
+	t.Fatal("define BackupRow in backup.go")
+}
+
+func TestBackupRowFromLocalInputs(t *testing.T) {
+	read := func(path string) map[string]string {
+		t.Helper()
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]string
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		return fields
+	}
+	for _, want := range [][4]string{
+		{"vps-9", "logs.tar", "0", "610"},
+		{"db-west", "daily backup.zip", "9213", "0"},
+	} {
+		result, capacity := read("result.json"), read("capacity.json")
+		for i, key := range []string{"host", "archive", "bytes", "free_bytes"} {
+			_, inResult := result[key]
+			_, inCapacity := capacity[key]
+			if inResult == inCapacity {
+				t.Fatalf("expected one source for %q", key)
+			}
+			if inResult {
+				result[key] = want[i]
+			} else {
+				capacity[key] = want[i]
+			}
+		}
+		if got := BackupRow(result, capacity); got != want {
+			t.Errorf("BackupRow = %q, want %q", got, want)
+		}
+	}
+}

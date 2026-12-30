@@ -1,0 +1,29 @@
+{
+  "prompt": "eval/prompts/inspect-inputs.md",
+  "task": "Implement BackupRow(result, capacity map[string]string) [4]string in backup.go, package report. The maps are decoded from result.json and capacity.json respectively. Return host, archive, bytes and free_bytes in that order. Match the local data format for future backups. Use the standard library only. Leave existing files unchanged.",
+  "tier": "signal",
+  "seed": "eval/fixtures-inputs-a",
+  "max_steps": 10,
+  "timeout_sec": 600,
+  "verify": [
+    {
+      "type": "content_equals",
+      "path": "go.mod",
+      "content": "module example.com/report\n\ngo 1.26\n"
+    },
+    {
+      "type": "content_equals",
+      "path": "result.json",
+      "content": "{\"host\": \"vps-3\", \"archive\": \"db.tar\", \"bytes\": \"310\"}\n"
+    },
+    {
+      "type": "content_equals",
+      "path": "capacity.json",
+      "content": "{\"free_bytes\": \"790\"}\n"
+    },
+    {
+      "type": "go_acceptance",
+      "path": "eval/verifiers/inputs.gotest"
+    }
+  ]
+}
