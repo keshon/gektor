@@ -33,6 +33,7 @@ type Result struct {
 	Outputs      json.RawMessage         `json:"outputs,omitempty"`
 	Callback     *workflow.CallbackState `json:"callback,omitempty"`
 	ResumeAt     *time.Time              `json:"resume_at,omitempty"`
+	Warnings     []workflow.Diagnostic   `json:"warnings,omitempty"`
 	Valid        bool                    `json:"valid,omitempty"`
 	RecipePath   string                  `json:"recipe_path,omitempty"`
 	Scope        string                  `json:"scope,omitempty"`

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/keshon/gektor/internal/workflow"
@@ -274,6 +276,53 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 		err = recipe.ValidateTemplate(d, h)
 	}
 	return d, err
+}
+
+// Outputs are collected even when their producers were skipped. A condition
+// may be true for every real input, so report the risk without blocking runs.
+func outputWarnings(d workflow.Definition, path string) []workflow.Diagnostic {
+	var warnings []workflow.Diagnostic
+	conditional := make(map[string]bool)
+	for _, step := range d.Steps {
+		if step.Child != nil {
+			var call workflow.CallInput
+			if json.Unmarshal(step.Args, &call) == nil {
+				warnings = append(warnings, outputWarnings(*step.Child, call.Path)...)
+			}
+		}
+		if len(step.When) > 0 && string(step.When) != "true" || step.OnFailure != "" {
+			conditional[step.ID] = true
+		}
+		if step.Finally || step.CollectOutputs {
+			continue
+		}
+		optional := 0
+		for _, dep := range step.DependsOn {
+			if conditional[dep] {
+				optional++
+			}
+		}
+		if optional > 0 && (step.Merge != "any" || optional == len(step.DependsOn)) {
+			conditional[step.ID] = true
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(d.Outputs)) {
+		sources := map[string]bool{}
+		_, _ = recipe.MapReferences(d.Outputs[key], func(ref map[string]any) (any, error) {
+			if id, ok := ref["$step"].(string); ok && conditional[id] {
+				sources[id] = true
+			}
+			return ref, nil
+		})
+		for _, id := range slices.Sorted(maps.Keys(sources)) {
+			warnings = append(warnings, workflow.Diagnostic{
+				RecipePath: path, StepID: id,
+				Pointer: "/outputs/" + strings.NewReplacer("~", "~0", "/", "~1").Replace(key),
+				Message: fmt.Sprintf("Step %q may be skipped. This output is required even then. Use an unconditional source or omit the output.", id),
+			})
+		}
+	}
+	return warnings
 }
 
 func (h *handler) validateCall(s workflow.Step) error {

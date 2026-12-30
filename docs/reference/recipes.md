@@ -600,8 +600,12 @@ uses deterministic local pages without a model or remote service.
 The [mapped subworkflow example](../../examples/workflows/mapped-subworkflow/README.md)
 runs mixed outcomes and duplicate inputs without a model.
 
-Every declared output
-must resolve; an output referring to a skipped step fails collection.
+Every declared output must resolve. `workflow validate` warns when a declared
+output relies on a step that may be skipped. Use an unconditional source or
+omit that output. A warning leaves `valid` true.
+
+If `@outputs` fails, earlier writes still stand. Inspect the run and its
+artifacts before starting another run. A new run can repeat those writes.
 Constant and input-only outputs are still collected when all effect steps skip.
 A skipped call does not collect its child's outputs.
 

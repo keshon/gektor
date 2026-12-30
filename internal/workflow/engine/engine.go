@@ -327,6 +327,9 @@ func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawM
 			continue
 		}
 		if err != nil {
+			if s.CollectOutputs && ctx.Err() == nil {
+				err = fmt.Errorf("collect outputs: %w. Completed steps were not rolled back. Inspect the run before retrying", err)
+			}
 			r.Steps[i].Status = "failed"
 			r.Steps[i].Error = err.Error()
 			r.Status = "failed"

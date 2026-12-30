@@ -356,7 +356,16 @@ func (m *Model) acceptResult(r workflowResult) tea.Cmd {
 		if r.validation.editor == m.editor {
 			m.validated = r.validation
 		}
-		m.setNotice(pane.NoticeSuccess, "Recipe valid"+screen.Separator()+r.outcome.Scope)
+		if len(r.outcome.Warnings) == 0 {
+			m.setNotice(pane.NoticeSuccess, "Recipe valid"+screen.Separator()+r.outcome.Scope)
+		} else {
+			m.setNotice(pane.NoticeWarning, "Recipe valid with warnings")
+			var lines []string
+			for _, warning := range r.outcome.Warnings {
+				lines = append(lines, cleanText(warning.RecipePath+" "+warning.Pointer), cleanText(warning.Message))
+			}
+			m.dialogs.PresentDialog(screen.Dialog{Title: "Recipe warnings", Lines: lines})
+		}
 	} else if r.text != "" {
 		m.setNotice(pane.NoticeInfo, r.text)
 	}

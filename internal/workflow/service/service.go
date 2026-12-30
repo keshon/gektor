@@ -142,6 +142,7 @@ func (t Service) RunSource(ctx context.Context, source []byte, path string, inpu
 	if t.ValidateOnly {
 		return Result{
 			Valid:        true,
+			Warnings:     outputWarnings(prepared, filepath.ToSlash(filepath.Clean(path))),
 			RecipePath:   path,
 			RecipeSHA256: digest,
 			Scope:        "structure, inputs, argument templates and literal JavaScript syntax; output-dependent values, permissions, record schemas and image compatibility checked during execution",
