@@ -123,6 +123,10 @@ func (s Service) FreezeRecipe(ctx context.Context, raw []byte, path string) ([]b
 
 // Compile validates saved source and attaches frozen definitions to call steps.
 func (s Service) Compile(ctx context.Context, source []byte, path string) (workflow.Definition, []byte, error) {
+	return s.compile(ctx, source, path, &handler{registry: s.Registry, templates: true})
+}
+
+func (s Service) compile(ctx context.Context, source []byte, path string, validation *handler) (workflow.Definition, []byte, error) {
 	b, source, err := s.loadRecipeBundle(ctx, source, path)
 	if err != nil {
 		return workflow.Definition{}, nil, err
@@ -131,7 +135,7 @@ func (s Service) Compile(ctx context.Context, source []byte, path string) (workf
 	if err != nil {
 		return workflow.Definition{}, nil, err
 	}
-	compiler := recipeCompiler{service: s, recipes: b.Recipes}
+	compiler := recipeCompiler{service: s, recipes: b.Recipes, validation: validation}
 	d, err := compiler.compile(b.Root, path, 0, map[string]bool{})
 	return d, source, err
 }
@@ -186,9 +190,10 @@ func (s Service) authorizeRecipeBundle(ctx context.Context, b recipeBundle) erro
 }
 
 type recipeCompiler struct {
-	service Service
-	recipes map[string]json.RawMessage
-	steps   int
+	validation *handler
+	service    Service
+	recipes    map[string]json.RawMessage
+	steps      int
 }
 
 func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, stack map[string]bool) (d workflow.Definition, err error) {
@@ -260,8 +265,7 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 		return d, err
 	}
 	if depth > 0 {
-		h := &handler{registry: c.service.Registry, templates: true}
-		err = recipe.ValidateTemplate(d, h)
+		err = recipe.ValidateTemplate(d, c.validation)
 	}
 	return d, err
 }
@@ -290,7 +294,7 @@ func (s Service) ValidateDraft(source []byte) (workflow.Definition, error) {
 	if err != nil {
 		return d, err
 	}
-	h := &handler{registry: s.Registry, templates: true, draft: true}
+	h := &handler{registry: s.Registry, templates: true, scope: draftScope}
 	return d, recipe.ValidateTemplate(graph, h)
 }
 
@@ -370,7 +374,7 @@ func outputWarnings(d workflow.Definition, path string) []workflow.Diagnostic {
 }
 
 func (h *handler) validateCall(s workflow.Step) error {
-	if s.Child == nil && !h.draft {
+	if s.Child == nil && h.scope != draftScope {
 		return fmt.Errorf("workflow_call requires a frozen child definition")
 	}
 	if s.Retry != nil {
@@ -381,7 +385,7 @@ func (h *handler) validateCall(s workflow.Step) error {
 	if err != nil {
 		return err
 	}
-	if h.draft {
+	if h.scope == draftScope {
 		if strings.TrimSpace(in.Path) == "" {
 			return fmt.Errorf("workflow_call requires a literal recipe_path")
 		}

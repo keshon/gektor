@@ -129,7 +129,7 @@ func (o Operation) parse(args json.RawMessage) (ssh.ExecRequest, ssh.TransferReq
 	if o.Kind == "ssh_exec" {
 		err = json.Unmarshal(args, &command)
 		if err == nil {
-			command, err = o.Service.ValidateExec(command)
+			command, err = ssh.ValidateExec(command)
 		}
 	} else {
 		err = json.Unmarshal(args, &transfer)
@@ -143,6 +143,17 @@ func (o Operation) parse(args json.RawMessage) (ssh.ExecRequest, ssh.TransferReq
 func (o Operation) Validate(args json.RawMessage) error {
 	_, _, err := o.parse(args)
 	return err
+}
+
+func (o Operation) ValidateBinding(args json.RawMessage) error {
+	var pin struct {
+		Connection string `json:"connection"`
+		Revision   string `json:"connection_revision"`
+	}
+	if err := json.Unmarshal(args, &pin); err != nil {
+		return err
+	}
+	return o.Service.ValidateBinding(pin.Connection, pin.Revision)
 }
 
 func (o Operation) Resources(args json.RawMessage) ([]string, error) {

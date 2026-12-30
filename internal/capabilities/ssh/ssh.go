@@ -128,16 +128,18 @@ func timeout(seconds int) (int, error) {
 	return seconds, nil
 }
 
-func (s *Service) ValidateExec(in ExecRequest) (ExecRequest, error) {
-	_, err := s.binding(in.Connection, in.ConnectionRevision)
-	if err != nil {
-		return in, err
-	}
+func ValidateExec(in ExecRequest) (ExecRequest, error) {
 	if strings.TrimSpace(in.Command) == "" || len(in.Command) > 32<<10 || strings.ContainsRune(in.Command, 0) {
 		return in, fmt.Errorf("command must contain 1–32768 bytes without NUL")
 	}
+	var err error
 	in.TimeoutSeconds, err = timeout(in.TimeoutSeconds)
 	return in, err
+}
+
+func (s *Service) ValidateBinding(name, revision string) error {
+	_, err := s.binding(name, revision)
+	return err
 }
 
 func (s *Service) Resource(connection, revision, remotePath string) (string, error) {
@@ -212,7 +214,7 @@ func connect(ctx context.Context, profile Profile, store credentials.Store) (*go
 
 func (s *Service) Exec(ctx context.Context, in ExecRequest) (ExecResult, error) {
 	result := ExecResult{Connection: in.Connection, ExitCode: -1}
-	in, err := s.ValidateExec(in)
+	in, err := ValidateExec(in)
 	if err != nil {
 		return result, err
 	}

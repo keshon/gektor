@@ -712,7 +712,11 @@ resolved operation arguments, routing and declared outputs with the normal
 workflow engine. `script_transform`, `workflow_join`, `workflow_call` input binding and internal
 output collection execute their registered pure implementations. Every other
 operation uses a fixture response; there is no fallback to real tool execution.
-Use an ordinary run to verify credentials, providers, files and external effects.
+Fixture tests validate the root and child recipes, argument schemas, paths
+and recorded responses without resolving live connections. SSH calls still
+require an exact `connection_revision` match with the fixture. You can replay
+them without `ssh.json`, keys or a reachable server. Use ordinary validation
+to check local bindings and a real run to verify external effects.
 
 `workflow capture -workspace . <run-id>` exports inputs and external operation
 responses from a completed saved run. Redirect its stdout to a UTF-8 fixture

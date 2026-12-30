@@ -60,7 +60,8 @@ func (s Service) Test(ctx context.Context, path string, raw []byte) (FixtureRepo
 	if err != nil {
 		return report, err
 	}
-	definition, _, err := s.Compile(ctx, source, path)
+	validation := &handler{registry: s.Registry, templates: true, scope: fixtureScope}
+	definition, _, err := s.compile(ctx, source, path, validation)
 	if err != nil {
 		return report, err
 	}
@@ -71,7 +72,7 @@ func (s Service) Test(ctx context.Context, path string, raw []byte) (FixtureRepo
 	}
 
 	h := &fixtureHandler{
-		validation: &handler{registry: s.Registry, templates: true},
+		validation: validation,
 		session:    session,
 	}
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,6 +12,51 @@ import (
 
 	"github.com/keshon/gektor/internal/workflow/service"
 )
+
+func TestFixtureSSHWithoutProfile(t *testing.T) {
+	home, dir := t.TempDir(), t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	pin := `"connection":"absent","connection_revision":"` + strings.Repeat("a", 64) + `"`
+	for _, tc := range []struct{ name, op, fields, want string }{
+		{"command", "ssh_exec", `"command":"uptime"`, ""},
+		{"upload", "ssh_upload", `"local_path":"absent","remote_path":"/tmp/file"`, ""},
+		{"download", "ssh_download", `"local_path":"absent","remote_path":"/tmp/file"`, ""},
+		{"bad command", "ssh_exec", `"command":" "`, "command must"},
+		{"outside workspace", "ssh_download", `"local_path":"../out","remote_path":"/tmp/file"`, "escapes workspace"},
+		{"bad destination", "ssh_upload", `"local_path":"absent","remote_path":"relative"`, "remote_path"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := "{" + pin + "," + tc.fields + "}"
+			source := fmt.Sprintf(`{"version":4,"name":"SSH","steps":[{"id":"probe","tool":"%s","args":%s}]}`, tc.op, args)
+			fixture := fmt.Sprintf(`{"version":1,"inputs":{},"calls":[{"step_id":"probe","operation":"%s","node_version":1,"args":%s,"responses":[{"failure":{"code":"ssh_connect_failed","message":"offline"}}]}],"expect":{"status":"failed"}}`, tc.op, args)
+			for path, body := range map[string]string{"recipe.json": source, "fixture.json": fixture} {
+				if err := os.WriteFile(filepath.Join(dir, path), []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out bytes.Buffer
+			err := workflowFixtureTest(t.Context(), []string{"-workspace", dir, "-fixture", "fixture.json", "-yes", "recipe.json"}, &out, t.TempDir(), nil)
+			if tc.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("expected %q, got %v", tc.want, err)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(out.String(), `"passed":true`) {
+				t.Fatal(out.String(), err)
+			}
+			options, err := parseWorkflowOptions([]string{"validate", "-workspace", dir, "-yes", "recipe.json"}, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = executeWorkflow(t.Context(), options, io.Discard, nil)
+			if err == nil || !strings.Contains(err.Error(), "SSH profiles unavailable") {
+				t.Fatalf("runtime skipped binding: %v", err)
+			}
+		})
+	}
+}
 
 func TestFixtureCLIUsesCapturedInputsAndRealScriptLogic(t *testing.T) {
 	directory, normalStore, fixtureStore := t.TempDir(), t.TempDir(), t.TempDir()

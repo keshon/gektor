@@ -24,6 +24,7 @@ func SSHDefinitions(service *ssh.Service, authorize ssh.FileAuthorizer) []workfl
 	for _, name := range sshcontract.Names() {
 		op := sshcontract.Operation{Service: service, Kind: name, AuthorizeFile: authorize}
 		nodes = append(nodes, workflow.Node{
+			ValidateBinding:  op.ValidateBinding,
 			Name:             op.Name(),
 			Version:          1,
 			Description:      op.Description(),

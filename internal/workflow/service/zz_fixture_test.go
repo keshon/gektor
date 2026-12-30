@@ -27,7 +27,14 @@ func TestFixtureNeverCallsExternalExecutorsOrCreatesRunStorage(t *testing.T) {
 	var effects atomic.Int32
 	trap := func(context.Context, json.RawMessage) (string, error) { effects.Add(1); return `{}`, nil }
 	nodes := callnode.Definitions()
-	nodes = append(nodes, workflow.Node{Name: "probe", Version: 1, RetrySafe: true, Concurrent: true, InputSchema: json.RawMessage(`{"type":"object"}`), OutputSchema: json.RawMessage(`{"type":"object","required":["value"]}`), Resources: func(json.RawMessage) ([]string, error) { return nil, nil }, Execute: trap})
+	nodes = append(nodes, workflow.Node{
+		Name: "probe", Version: 1, RetrySafe: true, Concurrent: true,
+		InputSchema:     json.RawMessage(`{"type":"object"}`),
+		OutputSchema:    json.RawMessage(`{"type":"object","required":["value"]}`),
+		Resources:       func(json.RawMessage) ([]string, error) { effects.Add(1); return nil, nil },
+		ValidateBinding: func(json.RawMessage) error { effects.Add(1); return nil },
+		Execute:         trap,
+	})
 	registry, err := workflow.NewRegistry(nodes...)
 	if err != nil {
 		t.Fatal(err)
@@ -93,4 +100,14 @@ func TestFixtureNeverCallsExternalExecutorsOrCreatesRunStorage(t *testing.T) {
 		t.Fatal("mapped child fixture lost scope", report, err)
 	}
 
+	// A literal child argument is validated during compilation as well as dispatch.
+	childLiteral := strings.Replace(string(child), `{"$input":"count"}`, `2`, 1)
+	if err = ws.WriteFile("child.json", []byte(childLiteral), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mappedFixture = []byte(strings.Replace(string(mappedFixture), `"count":3`, `"count":2`, 1))
+	report, err = svc.Test(t.Context(), "recipe.json", mappedFixture)
+	if err != nil || !report.Passed || effects.Load() != 0 {
+		t.Fatal("child fixture read runtime bindings", report, effects.Load(), err)
+	}
 }

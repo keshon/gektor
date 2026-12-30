@@ -16,15 +16,18 @@ type Node struct {
 	RetrySafe bool
 	// Concurrent permits overlapping invocations. Maps require it; bounded workers
 	// serialize operations without it by name across their jobs.
-	Concurrent       bool
-	Name             string
-	Version          int
-	Description      string
-	InputSchema      json.RawMessage
-	OutputSchema     json.RawMessage
-	ReadOnly         bool
-	Resources        func(json.RawMessage) ([]string, error)
-	Validate         func(json.RawMessage) error
+	Concurrent   bool
+	Name         string
+	Version      int
+	Description  string
+	InputSchema  json.RawMessage
+	OutputSchema json.RawMessage
+	ReadOnly     bool
+	Resources    func(json.RawMessage) ([]string, error)
+	// Validate checks concrete arguments without reading operator configuration.
+	Validate func(json.RawMessage) error
+	// ValidateBinding resolves local dependencies only for runtime validation.
+	ValidateBinding  func(json.RawMessage) error
 	ValidateTemplate func(json.RawMessage) error
 	Execute          func(context.Context, json.RawMessage) (string, error)
 }

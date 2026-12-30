@@ -44,11 +44,8 @@ const (
 )
 
 func (s *Service) ValidateTransfer(in TransferRequest) (TransferRequest, error) {
-	_, err := s.binding(in.Connection, in.ConnectionRevision)
-	if err != nil {
-		return in, err
-	}
-	if s.WS == nil || in.LocalPath == "" {
+	var err error
+	if s == nil || s.WS == nil || in.LocalPath == "" {
 		return in, fmt.Errorf("workspace and local_path are required")
 	}
 	in.LocalPath, err = s.WS.Relative(in.LocalPath)
@@ -77,6 +74,9 @@ func (s *Service) Transfer(ctx context.Context, in TransferRequest, direction Di
 	in, err := s.ValidateTransfer(in)
 	result := TransferResult{Connection: in.Connection, LocalPath: in.LocalPath, RemotePath: in.RemotePath}
 	if err != nil {
+		return result, err
+	}
+	if err = s.ValidateBinding(in.Connection, in.ConnectionRevision); err != nil {
 		return result, err
 	}
 	if direction != Upload && direction != Download {
