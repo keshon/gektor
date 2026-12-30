@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// DeadlineSignal on stdout is reserved for workers exiting with an internal
+// deadline error. Successful JSON results and stderr diagnostics are never signals.
+const DeadlineSignal = "deadline_exceeded"
+
 // WorkerError reports an executed worker's failure, including its deadline.
 // Startup and output-protocol errors remain separate infrastructure failures.
 type WorkerError struct{ Err error }
@@ -56,6 +60,9 @@ func Run(ctx context.Context, mode string, data []byte, timeout time.Duration, m
 		failure := fmt.Errorf("%s: %w: %s", mode, err, diagnostics)
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
+			if output.buffer.String() == DeadlineSignal {
+				return "", &WorkerError{Err: fmt.Errorf("%s: %w", mode, context.DeadlineExceeded)}
+			}
 			return "", &WorkerError{Err: failure}
 		}
 		return "", failure

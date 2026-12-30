@@ -33,7 +33,7 @@ func executeAttempts(ctx context.Context, s workflow.Step, h workflow.Handler, r
 
 		err = ctx.Err()
 		if err == nil {
-			out, err = h.Run(ctx, s)
+			out, err = boundOutput(h.Run(ctx, s))
 		}
 
 		now := time.Now().UTC()

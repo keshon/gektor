@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -29,6 +30,10 @@ func Serve(in io.Reader, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	value, err := Evaluate(ctx, req)
+	if errors.Is(err, context.DeadlineExceeded) {
+		_, writeErr := io.WriteString(out, subprocess.DeadlineSignal)
+		return errors.Join(err, writeErr)
+	}
 	if err != nil {
 		return err
 	}

@@ -29,6 +29,18 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestScriptWorkerPreservesDeadline(t *testing.T) {
+	node := scriptnode.Definition()
+	_, err := node.Execute(t.Context(), json.RawMessage(`{"input":0,"code":"while(true){}"}`))
+	if !errors.Is(err, context.DeadlineExceeded) || workflow.OperationFailure(err) != nil {
+		t.Fatalf("worker timeout became collectable: %v", err)
+	}
+	_, err = node.Execute(t.Context(), json.RawMessage(`{"input":0,"code":"throw Error('context deadline exceeded')"}`))
+	if failure := workflow.OperationFailure(err); failure == nil || failure.Code != "script_failed" {
+		t.Fatalf("script exception lost: %v", err)
+	}
+}
+
 func TestScriptOperatorSize(t *testing.T) {
 	ws, err := workspace.New(t.TempDir())
 	if err != nil {

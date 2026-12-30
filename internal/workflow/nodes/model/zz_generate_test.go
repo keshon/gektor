@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-
-	"github.com/keshon/gektor/internal/workflow"
 	"testing"
 
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/workflow"
 )
 
 type fakeClient struct {
@@ -44,6 +43,29 @@ func TestBoundedGenerationValidatesOutput(t *testing.T) {
 	}
 }
 
+func TestEncodedModelOutputLimit(t *testing.T) {
+	client := &fakeClient{}
+	node := Definition(func(context.Context, string) (Connection, error) {
+		return Connection{Client: client, Name: "fixture"}, nil
+	})
+	args := json.RawMessage(`{"profile":"local.json","prompt":"test"}`)
+	empty, err := node.Execute(t.Context(), args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.response.Message.Content = strings.Repeat("x", (1<<20)-len(empty))
+	out, err := node.Execute(t.Context(), args)
+	if err != nil || len(out) != 1<<20 {
+		t.Fatalf("size=%d err=%v", len(out), err)
+	}
+	client.response.Message.Content += "x"
+	out, err = node.Execute(t.Context(), args)
+	failure := workflow.OperationFailure(err)
+	if out != "" || failure == nil || failure.Code != "model_response_too_large" {
+		t.Fatalf("size=%d err=%v", len(out), err)
+	}
+}
+
 func TestGenerationFailureClassification(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -58,6 +80,8 @@ func TestGenerationFailureClassification(t *testing.T) {
 		{name: "incomplete", response: llm.ChatResponse{FinishReason: "length"}, code: "model_incomplete"},
 		{name: "tool call", response: llm.ChatResponse{Message: llm.Message{ToolCalls: []llm.ToolCall{{}}}}, code: "model_incomplete"},
 		{name: "oversized", response: llm.ChatResponse{Message: llm.Message{Content: strings.Repeat("x", (1<<20)+1)}}, code: "model_response_too_large"},
+		{name: "escaped", response: llm.ChatResponse{Message: llm.Message{Content: strings.Repeat("<", 180000)}}, code: "model_response_too_large"},
+		{name: "structured", response: llm.ChatResponse{Message: llm.Message{Content: `{"value":"` + strings.Repeat("x", 530000) + `"}`}}, schema: `{"type":"object"}`, code: "model_response_too_large"},
 		{name: "output contract", response: llm.ChatResponse{Message: llm.Message{Content: `{}`}}, schema: `{"type":"object","required":["value"]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

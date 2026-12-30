@@ -66,8 +66,12 @@ remaining steps are skipped. Validation checks templates, not future output
 values or file existence.
 
 There are at most 32 inputs, 64 KiB of bound inputs or resolved step arguments,
-64 levels of argument nesting and 1 MiB of output per step. Oversized output
-fails the run and is truncated in the record. Run records retain the original
+64 levels of argument nesting and at most 1 MiB (1,048,576 bytes) per step
+result. Count the complete JSON returned by the step, including escaping,
+metadata and the collection wrapper. Model results include both `text` and
+`data` when a schema is supplied. Node-specific overflow errors are listed
+below. If a node returns oversized output anyway, the engine rejects the
+result and records only a diagnostic prefix. Run records retain the original
 definition, bound inputs and each step's resolved arguments. The user store is
 outside ordinary workspace file access, but programs running as the operator
 can still change it. Do not pass secrets as inputs.
@@ -227,6 +231,8 @@ For references, the failed step exposes `{"error":{"code":"…","message":"…"}
 The original partial operation output remains in the stored invocation's
 `output` for inspection; it is not returned as a successful `$step` value.
 Collection item records and outcome arrays also retain typed `failure` metadata.
+`on_error: collect` requires a typed operation failure, including on resume.
+Cancellation and deadline expiry stop collection even inside a wrapped error.
 
 Native operation failures use these codes:
 

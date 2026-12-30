@@ -10,6 +10,7 @@ import (
 
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/internal/workflow/recipe"
 )
 
 type Connection struct {
@@ -122,7 +123,7 @@ func Definition(resolve Resolver) workflow.Node {
 				return "", &workflow.ExecutionError{Code: "model_incomplete", Err: fmt.Errorf("model returned incomplete output or an unexpected tool call")}
 			}
 
-			if len(response.Message.Content) > 1<<20 {
+			if len(response.Message.Content) > recipe.MaxOutput {
 				return "", &workflow.ExecutionError{Code: "model_response_too_large", Err: fmt.Errorf("model output exceeds 1 MiB")}
 			}
 
@@ -142,6 +143,9 @@ func Definition(resolve Resolver) workflow.Node {
 			}
 
 			data, err := json.Marshal(result)
+			if len(data) > recipe.MaxOutput {
+				return "", &workflow.ExecutionError{Code: "model_response_too_large", Err: fmt.Errorf("encoded model output exceeds 1 MiB")}
+			}
 
 			return string(data), err
 		},

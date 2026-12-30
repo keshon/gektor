@@ -51,6 +51,18 @@ func Resume(ctx context.Context, previous workflow.Run, h workflow.Handler, save
 
 	return r, err
 }
+
+// Keep a bounded diagnostic prefix without masking an existing operation failure.
+func boundOutput(out string, err error) (string, error) {
+	if len(out) <= recipe.MaxOutput {
+		return out, err
+	}
+	if err == nil {
+		err = fmt.Errorf("step output exceeds 1 MiB")
+	}
+	return out[:recipe.MaxOutput], err
+}
+
 func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawMessage, h workflow.Handler, save func(workflow.Run, ...int) error, previous *workflow.Run, scope executionScope) (workflow.Run, error) {
 
 	var checkpointErr error
@@ -257,13 +269,7 @@ func run(ctx context.Context, d workflow.Definition, inputs map[string]json.RawM
 			}
 		}
 
-		r.Steps[i].Output = out
-		if len(out) > recipe.MaxOutput {
-			r.Steps[i].Output = out[:recipe.MaxOutput]
-			if err == nil {
-				err = fmt.Errorf("step output exceeds 1 MiB")
-			}
-		}
+		r.Steps[i].Output, err = boundOutput(out, err)
 
 		if err == nil {
 			err = ctx.Err()

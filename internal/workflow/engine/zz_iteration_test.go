@@ -307,6 +307,78 @@ func TestCollectionOutcomeCheckpointFailurePreventsRetryAndDispatch(t *testing.T
 	}
 }
 
+func TestCollectRejectsUntypedCheckpoint(t *testing.T) {
+	for _, d := range []workflow.Definition{collectionDefinition(t, 3, 1), mappedDefinition()} {
+		t.Run(d.Name, func(t *testing.T) {
+			h := collectionHandler{execute: func(_ context.Context, s workflow.Step) (string, error) {
+				if s.Tool == "workflow_call" {
+					return callInputs(s)
+				}
+				return string(s.Args), nil
+			}}
+			save := func(workflow.Run, ...int) error { return nil }
+			r, err := Run(t.Context(), d, h, save)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Status = "waiting"
+			wake := time.Now().Add(-time.Minute)
+			r.WakeAt = &wake
+			r.Steps[0].Status = "running"
+			first := &r.Steps[0].Iterations[0]
+			first.Status, first.Error, first.Output = "failed", "deadline exceeded", ""
+			resumed, err := Resume(t.Context(), r, h, save)
+			if err == nil || resumed.Status != "failed" {
+				t.Fatalf("status=%s err=%v", resumed.Status, err)
+			}
+		})
+	}
+}
+
+func TestCollectionRejectsOversizedItemBeforeCompaction(t *testing.T) {
+	output := `{}` + strings.Repeat(" ", 1<<20)
+	h := collectionHandler{execute: func(context.Context, workflow.Step) (string, error) { return output, nil }}
+	r, err := Run(t.Context(), collectionDefinition(t, 1, 1), h, func(workflow.Run, ...int) error { return nil })
+	item := r.Steps[0].Iterations[0]
+	if err == nil || item.Status != "failed" || len(item.Output) != 1<<20 {
+		t.Fatalf("status=%s size=%d err=%v", item.Status, len(item.Output), err)
+	}
+}
+
+func TestCollectionEncodedLimit(t *testing.T) {
+	const empty = `{"items":[{"index":0,"status":"completed","output":""}]}`
+	for _, extra := range []int{0, 1} {
+		output := `"` + strings.Repeat("x", (1<<20)-len(empty)+extra) + `"`
+		h := collectionHandler{execute: func(context.Context, workflow.Step) (string, error) { return output, nil }}
+		r, err := Run(t.Context(), collectionDefinition(t, 1, 1), h, func(workflow.Run, ...int) error { return nil })
+		if extra == 0 && (err != nil || len(r.Steps[0].Output) != 1<<20) {
+			t.Fatalf("at limit: %d bytes, %v", len(r.Steps[0].Output), err)
+		}
+		if extra == 1 && err == nil {
+			t.Fatal("oversized aggregate accepted")
+		}
+	}
+}
+
+func TestCollectStopsOnWrappedDeadline(t *testing.T) {
+	for _, d := range []workflow.Definition{collectionDefinition(t, 3, 1), mappedDefinition()} {
+		t.Run(d.Name, func(t *testing.T) {
+			calls := 0
+			h := collectionHandler{execute: func(_ context.Context, s workflow.Step) (string, error) {
+				if s.Tool == "workflow_call" {
+					return callInputs(s)
+				}
+				calls++
+				return "", &workflow.ExecutionError{Code: "script_failed", Err: context.DeadlineExceeded}
+			}}
+			r, err := Run(t.Context(), d, h, func(workflow.Run, ...int) error { return nil })
+			if !errors.Is(err, context.DeadlineExceeded) || calls != 1 || r.Status != "failed" || r.Steps[0].Iterations[0].Failure != nil {
+				t.Fatalf("calls=%d status=%s err=%v", calls, r.Status, err)
+			}
+		})
+	}
+}
+
 func TestCollectionStopsOnUncollectedOperationFailure(t *testing.T) {
 	calls := 0
 	h := collectionHandler{execute: func(context.Context, workflow.Step) (string, error) {

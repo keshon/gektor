@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/keshon/gektor/internal/workflow"
@@ -56,9 +55,8 @@ func executeChildIterations(ctx context.Context, s workflow.Step, h workflow.Han
 	}()
 	for n := range inputs {
 		item := r.Steps[index].Iterations[n]
-		if item.Status == "failed" && item.Failure != nil && s.OnError != "collect" {
-			cause := errors.New(item.Failure.Message)
-			return "", &workflow.ExecutionError{Code: item.Failure.Code, Err: cause}
+		if err = retainedFailure(item, s.OnError == "collect"); err != nil {
+			return "", err
 		}
 		if item.Status != "completed" && item.Status != "failed" && item.Status != "skipped" {
 			err = ctx.Err()
@@ -99,22 +97,17 @@ func executeChildIterations(ctx context.Context, s workflow.Step, h workflow.Han
 			if saveErr != nil {
 				return "", fmt.Errorf("save child item: %w", saveErr)
 			}
-			var execution *workflow.ExecutionError
-			canCollect := s.OnError == "collect" && errors.As(err, &execution) && ctx.Err() == nil && !errors.Is(err, context.Canceled)
+			canCollect := s.OnError == "collect" && item.Failure != nil && ctx.Err() == nil
 			if err != nil && !canCollect {
 				return "", err
 			}
 		}
-		outcome := iterationOutcome{Index: n, Status: item.Status, Error: item.Error, Failure: item.Failure}
-		if json.Valid([]byte(item.Output)) {
-			outcome.Output = json.RawMessage(item.Output)
-		}
-		encoded, encodeErr := json.Marshal(outcome)
+		outcome, encodedSize, encodeErr := retainedOutcome(n, item)
 		if encodeErr != nil {
 			return "", encodeErr
 		}
-		size += len(encoded) + 1
-		if size > recipe.MaxOutput-1024 {
+		size += encodedSize
+		if size > maxIterationBytes {
 			return "", fmt.Errorf("mapped child output exceeds 1 MiB")
 		}
 		outcomes[n] = outcome

@@ -27,6 +27,22 @@ type iterationOutcome struct {
 	Error   string            `json:"error,omitempty"`
 }
 
+// retainedOutcome counts a comma per item. The first item needs no comma.
+const maxIterationBytes = recipe.MaxOutput - len(`{"items":[]}`) + 1
+
+func retainedFailure(item workflow.StepResult, collect bool) error {
+	if item.Status != "failed" {
+		return nil
+	}
+	if item.Failure == nil {
+		return fmt.Errorf("iteration %s cannot resume after failure: %s", item.ID, item.Error)
+	}
+	if collect {
+		return nil
+	}
+	return &workflow.ExecutionError{Code: item.Failure.Code, Err: errors.New(item.Failure.Message)}
+}
+
 func skipPendingItems(items []workflow.StepResult) {
 	for i := range items {
 		if items[i].Status == "pending" {
@@ -83,9 +99,14 @@ func executeIterations(ctx context.Context, s workflow.Step, h workflow.Handler,
 	for next < len(items) || active > 0 {
 		for failure == nil && next < len(items) && active < concurrency {
 			item := r.Steps[index].Iterations[next]
-			if item.Status == "completed" || item.Status == "skipped" || (item.Status == "failed" && collect) {
+			failure = retainedFailure(item, collect)
+			if failure != nil {
+				cancel()
+				break
+			}
+			if item.Status == "completed" || item.Status == "skipped" || item.Status == "failed" {
 				outcome, encodedSize, outcomeErr := retainedOutcome(next, item)
-				if outcomeErr != nil || size+encodedSize > recipe.MaxOutput-1024 {
+				if outcomeErr != nil || size+encodedSize > maxIterationBytes {
 					failure = fmt.Errorf("retained iteration output is invalid or exceeds 1 MiB")
 					cancel()
 					break
@@ -94,12 +115,6 @@ func executeIterations(ctx context.Context, s workflow.Step, h workflow.Handler,
 				size += encodedSize
 				next++
 				continue
-			}
-			if item.Status == "failed" && item.Failure != nil {
-				cause := errors.New(item.Failure.Message)
-				failure = &workflow.ExecutionError{Code: item.Failure.Code, Err: cause}
-				cancel()
-				break
 			}
 			if item.Status != "pending" {
 				failure = fmt.Errorf("iteration %s cannot resume from %s", item.ID, item.Status)
@@ -136,12 +151,11 @@ func executeIterations(ctx context.Context, s workflow.Step, h workflow.Handler,
 			active--
 			outcome, encodedSize, encodeErr := retainedOutcome(update.index, update.step)
 			size += encodedSize
-			if failure == nil && (encodeErr != nil || size > recipe.MaxOutput-1024) {
+			if failure == nil && (encodeErr != nil || size > maxIterationBytes) {
 				failure = fmt.Errorf("iteration output exceeds 1 MiB")
 			}
 			outcomes[update.index] = outcome
-			var execution *workflow.ExecutionError
-			canCollect := collect && errors.As(update.err, &execution) && workctx.Err() == nil && !errors.Is(update.err, context.Canceled)
+			canCollect := collect && update.step.Failure != nil && workctx.Err() == nil
 			if failure == nil && update.err != nil && !canCollect {
 				failure = update.err
 			}
@@ -197,9 +211,6 @@ func runIteration(ctx context.Context, s workflow.Step, previous workflow.StepRe
 		if ctx.Err() != nil {
 			step.Status = "cancelled"
 		}
-	}
-	if len(step.Output) > recipe.MaxOutput {
-		step.Output = step.Output[:recipe.MaxOutput]
 	}
 	updates <- iterationUpdate{index: index, step: step, err: err, done: true}
 }

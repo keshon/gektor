@@ -24,7 +24,6 @@ const (
 	maxURLBytes         = 32 << 10
 	maxHeaderValueBytes = 4 << 10
 	maxHeaderTotalBytes = 32 << 10
-	maxOutputBytes      = 1 << 20
 )
 
 func Definition(resolve Resolver) workflow.Node { return definition(resolve, nil) }

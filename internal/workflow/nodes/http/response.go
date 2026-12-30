@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/internal/workflow/recipe"
 )
 
 type redactor struct{ patterns []string }
@@ -119,7 +120,7 @@ func consumeResponse(ctx context.Context, response *http.Response, in input, sec
 	if err != nil {
 		return "", err
 	}
-	if len(out) > maxOutputBytes {
+	if len(out) > recipe.MaxOutput {
 		return "", &workflow.ExecutionError{Code: "http_response_too_large", Err: fmt.Errorf("encoded HTTP output exceeds 1 MiB; use artifact mode")}
 	}
 	if !in.StatusAsData && (response.StatusCode < 200 || response.StatusCode >= 300) {
