@@ -174,7 +174,6 @@ func (s *Session) Report() agent.RunReport { return s.lastReport.Clone() }
 // ErrInputClosed means the caller should start a follow-up turn instead.
 func (s *Session) Submit(text string, images ...string) error { return s.inbox.Send(text, images...) }
 func (s *Session) PendingInputCount() int                     { return s.inbox.Len() }
-func (s *Session) PendingInput() (llm.Message, int)           { return s.inbox.Latest() }
 func (s *Session) RecallInput() (llm.Message, bool)           { return s.inbox.RecallLatest() }
 
 // SetSteering controls tool admission without restarting the session.

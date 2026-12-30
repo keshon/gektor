@@ -73,13 +73,6 @@ func (i *Inbox) Len() int {
 	return len(i.pending)
 }
 
-// Latest returns a display snapshot without giving the caller ownership of
-// pending attachments. Recall races atomically with the loop's Take operation.
-func (i *Inbox) Latest() (llm.Message, int) {
-	msg, count, _ := i.Preview()
-	return msg, count
-}
-
 // Preview returns the latest input, total count and non-recallable count atomically.
 func (i *Inbox) Preview() (llm.Message, int, int) {
 	if i == nil {

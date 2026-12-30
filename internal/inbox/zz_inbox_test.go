@@ -13,7 +13,7 @@ func TestRecallRacesConsumptionWithoutDuplicateDelivery(t *testing.T) {
 		if err := box.Send("message", "shot.png"); err != nil {
 			t.Fatal(err)
 		}
-		preview, count := box.Latest()
+		preview, count, _ := box.Preview()
 		preview.Images[0] = "mutated"
 		if count != 1 {
 			t.Fatal(count)
