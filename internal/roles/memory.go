@@ -12,15 +12,7 @@ import (
 
 // Each turn takes one snapshot of selected facts and current revisions.
 func (e Env) memoryContext() agent.MemoryRecall {
-	directory := e.MemoryDir
-	var err error
-	if directory == "" {
-		directory, err = memory.DefaultDir()
-		if err != nil {
-			return e.memoryUnavailable(err)
-		}
-	}
-	store, err := memory.OpenExisting(directory)
+	store, err := e.memoryStore()
 	if err != nil {
 		return e.memoryUnavailable(err)
 	}
@@ -49,4 +41,25 @@ func (e Env) memoryUnavailable(err error) agent.MemoryRecall {
 		e.OnLocal(fmt.Sprintf("Persistent memory unavailable: %v", err))
 	}
 	return agent.MemoryRecall{}
+}
+
+func (e Env) memoryStore() (*memory.Store, error) {
+	directory := e.MemoryDir
+	if directory == "" {
+		path, err := memory.DefaultDir()
+		if err != nil {
+			return nil, err
+		}
+		directory = path
+	}
+	return memory.OpenExisting(directory)
+}
+
+// MemoryEntries lists visible facts without creating a store or changing recall.
+func (e Env) MemoryEntries(ctx context.Context, query string) ([]memory.Entry, error) {
+	store, err := e.memoryStore()
+	if err != nil || store == nil {
+		return []memory.Entry{}, err
+	}
+	return store.List(ctx, e.WS.Root(), query)
 }

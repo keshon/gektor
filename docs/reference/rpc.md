@@ -66,6 +66,22 @@ result also contains `answer`. An error has an `error.message` instead.
   archived messages. Both take optional `task` and `images` and use the
   server's launch settings. Wait for one result before starting another run.
 
+### Operator inspection
+
+Use `gektor sessions list` for the local JSON index before choosing a workspace.
+It reads saved metadata without model startup. Start the server in the selected
+workspace to open a session. RPC `session.list` stays workspace-scoped.
+
+- `session.compact` uses the TUI compaction policy and keeps the archive.
+- `agent.status`, `tools.list` and `memory.list` report the current launch,
+  tool inventory and visible facts. Memory accepts an optional `query`.
+- `permission.list` returns rules in evaluation order. `permission.check` takes
+  `tool` and `resource` and evaluates policy without executing the tool.
+- `process.list` lists this launch's managed processes. `process.inspect` takes
+  `id` and returns a snapshot with bounded output. To stop a process, confirm
+  with the operator and send `process.stop` with `id`, the exact `started`
+  timestamp from the snapshot, and `confirm: true`. OS PIDs are not accepted.
+
 ### Manage saved sessions
 
 Use IDs returned by `session.list`. Pinned sessions have `pinned: true`.
@@ -75,6 +91,7 @@ its saved directory. Ask the operator before sending a confirmed deletion.
 ```json
 {"id":11,"method":"session.rename","params":{"session_id":"abc12345","title":"Backup review"}}
 {"id":12,"method":"session.pin","params":{"session_id":"abc12345","pinned":true}}
+{"id":14,"method":"session.compact","params":{"session_id":"abc12345","confirm":true}}
 {"id":13,"method":"session.delete","params":{"session_id":"abc12345","confirm":true}}
 ```
 

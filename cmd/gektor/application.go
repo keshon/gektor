@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"os"
 	"path/filepath"
 
+	"github.com/keshon/gektor/internal/agent/rpc"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/httptransport"
 	"github.com/keshon/gektor/internal/llm"
@@ -43,6 +45,14 @@ type launchRequest struct {
 }
 
 func runApplication(args []string) error {
+	if len(args) == 2 && args[0] == "sessions" && args[1] == "list" {
+		index, err := rpc.SessionIndex(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"))
+		if err != nil {
+			return err
+		}
+		_, err = os.Stdout.Write(append(index, '\n'))
+		return err
+	}
 	if len(args) > 1 && args[0] == "workflow" {
 		switch args[1] {
 		case "internal-document-worker", "internal-script-worker":

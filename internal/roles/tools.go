@@ -69,3 +69,13 @@ func (e Env) configureTools(cfg *agent.Config, mainAgent, allowQuestions bool, e
 	cfg.System += catalog.Map()
 	return nil
 }
+
+// Toolsets describes available tools without activating lazy packages.
+func (e Env) Toolsets() ([]app.Toolset, error) {
+	sources := append([]*toolextension.Capability(nil), e.Capabilities...)
+	if e.CapabilitySources != nil {
+		sources = append(sources, e.CapabilitySources()...)
+	}
+	sources = tools.WithBuiltinCapabilities(sources)
+	return app.Toolsets(tools.Packages, sources, e.NativeExposure, e.MCPTools)
+}

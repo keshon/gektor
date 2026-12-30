@@ -9,11 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/capabilities/ssh"
 	"github.com/keshon/gektor/internal/conversation"
-	toolcatalog "github.com/keshon/gektor/internal/tools"
-	"github.com/keshon/gektor/internal/tools/extension"
 	toolsui "github.com/keshon/gektor/internal/tui/tools"
 	"github.com/keshon/gektor/pkg/tui/components/form"
 	"github.com/keshon/gektor/pkg/tui/components/table"
@@ -42,12 +39,7 @@ func (m *Model) openTools() {
 	if !m.toolsIdle() {
 		return
 	}
-	sources := append([]*extension.Capability(nil), m.launch.Env.Capabilities...)
-	if m.launch.Env.CapabilitySources != nil {
-		sources = append(sources, m.launch.Env.CapabilitySources()...)
-	}
-	sources = toolcatalog.WithBuiltinCapabilities(sources)
-	sets, err := app.Toolsets(toolcatalog.Packages, sources, m.launch.Env.NativeExposure, m.launch.Env.MCPTools)
+	sets, err := m.launch.Env.Toolsets()
 	if err != nil {
 		m.chrome.PresentDialog(screen.Dialog{Title: "Tools", Lines: []string{err.Error()}})
 		return

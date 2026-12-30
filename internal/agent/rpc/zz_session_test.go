@@ -67,6 +67,10 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	if call("session.resume", tui)["session_id"] != "tui:"+id || call("session.open", p)["total"] != after["total"] {
 		t.Fatal("session roots collided")
 	}
+	index, err := SessionIndex(t.Context(), cfg.Directory, cfg.Sessions)
+	if err != nil || !strings.Contains(string(index), "tui:"+id) || strings.Contains(string(index), "archive_messages") {
+		t.Fatal(string(index), err)
+	}
 	other := testServerConfig(t, stub)
 	other.Directory = cfg.Directory
 	other.Sessions = cfg.Sessions
@@ -194,10 +198,16 @@ func TestSessionManagement(t *testing.T) {
 	if row["title"] != "Updated" || row["pinned"] != true {
 		t.Fatal(row)
 	}
+	if requestResult(t, cfg, "session.compact", p)["error"] == nil {
+		t.Fatal("compacted without confirmation")
+	}
 	if requestResult(t, cfg, "session.delete", p)["error"] == nil {
 		t.Fatal("missing confirmation")
 	}
 	p["confirm"] = true
+	if reply := requestResult(t, cfg, "session.compact", p); reply["error"] != nil {
+		t.Fatal(reply)
+	}
 	if requestResult(t, other, "session.delete", p)["error"] == nil {
 		t.Fatal("deleted across workspaces")
 	}

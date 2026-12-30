@@ -167,7 +167,10 @@ readLoop:
 
 		run := current()
 		switch req.Method {
-		case "session.rename", "session.pin", "session.delete":
+		case "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.list":
+			result, err := d.operator(ctx, req)
+			respond(req.ID, result, err)
+		case "session.rename", "session.pin", "session.delete", "session.compact":
 			if run != nil {
 				respond(req.ID, nil, fmt.Errorf("finish the active run before managing sessions"))
 				continue

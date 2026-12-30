@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/conversation"
 )
 
@@ -38,7 +39,7 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 		}
 		return d.ValidateDraft(p.Recipe)
 	case "session.list":
-		return d.list(ctx)
+		return d.list(ctx, d.Run.Env.WS.Root())
 	}
 	var p struct {
 		ID     string `json:"session_id"`
@@ -77,6 +78,17 @@ func (d Config) sessionDir(id string) string {
 
 // Only the launched workspace's own task IDs are valid. Never accept snapshot paths.
 func (d Config) snapshot(id string) (conversation.Snapshot, error) {
+	s, err := d.readSnapshot(id)
+	if err != nil {
+		return conversation.Snapshot{}, err
+	}
+	if s.Workspace != d.Run.Env.WS.Root() {
+		return conversation.Snapshot{}, fmt.Errorf("session unavailable in this workspace")
+	}
+	return s, nil
+}
+
+func (d Config) readSnapshot(id string) (conversation.Snapshot, error) {
 	var empty conversation.Snapshot
 	dir := d.sessionDir(id)
 	if dir == "" {
@@ -95,7 +107,7 @@ func (d Config) snapshot(id string) (conversation.Snapshot, error) {
 	if err != nil {
 		return empty, err
 	}
-	if s.Workspace != d.Run.Env.WS.Root() || len(s.History) == 0 {
+	if s.Workspace == "" || len(s.History) == 0 {
 		return empty, fmt.Errorf("session unavailable in this workspace")
 	}
 	return s, nil
@@ -129,6 +141,12 @@ func (d Config) manageSession(req request) error {
 			return fmt.Errorf("pinned required")
 		}
 		return conversation.SetSessionPinned(dir, *p.Pinned)
+	case "session.compact":
+		if !p.Confirm {
+			return fmt.Errorf("confirm compaction first")
+		}
+		_, _, _, err = agent.CompactFile(filepath.Join(dir, conversation.SnapshotFile), agent.DefaultCompactKeepSteps)
+		return err
 	case "session.delete":
 		if !p.Confirm {
 			return fmt.Errorf("confirm deletion first")
@@ -140,19 +158,31 @@ func (d Config) manageSession(req request) error {
 }
 
 type summary struct {
-	Pinned  bool      `json:"pinned,omitempty"`
-	ID      string    `json:"session_id"`
-	Title   string    `json:"title"`
-	Updated time.Time `json:"updated"`
+	Workspace string    `json:"workspace"`
+	Pinned    bool      `json:"pinned,omitempty"`
+	ID        string    `json:"session_id"`
+	Title     string    `json:"title"`
+	Updated   time.Time `json:"updated"`
 }
 
-func (d Config) list(ctx context.Context) ([]summary, error) {
-	rows, err := d.summaries(ctx, d.Directory, "")
+// SessionIndex lists saved titles without opening a workspace or starting a backend.
+// Only the local CLI may enumerate workspaces. RPC session.list stays scoped.
+func SessionIndex(ctx context.Context, tasks, sessions string) (json.RawMessage, error) {
+	d := Config{Directory: tasks, Sessions: sessions}
+	rows, err := d.list(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(rows)
+}
+
+func (d Config) list(ctx context.Context, workspace string) ([]summary, error) {
+	rows, err := d.summaries(ctx, d.Directory, "", workspace)
 	if err != nil {
 		return nil, err
 	}
 	if d.Sessions != "" {
-		tui, err := d.summaries(ctx, d.Sessions, "tui:")
+		tui, err := d.summaries(ctx, d.Sessions, "tui:", workspace)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +192,7 @@ func (d Config) list(ctx context.Context) ([]summary, error) {
 	return rows, nil
 }
 
-func (d Config) summaries(ctx context.Context, root, prefix string) ([]summary, error) {
+func (d Config) summaries(ctx context.Context, root, prefix, workspace string) ([]summary, error) {
 	rows := []summary{}
 	dirs, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
@@ -179,8 +209,8 @@ func (d Config) summaries(ctx context.Context, root, prefix string) ([]summary, 
 			continue
 		}
 		id := prefix + entry.Name()
-		s, err := d.snapshot(id)
-		if err != nil {
+		s, err := d.readSnapshot(id)
+		if err != nil || (workspace != "" && s.Workspace != workspace) {
 			continue
 		}
 		dir := d.sessionDir(id)
@@ -192,7 +222,7 @@ func (d Config) summaries(ctx context.Context, root, prefix string) ([]summary, 
 		if title == "" {
 			title = conversation.TitleFor(s.History)
 		}
-		rows = append(rows, summary{ID: id, Title: title, Updated: info.ModTime(), Pinned: conversation.SessionPinned(dir)})
+		rows = append(rows, summary{Workspace: s.Workspace, ID: id, Title: title, Updated: info.ModTime(), Pinned: conversation.SessionPinned(dir)})
 	}
 
 	return rows, nil
