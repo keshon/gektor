@@ -223,6 +223,10 @@ func (s *Store) Update(ctx context.Context, workspace, id string, revision int64
 		}
 
 		record := &state.Entries[index]
+		if record.Scope == in.Scope && record.ProjectID == project && record.Text == in.Text {
+			entry = entryFrom(*record, state.projectPaths())
+			return nil
+		}
 		record.Scope = in.Scope
 		record.ProjectID = project
 		record.Text = in.Text

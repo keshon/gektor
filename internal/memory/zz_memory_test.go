@@ -455,3 +455,24 @@ func TestCorruptStoreFileIsRejected(t *testing.T) {
 		t.Fatalf("open corrupt store: %v %v", store, err)
 	}
 }
+
+func TestUnchangedEditKeepsRevisionAndTimestamp(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Input{Scope: User, Text: "Keep this fact."}
+	entry, _, err := store.Add(t.Context(), "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Text = "  " + in.Text + " "
+	got, err := store.Update(t.Context(), "", entry.ID, entry.Revision, in)
+	if err != nil || got.Revision != entry.Revision || !got.Updated.Equal(entry.Updated) {
+		t.Fatalf("unchanged edit: %+v %v", got, err)
+	}
+	_, err = store.Update(t.Context(), "", entry.ID, entry.Revision+1, in)
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("conflict: %v", err)
+	}
+}

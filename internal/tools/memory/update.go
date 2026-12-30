@@ -25,7 +25,7 @@ type updateInput struct {
 func (Update) Name() string         { return "memory_update" }
 func (Update) Mode() agent.ToolMode { return agent.Exclusive }
 func (Update) Description() string {
-	return "Correct a fact by ID and revision. On conflict, refresh by ID and retry the update."
+	return "Correct durable facts only. No secrets, guesses or transient state. On conflict, refresh by ID and retry."
 }
 func (Update) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"revision":{"type":"integer","minimum":1},"text":` + memoryTextSchema + `},"required":["id","revision","text"],"additionalProperties":false}`)
@@ -42,7 +42,7 @@ func (t Update) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("provide the memory ID and current revision")
 	}
 	if in.Text == "" || utf8.RuneCountInString(in.Text) > memory.MaxTextRunes {
-		return "", fmt.Errorf("use nonempty memory text of at most 500 characters")
+		return "", fmt.Errorf("use nonempty memory text of at most %d characters", memory.MaxTextRunes)
 	}
 	t.Edits.reject(in.ID, in.Text)
 	directory := t.Directory
