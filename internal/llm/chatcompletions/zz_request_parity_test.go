@@ -23,10 +23,12 @@ func TestStreamAndUnaryRequestPreparationMatch(t *testing.T) {
 			c := constructor.new("http://localhost:8080", "model")
 			c.APIKey = "test-key"
 			c.ExtraHeaders = map[string]string{"X-Test": "value"}
-			for _, structured := range []bool{false, true} {
+			for _, mode := range []string{"plain", "schema", "paired"} {
 				req := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "task"}}, MaxTokens: 123, Temperature: 0.73, Tools: []llm.ToolDef{{Name: "test", Parameters: json.RawMessage(`{"type":"object"}`)}}}
-				if structured {
-					req.Grammar = `root ::= "ok"`
+				if mode == "paired" {
+					req.Grammar = `root ::= "{}"`
+				}
+				if mode != "plain" {
 					req.JSONSchema = `{"type":"object"}`
 				}
 				var bodies []map[string]any

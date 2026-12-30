@@ -50,7 +50,14 @@ func (koboldDialect) name() string { return "koboldcpp" }
 func (koboldDialect) contentGrammar() string { return DefaultGrammar }
 
 func (koboldDialect) applyStructured(req *wireRequest, gbnf, schema string) {
-	req.Grammar = gbnf
+	// Prefer the supplied grammar. KoboldCpp compiles dynamic schemas itself.
+	if gbnf != "" {
+		req.Grammar = gbnf
+		return
+	}
+	if schema != "" {
+		req.ResponseFormat = schemaFormat(schema)
+	}
 }
 
 func (koboldDialect) applySampling(req *wireRequest, dry bool) {

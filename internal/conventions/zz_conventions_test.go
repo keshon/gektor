@@ -531,7 +531,7 @@ func checkSkillPaths(t *testing.T, r *repo) {
 	}
 }
 
-// checkStructuredOutput requires both encodings on any constrained request.
+// checkStructuredOutput requires a portable schema alongside any GBNF grammar.
 //
 // Found the expensive way: nine mission runs on llama-server planned with no
 // constraint at all, because the call sent a GBNF to an endpoint that takes
@@ -545,17 +545,10 @@ func checkStructuredOutput(t *testing.T, r *repo) {
 		}
 		body := r.read(t, f)
 		for _, lit := range chatRequestLiterals(body) {
-			gbnf := strings.Contains(lit, "Grammar:")
-			schema := strings.Contains(lit, "JSONSchema:")
-			if gbnf == schema {
-				continue
+			if strings.Contains(lit, "Grammar:") && !strings.Contains(lit, "JSONSchema:") {
+				t.Errorf("%s: a ChatRequest sets Grammar without JSONSchema%s",
+					r.rel(f), r.rule("structured-output"))
 			}
-			has, missing := "Grammar", "JSONSchema"
-			if schema {
-				has, missing = missing, has
-			}
-			t.Errorf("%s: a ChatRequest sets %s without %s%s",
-				r.rel(f), has, missing, r.rule("structured-output"))
 		}
 	}
 }

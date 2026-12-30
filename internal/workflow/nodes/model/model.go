@@ -101,7 +101,6 @@ func Definition(resolve Resolver) workflow.Node {
 				MaxTokens:   in.MaxTokens,
 				Temperature: conn.Temperature,
 				JSONSchema:  string(in.OutputSchema),
-				Grammar:     string(in.OutputSchema),
 			}
 			if conn.ContextLimit > 0 && llm.EstimatePromptTokens(request)+in.MaxTokens > conn.ContextLimit {
 				return "", fmt.Errorf("model request exceeds profile context limit")

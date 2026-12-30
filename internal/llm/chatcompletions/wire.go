@@ -115,8 +115,17 @@ type responseFormat struct {
 	JSONSchema *jsonSchemaDef  `json:"json_schema,omitempty"`
 }
 
-// jsonSchemaDef is OpenAI's named-schema wrapper for strict structured
-// output.
+func schemaFormat(schema string) *responseFormat {
+	return &responseFormat{
+		Type: "json_schema",
+		JSONSchema: &jsonSchemaDef{
+			Name:   "response",
+			Strict: true,
+			Schema: json.RawMessage(schema),
+		},
+	}
+}
+
 type jsonSchemaDef struct {
 	Name   string          `json:"name"`
 	Strict bool            `json:"strict,omitempty"`

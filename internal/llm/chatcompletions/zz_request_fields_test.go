@@ -267,42 +267,23 @@ func TestChat_StructuredRequestUsesTheFormEachBackendAccepts(t *testing.T) {
 	}
 }
 
-// Every constrained call site must supply both encodings. Supplying only
-// the GBNF is silently unconstrained on llama; only the schema is
-// silently unconstrained on kobold. Neither backend complains.
-func TestChat_OneEncodingAloneLeavesABackendUnconstrained(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		req  llm.ChatRequest
-	}{
-		{"GBNF only", llm.ChatRequest{Grammar: `root ::= "{}"`}},
-		{"schema only", llm.ChatRequest{JSONSchema: `{"type":"object"}`}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var constrained int
-			for _, newClient := range []func(string) *Client{
-				func(u string) *Client { return NewKoboldClient(u, "local") },
-				func(u string) *Client { return NewLlamaClient(u, "local") },
-			} {
-				var captured []byte
-				srv := captureServer(t, &captured)
-
-				req := tc.req
-				req.Messages = []llm.Message{{Role: llm.RoleUser, Content: "plan"}}
-				if _, err := newClient(srv.URL).Chat(context.Background(), req); err != nil {
-					t.Fatalf("Chat: %v", err)
-				}
-				srv.Close()
-
-				if strings.Contains(string(captured), `"grammar"`) ||
-					strings.Contains(string(captured), `"response_format"`) {
-					constrained++
-				}
-			}
-			if constrained == 2 {
-				t.Error("both backends constrained by one encoding; " +
-					"if that is now true, drop the requirement to send both")
-			}
-		})
+func TestSchemaOnlyOverridesKoboldContentGrammar(t *testing.T) {
+	var captured []byte
+	srv := captureServer(t, &captured)
+	defer srv.Close()
+	client := NewKoboldClient(srv.URL, "local")
+	client.Grammar = DefaultGrammar
+	const schema = `{"type":"array","items":{"type":"integer"}}`
+	_, err := client.Chat(t.Context(), llm.ChatRequest{JSONSchema: schema, Messages: []llm.Message{{Role: llm.RoleUser, Content: "numbers"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent wireRequest
+	if err := json.Unmarshal(captured, &sent); err != nil {
+		t.Fatal(err)
+	}
+	f := sent.ResponseFormat
+	if sent.Grammar != "" || f == nil || f.Type != "json_schema" || f.JSONSchema == nil || string(f.JSONSchema.Schema) != schema {
+		t.Fatalf("invalid structured request: %s", captured)
 	}
 }

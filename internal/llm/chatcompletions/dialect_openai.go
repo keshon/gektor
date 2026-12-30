@@ -9,8 +9,6 @@
 // field). Authentication is a bearer token on every request.
 package chatcompletions
 
-import "encoding/json"
-
 // NewOpenAIClient talks to any OpenAI-compatible /chat/completions endpoint.
 // baseURL is the API root with or without a trailing /v1, e.g.
 // "https://api.openai.com/v1" or "https://openrouter.ai/api/v1".
@@ -36,14 +34,7 @@ func (openaiDialect) applyStructured(req *wireRequest, gbnf, schema string) {
 		req.ResponseFormat = &responseFormat{Type: "json_object"}
 		return
 	}
-	req.ResponseFormat = &responseFormat{
-		Type: "json_schema",
-		JSONSchema: &jsonSchemaDef{
-			Name:   "response",
-			Strict: true,
-			Schema: json.RawMessage(schema),
-		},
-	}
+	req.ResponseFormat = schemaFormat(schema)
 }
 
 // The shared Chat path sets the local sampler defaults before this runs.

@@ -54,10 +54,8 @@ type ChatRequest struct {
 	// that take a grammar field; others ignore it.
 	Grammar string
 
-	// JSONSchema is the same constraint for backends that take structured
-	// output this way. Supply both and let the dialect choose: a backend
-	// silently ignoring the form it does not take once ran a whole mission
-	// sweep unconstrained.
+	// JSONSchema requests structured output across providers. When a matching
+	// GBNF grammar is available, KoboldCpp prefers it over server conversion.
 	JSONSchema string
 
 	// Temperature, if > 0, is sent. Zero means "the client's documented
