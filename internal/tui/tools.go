@@ -47,7 +47,7 @@ func (m *Model) openTools() {
 		sources = append(sources, m.launch.Env.CapabilitySources()...)
 	}
 	sources = toolcatalog.WithBuiltinCapabilities(sources)
-	sets, err := app.Toolsets(toolcatalog.Packages(), sources, m.launch.Env.NativeExposure, m.launch.Env.MCPTools)
+	sets, err := app.Toolsets(toolcatalog.Packages, sources, m.launch.Env.NativeExposure, m.launch.Env.MCPTools)
 	if err != nil {
 		m.chrome.PresentDialog(screen.Dialog{Title: "Tools", Lines: []string{err.Error()}})
 		return

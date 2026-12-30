@@ -14,15 +14,18 @@ import (
 func TestToolsetInspectionPreservesCatalogAndNeverLoadsSources(t *testing.T) {
 	calls := 0
 	source := &extension.Capability{ID: "remote", Source: "https://example.com/mcp", Load: func(context.Context, func(string)) ([]agent.Tool, error) { calls++; return nil, nil }}
-	sets, err := app.Toolsets(tools.Packages(), []*extension.Capability{source}, map[string]extension.Exposure{tools.NativeWeb: extension.Lazy}, nil)
+	sets, err := app.Toolsets(tools.Packages, []*extension.Capability{source}, map[string]extension.Exposure{tools.NativeWeb: extension.Lazy}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if calls != 0 {
 		t.Fatal("inspection connected an extension")
 	}
-	foundMedia, foundRemote := false, false
+	foundMedia, foundRemote, foundWorkflows := false, false, false
 	for _, set := range sets {
+		if set.ID == "native_workflows" {
+			foundWorkflows = slices.Contains(set.Agent, "workflow_test_script")
+		}
 		if set.ID == "native_media" {
 			foundMedia = true
 			if len(set.Agent) != 10 || len(set.Workflow) != 10 || set.Loading != "On demand" {
@@ -39,13 +42,13 @@ func TestToolsetInspectionPreservesCatalogAndNeverLoadsSources(t *testing.T) {
 			t.Fatal("exposure override lost")
 		}
 	}
-	if !foundMedia || !foundRemote {
+	if !foundMedia || !foundRemote || !foundWorkflows {
 		t.Fatal("missing toolsets")
 	}
 }
 
 func TestToolsetOrderGroupsTasksAndAlphabetizesOtherIntegrations(t *testing.T) {
-	sets, err := app.Toolsets(tools.Packages(), []*extension.Capability{{ID: "zebra"}, {ID: "browser"}, {ID: "alpha"}}, nil, nil)
+	sets, err := app.Toolsets(tools.Packages, []*extension.Capability{{ID: "zebra"}, {ID: "browser"}, {ID: "alpha"}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

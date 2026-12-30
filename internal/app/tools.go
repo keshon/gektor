@@ -9,6 +9,7 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/capabilities/social/contract"
 	"github.com/keshon/gektor/internal/tools/extension"
+	"github.com/keshon/gektor/internal/workflow"
 )
 
 // Toolset is display metadata, not an executable registry or activation policy.
@@ -18,7 +19,7 @@ type Toolset struct {
 }
 
 // Toolsets projects existing composition metadata without connecting optional adapters.
-func Toolsets(packages []extension.PackageInfo, sources []*extension.Capability, overrides map[string]extension.Exposure, attached []agent.Tool) ([]Toolset, error) {
+func Toolsets(packages func(*workflow.Registry) []extension.PackageInfo, sources []*extension.Capability, overrides map[string]extension.Exposure, attached []agent.Tool) ([]Toolset, error) {
 	nodes, err := WorkflowRegistry(nil, "", nil, nil)
 	if err != nil {
 		return nil, err
@@ -28,7 +29,7 @@ func Toolsets(packages []extension.PackageInfo, sources []*extension.Capability,
 		supported[name] = true
 	}
 	sets := []Toolset{}
-	for _, p := range packages {
+	for _, p := range packages(nodes) {
 		exposure := p.Exposure
 		if value, ok := overrides[p.ID]; ok {
 			exposure = value

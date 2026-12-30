@@ -12,6 +12,7 @@ import (
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	toolextension "github.com/keshon/gektor/internal/tools/extension"
 	toolhistory "github.com/keshon/gektor/internal/tools/history"
+	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/internal/workflow/service"
 	"github.com/keshon/gektor/internal/workspace"
 )
@@ -168,8 +169,8 @@ func nativeTools(d Dependencies, readOnly bool) []agent.Tool {
 }
 
 // Packages describes native toolsets without activating or executing their tools.
-func Packages() []toolextension.PackageInfo {
-	definitions := builtinPackages(Dependencies{})
+func Packages(nodes *workflow.Registry) []toolextension.PackageInfo {
+	definitions := builtinPackages(Dependencies{Workflow: service.Service{Registry: nodes}})
 	packages := make([]toolextension.PackageInfo, 0, len(definitions))
 	for _, definition := range definitions {
 		packages = append(packages, definition.info())

@@ -13,8 +13,10 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/agent"
+	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
+	"github.com/keshon/gektor/internal/permission"
 	toolaskuser "github.com/keshon/gektor/internal/tools/askuser"
 	toolbackground "github.com/keshon/gektor/internal/tools/background"
 	commandrun "github.com/keshon/gektor/internal/tools/command"
@@ -106,6 +108,51 @@ func TestPreviousImageCatalogRestoresWithCurrentSchema(t *testing.T) {
 	}
 	if err := restored.Registry.ValidateCall("image_compare", json.RawMessage(`{"paths":["a.png","b.png"],"strict_size":true}`)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkflowCatalogUpgrade(t *testing.T) {
+	ws, _ := testWS(t)
+	s, err := app.NewWorkflow(ws, t.TempDir(), permission.Default(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newCatalog := func() *toolextension.Capabilities {
+		c := &toolextension.Capabilities{}
+		r, err := Compose(Dependencies{WS: ws, Workflow: s}, c, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Registry = r
+		return c
+	}
+	current := newCatalog()
+	if _, err := current.Enable(t.Context(), "native_workflows", nil); err != nil {
+		t.Fatal(err)
+	}
+	saved := current.Save()
+	want := saved[0].Fingerprint
+	saved[0].Instructions = "obsolete guide"
+	saved[0].Tools = saved[0].Tools[:1]
+	saved[0].Fingerprint = "unknown"
+	if err := newCatalog().Restore(t.Context(), saved); err == nil {
+		t.Fatal("accepted unknown workflow catalog")
+	}
+	for _, fingerprint := range []string{
+		"37472b27050d8b201a7f1562d71142139422898d50068e693842bca011db4e09",
+		"3eb459eea50791f258e691344e0330521bbf60c1736f48a86cce7875ff13c88a",
+		"368c3c2f317d3750211511f5ced14164ddc09003e2f838cbdb17e1d807e396ae",
+		"6085fb3e35dc0eb4f03e0f36d4f7ca209896efae8ac18915248ba17fdd33d17c",
+	} {
+		saved[0].Fingerprint = fingerprint
+		restored := newCatalog()
+		if err := restored.Restore(t.Context(), saved); err != nil {
+			t.Fatal(err)
+		}
+		got := restored.Save()[0]
+		if got.Fingerprint != want || got.Instructions != workspace.WorkflowGuide || !restored.Registry.Has("workflow_test_script") {
+			t.Fatal("did not restore current trusted workflow definitions")
+		}
 	}
 }
 

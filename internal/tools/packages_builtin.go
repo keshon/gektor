@@ -192,6 +192,14 @@ func builtinPackages(d Dependencies) []builtinPackage {
 			exposure:     toolextension.Lazy,
 			instructions: workspace.WorkflowGuide,
 			entries:      workflowEntries(d),
+			// Reviewed LF and CRLF catalogs before script samples and before
+			// the guide clarified which roles can test a script.
+			previousFingerprints: []string{
+				"37472b27050d8b201a7f1562d71142139422898d50068e693842bca011db4e09",
+				"3eb459eea50791f258e691344e0330521bbf60c1736f48a86cce7875ff13c88a",
+				"368c3c2f317d3750211511f5ced14164ddc09003e2f838cbdb17e1d807e396ae",
+				"6085fb3e35dc0eb4f03e0f36d4f7ca209896efae8ac18915248ba17fdd33d17c",
+			},
 		},
 	}
 }

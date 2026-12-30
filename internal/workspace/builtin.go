@@ -5,10 +5,11 @@ import (
 	"strings"
 )
 
-// WorkflowGuide is shared by skill loading, capability activation and draft roles.
-//
 //go:embed builtin/workflows/SKILL.md
-var WorkflowGuide string
+var workflowGuide string
+
+// WorkflowGuide participates in the saved catalog fingerprint across platforms.
+var WorkflowGuide = strings.ReplaceAll(workflowGuide, "\r\n", "\n")
 
 //go:embed builtin/visual-investigation/SKILL.md
 var visualGuide string
