@@ -208,9 +208,6 @@ func (meta skillMetadata) keywords() []string {
 
 var skillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-func readSkillMetadata(reader io.Reader) (skillMetadata, error) {
-	return readSkillMetadataLimit(reader, defaultSkillDescriptionLimit)
-}
 func readSkillMetadataLimit(reader io.Reader, descriptionLimit int) (skillMetadata, error) {
 	var meta skillMetadata
 	scanner := bufio.NewScanner(io.LimitReader(reader, skillMetadataLimit+1))

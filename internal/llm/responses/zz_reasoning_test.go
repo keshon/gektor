@@ -20,7 +20,7 @@ func TestReasoningRequestControls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestClient("https://api.openai.com/v1", "test-model")
 			c.ConfigureReasoning(tc.effort, tc.summary)
-			raw, err := c.responseRequest(llm.ChatRequest{})
+			raw, _, err := c.buildRequest(llm.ChatRequest{})
 			if err != nil {
 				t.Fatal(err)
 			}

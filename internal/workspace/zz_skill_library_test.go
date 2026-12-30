@@ -135,7 +135,7 @@ func TestSkillLibrariesPrecedenceAndResources(t *testing.T) {
 
 func TestSkillFrontmatterValidationAndDescriptionLength(t *testing.T) {
 	description := strings.Repeat("routing detail ", 50)
-	meta, err := readSkillMetadata(strings.NewReader("---\nname: valid-skill\ndescription: |\n  " + description + "\n---\nBODY"))
+	meta, err := readSkillMetadataLimit(strings.NewReader("---\nname: valid-skill\ndescription: |\n  "+description+"\n---\nBODY"), defaultSkillDescriptionLimit)
 	if err != nil || len(meta.Description) < 220 {
 		t.Fatal("description truncated", meta, err)
 	}
@@ -146,7 +146,7 @@ func TestSkillFrontmatterValidationAndDescriptionLength(t *testing.T) {
 		"---\ndescription: " + strings.Repeat("x", 17000),
 		"---\nname: valid\n",
 	} {
-		if _, err := readSkillMetadata(strings.NewReader(text)); err == nil {
+		if _, err := readSkillMetadataLimit(strings.NewReader(text), defaultSkillDescriptionLimit); err == nil {
 			t.Fatal("invalid metadata accepted", text[:min(80, len(text))])
 		}
 	}

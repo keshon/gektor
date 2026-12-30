@@ -29,7 +29,7 @@ func TestResponsesRequestReplaysStateWithoutUnsupportedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleSystem, Content: "Use GEKTOR tools"}, {Role: llm.RoleUser, Content: "Read"}, restored, {Role: llm.RoleTool, ToolCallID: "call_1", Content: "file contents"}}, Tools: []llm.ToolDef{{Name: "read_file", Parameters: json.RawMessage(`{"type":"object"}`)}}, MaxTokens: 100, Temperature: 0.7}
-	raw, err := c.responseRequest(req)
+	raw, _, err := c.buildRequest(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestResponsesRequestReplaysStateWithoutUnsupportedFields(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 	c.model = "another-model"
-	raw, err = c.responseRequest(req)
+	raw, _, err = c.buildRequest(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestResponsesDoneItemsAreRetainedWhenFinalOutputIsEmpty(t *testing.T) {
 	if len(out.Message.ToolCalls) != 1 || out.Message.ToolCalls[0].Name != "read_file" || out.Message.ProviderState == nil || !strings.Contains(string(out.Message.ProviderState.Payload), "encrypted_content") {
 		t.Fatal("completed output items lost", out)
 	}
-	raw, err := c.responseRequest(llm.ChatRequest{Messages: []llm.Message{out.Message}})
+	raw, _, err := c.buildRequest(llm.ChatRequest{Messages: []llm.Message{out.Message}})
 	if err != nil || strings.Index(string(raw), "encrypted_content") > strings.Index(string(raw), "function_call") {
 		t.Fatal("output ordering lost", string(raw), err)
 	}
@@ -237,7 +237,7 @@ func TestResponsesReplayOrderAndMutationFallback(t *testing.T) {
 	if err = json.Unmarshal(saved, &restored); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := c.responseRequest(llm.ChatRequest{Messages: []llm.Message{restored}})
+	raw, _, err := c.buildRequest(llm.ChatRequest{Messages: []llm.Message{restored}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestResponsesReplayOrderAndMutationFallback(t *testing.T) {
 			case "corrupt":
 				m.ProviderState.Payload = json.RawMessage(`[{"type":"function_call","call_id":"hidden","name":"write_file","arguments":"{}"}]`)
 			}
-			raw, err := other.responseRequest(llm.ChatRequest{Messages: []llm.Message{m}})
+			raw, _, err := other.buildRequest(llm.ChatRequest{Messages: []llm.Message{m}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -317,7 +317,7 @@ func TestLegacyStateIsIgnoredWithoutLosingToolContinuation(t *testing.T) {
 	}
 	c := newTestClient("https://api.openai.com/v1", "test")
 	c.replayScope = "scope"
-	raw, err := c.responseRequest(llm.ChatRequest{Messages: []llm.Message{m, {Role: llm.RoleTool, ToolCallID: "c", Content: "result"}}})
+	raw, _, err := c.buildRequest(llm.ChatRequest{Messages: []llm.Message{m, {Role: llm.RoleTool, ToolCallID: "c", Content: "result"}}})
 	if err != nil || strings.Contains(string(raw), "legacy") || strings.Contains(string(raw), "phase") || !strings.Contains(string(raw), "function_call_output") || !strings.Contains(string(raw), "read_file") {
 		t.Fatal(string(raw), err)
 	}

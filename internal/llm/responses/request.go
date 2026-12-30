@@ -9,11 +9,6 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 )
 
-func (c *Client) responseRequest(req llm.ChatRequest) ([]byte, error) {
-	body, _, err := c.buildRequest(req)
-	return body, err
-}
-
 func (c *Client) buildRequest(req llm.ChatRequest) ([]byte, bool, error) {
 	fallback := false
 	input := []any{}

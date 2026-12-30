@@ -2,13 +2,14 @@ package responses
 
 import (
 	"encoding/json"
-	"github.com/keshon/gektor/internal/llm"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/keshon/gektor/internal/llm"
 )
 
 func TestResponsesMultipleImagesAndResume(t *testing.T) {
@@ -26,7 +27,7 @@ func TestResponsesMultipleImagesAndResume(t *testing.T) {
 	var restored []llm.Message
 	json.Unmarshal(saved, &restored)
 	c := newTestClient("https://api.openai.com/v1", "test")
-	raw, err := c.responseRequest(llm.ChatRequest{Messages: restored})
+	raw, _, err := c.buildRequest(llm.ChatRequest{Messages: restored})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ func TestResponsesMultipleImagesAndResume(t *testing.T) {
 		t.Fatal("image-only request includes an empty text block")
 	}
 	os.Remove(paths[0])
-	if _, err = c.responseRequest(llm.ChatRequest{Messages: restored}); err == nil {
+	if _, _, err = c.buildRequest(llm.ChatRequest{Messages: restored}); err == nil {
 		t.Fatal("missing image silently discarded")
 	}
 }

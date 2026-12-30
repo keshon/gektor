@@ -121,7 +121,7 @@ func TestWebSocketContinuationAndReconnect(t *testing.T) {
 	if newTools.Previous != "" || newTools.Connection != reconnected.Connection || len(newTools.Items) != 5 {
 		t.Fatalf("unexpected request after tool catalog changed: %+v", newTools)
 	}
-	fullSecond, err := client.responseRequest(secondRequest)
+	fullSecond, _, err := client.buildRequest(secondRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
