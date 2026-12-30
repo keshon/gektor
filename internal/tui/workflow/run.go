@@ -94,7 +94,7 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 	case "inspect-run":
 		m.runID = a.value
 		return m.poll(a.value, false)
-	case "validate-draft", "test-script", "open-path", "save-path", "replace-path", "validate-inputs", "run-inputs", "review-approve", "review-reject":
+	case "test-fixture", "capture-fixture", "validate-draft", "test-script", "open-path", "save-path", "replace-path", "validate-inputs", "run-inputs", "review-approve", "review-reject":
 	default:
 		return m.command(a.action)
 	}
@@ -108,6 +108,9 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 	events := m.events
 	screenCtx := m.ctx
 	runID := m.runID
+	if a.action == "capture-fixture" && m.run != nil {
+		runID = m.run.RunID
+	}
 	return m.startOperation(func(ctx context.Context) tea.Msg {
 		gate := func(ctx context.Context, tool, resource string, args json.RawMessage) (permission.Effect, error) {
 			if m.approvals.Allows(tool, resource) {
@@ -141,6 +144,22 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 				}
 			}
 			switch a.action {
+			case "test-fixture":
+				var report service.FixtureReport
+				err = s.AuthorizeResource(ctx, "workflow_test", filepath.ToSlash(path), json.RawMessage(source))
+				if err == nil {
+					report, err = s.TestFile(ctx, path, a.value, []byte(source))
+				}
+				if err == nil {
+					result.text = report.Status
+					result.source = string(report.Outputs)
+				}
+			case "capture-fixture":
+				err = s.AuthorizeResource(ctx, "workflow_capture", filepath.ToSlash(a.value), nil)
+				if err == nil {
+					_, err = s.CaptureNew(ctx, runID, a.value)
+				}
+				result.path = a.value
 			case "test-script":
 				var sample scriptSample
 				err = json.Unmarshal([]byte(a.value), &sample)
@@ -295,10 +314,26 @@ func (m *Model) acceptResult(r workflowResult) tea.Cmd {
 			rows = append(rows, "Run: "+r.outcome.RunID+screen.Separator()+r.outcome.Status)
 		}
 		title := "Workflow failed"
+		if r.action == "test-fixture" {
+			title = "Fixture test failed"
+		}
 		if r.action == "validate-inputs" || r.action == "validate-draft" {
 			title = "Recipe validation failed"
 		}
 		m.dialogs.PresentDialog(screen.Dialog{Title: title, Lines: rows})
+		return nil
+	}
+	if r.action == "test-fixture" {
+		lines := []string{"Expected run status matched: " + r.text}
+		if r.source != "" {
+			lines = append(lines, workflowValues(json.RawMessage(r.source))...)
+		}
+		m.setNotice(pane.NoticeSuccess, "Fixture passed")
+		m.dialogs.PresentDialog(screen.Dialog{Title: "Fixture passed / no run saved", Lines: lines})
+		return nil
+	}
+	if r.action == "capture-fixture" {
+		m.setNotice(pane.NoticeSuccess, "Fixture saved: "+cleanText(r.path))
 		return nil
 	}
 	if r.action == "test-script" {

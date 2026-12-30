@@ -446,3 +446,64 @@ func TestWorkflowOfflineDraft(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestFixtureUsesUnsavedDraft(t *testing.T) {
+	m := workflowTestModel(t)
+	w := m.workflows
+	w.editor.Definition = workflowRecipe()
+	w.editor.Path = "unsaved.json"
+	if err := w.config.WS.WriteFile("fixture.json", []byte(`{"version":1,"calls":[],"expect":{"status":"completed"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := w.action(workflowAction{"test-fixture", "fixture.json"})().(workflowResult)
+	if r.err != nil || r.text != "completed" {
+		t.Fatal(r)
+	}
+	w.acceptResult(r)
+	if w.run != nil || w.editor.Path != "unsaved.json" {
+		t.Fatal("fixture changed editor")
+	}
+}
+
+func TestCaptureFromHistoryThenReplay(t *testing.T) {
+	m := workflowTestModel(t)
+	w := m.workflows
+	w.editor.Definition = workflowRecipe()
+	w.editor.Path = "recipe.json"
+	svc, err := w.service(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := svc.RunSource(t.Context(), []byte(w.editor.Source()), w.editor.Path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.runID = run.RunID
+	w.acceptPoll(w.poll(run.RunID, false)().(workflowPoll))
+	if w.run == nil || w.run.Status != "completed" {
+		t.Fatal("missing history")
+	}
+	m.workflowCommand("capture")
+	if m.formSnapshot(t).Fields[0].Value != "fixture.json" {
+		t.Fatal("missing capture form")
+	}
+	m.closeDialog()
+	r := w.action(workflowAction{"capture-fixture", "saved.json"})().(workflowResult)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	w.acceptResult(r)
+	if w.run == nil || w.editor.Path != "recipe.json" {
+		t.Fatal("capture changed editor")
+	}
+	m.workflowCommand("draft")
+	m.workflowCommand("test")
+	if m.formSnapshot(t).Fields[0].Value != "fixture.json" {
+		t.Fatal("missing test form")
+	}
+	m.closeDialog()
+	r = w.action(workflowAction{"test-fixture", "saved.json"})().(workflowResult)
+	if r.err != nil || r.text != "completed" {
+		t.Fatal(r)
+	}
+}

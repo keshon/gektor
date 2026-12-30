@@ -28,6 +28,8 @@ func workflowEntries(d Dependencies) []toolEntry {
 	entries := []toolEntry{
 		{&workflow.Schema{Registry: registry, WS: d.WS, StoreDir: d.StoreDir}, true},
 		{&validate, true},
+		{workflow.FixtureTest{Service: d.Workflow}, true},
+		{workflow.Capture{Service: d.Workflow}, false},
 		{run, false},
 		{&workflow.Inspect{WS: d.WS, StoreDir: d.StoreDir}, true},
 		{&listSchedules, true},

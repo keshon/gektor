@@ -142,6 +142,18 @@ func nativeResources(tool string, args json.RawMessage) ([]string, error) {
 		return []string{in.Kind}, nil
 	case "record_read", "record_write":
 		return records.Resources(args)
+	case "workflow_test", "workflow_capture":
+		var in struct {
+			Recipe  string `json:"recipe_path"`
+			Fixture string `json:"fixture_path"`
+		}
+		if err := json.Unmarshal(args, &in); err != nil {
+			return nil, err
+		}
+		if tool == "workflow_capture" {
+			return []string{in.Fixture}, nil
+		}
+		return []string{in.Recipe, in.Fixture}, nil
 	case "workflow_inspect":
 		var in struct {
 			ID string `json:"run_id"`

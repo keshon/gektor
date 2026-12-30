@@ -108,6 +108,10 @@ func (t Service) Run(ctx context.Context, path string, inputs map[string]json.Ra
 
 // Snapshot reads an authorized, bounded workspace recipe for execution or queueing.
 func (t Service) Snapshot(ctx context.Context, path string) ([]byte, error) {
+	return t.readSource(ctx, path, "recipe", 64<<10)
+}
+
+func (t Service) readSource(ctx context.Context, path, kind string, limit int64) ([]byte, error) {
 	if t.WS == nil || t.Authorize == nil {
 		return nil, fmt.Errorf("workflow authorization or workspace unavailable")
 	}
@@ -130,16 +134,16 @@ func (t Service) Snapshot(ctx context.Context, path string) ([]byte, error) {
 	}
 
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("recipe must be a regular file")
+		return nil, fmt.Errorf("%s must be a regular file", kind)
 	}
 
-	source, err := io.ReadAll(io.LimitReader(f, (64<<10)+1))
+	source, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err
 	}
 
-	if len(source) > 64<<10 {
-		return nil, fmt.Errorf("recipe exceeds 64 KiB")
+	if int64(len(source)) > limit {
+		return nil, fmt.Errorf("%s exceeds %d KiB", kind, limit>>10)
 	}
 
 	return source, nil

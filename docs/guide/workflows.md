@@ -100,6 +100,19 @@ run `gektor workflow validate -draft recipe.json` or ask the agent to use
 `workflow_validate` with `"draft":true`. This checks the root graph only.
 Use **Validate recipe** (`V`) to check bindings and child recipes.
 
+Use **Execution > Test with fixture** to check the current draft, including
+unsaved edits. Choose a workspace fixture file. A passing test may show
+`failed` as the expected run status. No run is saved.
+
+To create a fixture from a completed run, open it in **Execution > Run history**
+and choose **Capture fixture**. Pick a new path. Review recorded inputs,
+arguments and outputs for sensitive data before sharing the file.
+
+In Agent, request `workflow_schema` with `{"fixture":true}` and write the JSON,
+or use `workflow_capture` with `run_id` and `fixture_path`. Then call
+`workflow_test` with `recipe_path` and `fixture_path`. The draft-only role
+cannot execute these tools. See [fixture tests](../reference/recipes.md#fixture-tests).
+
 Use `gektor workflow draft` to create and validate a recipe with the
 dedicated author role. For an ordinary Agent session, the following rules
 block direct recipe runs and schedule changes through the workflow tools.

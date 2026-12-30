@@ -46,6 +46,10 @@ func (s Service) save(ctx context.Context, path string, source json.RawMessage, 
 	if len(formatted) > 64<<10 {
 		return "", fmt.Errorf("recipe exceeds 64 KiB")
 	}
+	return s.publish(ctx, path, formatted, "recipe_path", replace)
+}
+
+func (s Service) publish(ctx context.Context, path, formatted, key string, replace bool) (out string, err error) {
 	path, err = s.WS.Relative(path)
 	if err != nil {
 		return "", err
@@ -79,6 +83,6 @@ func (s Service) save(ctx context.Context, path string, source json.RawMessage, 
 	if err != nil {
 		return "", err
 	}
-	result, err := json.Marshal(map[string]any{"recipe_path": filepath.ToSlash(path), "saved": true})
+	result, err := json.Marshal(map[string]any{key: filepath.ToSlash(path), "saved": true})
 	return string(result), err
 }

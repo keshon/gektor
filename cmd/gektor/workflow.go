@@ -24,7 +24,7 @@ import (
 	"github.com/keshon/gektor/internal/workspace"
 )
 
-const workflowUsage = "usage: gektor workflow schema | register-credential|update-credential|inspect-credential|revoke-credential [flags] <name> | artifacts|export-artifact|prune-artifacts|prune-runs [flags] [arguments] | submit|serve|status|jobs|job|cancel|schedule|schedules|pause|resume|unschedule|review|recover [flags] [arguments] | draft <recipe.json> [agent flags] <task> | validate|run [flags] <recipe.json> | test -fixture <fixture.json> [flags] <recipe.json> | capture [-workspace dir] <run-id> | runs [-workspace dir] | inspect [-workspace dir] <run-id> | record [-workspace dir] <kind> <id> | register-schema [-workspace dir] <kind> <schema.json>"
+const workflowUsage = "usage: gektor workflow schema [-fixture] | register-credential|update-credential|inspect-credential|revoke-credential [flags] <name> | artifacts|export-artifact|prune-artifacts|prune-runs [flags] [arguments] | submit|serve|status|jobs|job|cancel|schedule|schedules|pause|resume|unschedule|review|recover [flags] [arguments] | draft <recipe.json> [agent flags] <task> | validate|run [flags] <recipe.json> | test -fixture <fixture.json> [flags] <recipe.json> | capture [-workspace dir] <run-id> | runs [-workspace dir] | inspect [-workspace dir] <run-id> | record [-workspace dir] <kind> <id> | register-schema [-workspace dir] <kind> <schema.json>"
 
 func runWorkflow(args []string) error {
 	if len(args) == 0 {
@@ -71,6 +71,10 @@ func runWorkflow(args []string) error {
 		return workflowHistory(ctx, args, os.Stdout, userdirs.Sub("workflows"))
 	}
 	if args[0] == "schema" {
+		if len(args) == 2 && args[1] == "-fixture" {
+			_, err := fmt.Fprintln(os.Stdout, service.FixtureContract)
+			return err
+		}
 		if len(args) != 1 {
 			return fmt.Errorf("%s", workflowUsage)
 		}

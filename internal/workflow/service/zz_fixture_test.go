@@ -70,6 +70,17 @@ func TestFixtureNeverCallsExternalExecutorsOrCreatesRunStorage(t *testing.T) {
 		t.Fatal("expected failure was not matched", report, err)
 	}
 
+	for _, tc := range []struct {
+		id, code string
+		pass     bool
+	}{{"fetch", "temporary", true}, {"other", "temporary", false}, {"fetch", "different", false}} {
+		want := `"failure":{"step_id":"` + tc.id + `","code":"` + tc.code + `"}`
+		pinned := strings.Replace(failed, `"outputs":null`, want, 1)
+		report, err = svc.Test(t.Context(), "recipe.json", []byte(pinned))
+		if report.Passed != tc.pass || (err == nil) != tc.pass {
+			t.Fatal(tc, report, err)
+		}
+	}
 	for _, unsupported := range []string{
 		strings.Replace(string(source), `"retry":{"max_attempts":2}`, `"review":true`, 1),
 		`{"version":4,"name":"Wait","steps":[{"id":"pause","tool":"workflow_wait","args":{"delay_ms":0}}]}`,

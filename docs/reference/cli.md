@@ -107,6 +107,10 @@ Put these flags before the run ID. For example:
 .\gektor.exe workflow inspect -workspace . -view step -step-id 'call/fetch' -pointer /status_code <run-id>
 ```
 
+`workflow schema -fixture` prints the fixture schema, a success example and
+a typed failure example. Use `workflow test -h` and `workflow capture -h`
+for flags.
+
 `workflow capture -workspace . <run-id>` exports a fixture JSON object to stdout
 from a completed run without operator recovery. The export contains recorded
 inputs, arguments and outputs. Save it as a UTF-8 file in the workspace.
@@ -118,8 +122,9 @@ failure. Test errors exit nonzero.
 
 Test mode supports `-allow`, `-deny`, `-yes` and `-run-timeout` (default 5m).
 Read permissions apply to fixture and recipe files, including child recipes.
-It executes isolated scripts and pure call/output binding; external operations
-must match fixture entries. It creates no saved run or jobs. Reviews and durable
+Local operations such as `script_transform` and `workflow_join` follow their
+normal permissions. Mocked external calls require an exact fixture match and
+never request permission to contact a live service. It creates no saved run or jobs. Reviews and durable
 waits require continuation events and are rejected by this fixture version.
 See [fixture tests](recipes.md#fixture-tests) for the format and limits.
 

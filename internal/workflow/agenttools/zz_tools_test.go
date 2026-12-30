@@ -14,7 +14,9 @@ import (
 	"testing"
 
 	"github.com/keshon/gektor/internal/app"
+	"github.com/keshon/gektor/internal/permission"
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/internal/workflow/fixture"
 	"github.com/keshon/gektor/internal/workflow/store"
 	"github.com/keshon/gektor/internal/workspace"
 )
@@ -315,4 +317,70 @@ func storedWorkflowRun(t *testing.T, ws *workspace.Workspace, output string) wor
 		t.Fatal(err)
 	}
 	return state.Record
+}
+
+func TestNativeFixtureCycle(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	dir := t.TempDir()
+	svc, err := app.NewWorkflow(ws, dir, permission.Default(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipeArgs(t, ws, []byte(`{"version":4,"name":"Scale","steps":[{"id":"scale","tool":"script_transform","args":{"input":21,"code":"return input*2"}}],"outputs":{"value":{"$step":"scale"}}}`))
+	result, err := svc.Run(t.Context(), "recipe.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := json.RawMessage(`{"run_id":"` + result.RunID + `","fixture_path":"sample.json"}`)
+	for _, name := range []string{"write_file", "workflow_inspect"} {
+		policy := permission.Default().WithExtra([]permission.Rule{{Tool: name, Pattern: "*", Effect: permission.Deny}})
+		restricted, err := app.NewWorkflow(ws, dir, policy, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tool := Capture{Service: restricted}
+		if _, err = tool.Run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "blocked by policy") {
+			t.Fatal(name, err)
+		}
+	}
+	capture := Capture{Service: svc}
+	if _, err = capture.Run(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = capture.Run(t.Context(), args); err == nil {
+		t.Fatal("overwrote fixture")
+	}
+	test := FixtureTest{Service: svc}
+	report, err := test.Run(t.Context(), json.RawMessage(`{"recipe_path":"recipe.json","fixture_path":"sample.json"}`))
+	if err != nil || !strings.Contains(report, `"value":42`) {
+		t.Fatal(report, err)
+	}
+}
+
+func TestFixtureSchemaExample(t *testing.T) {
+	tool := Schema{Registry: func() (*workflow.Registry, error) { t.Fatal("fixture selector built registry"); return nil, nil }}
+	out, err := tool.Run(t.Context(), json.RawMessage(`{"fixture":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var contract struct {
+		Schema  json.RawMessage `json:"fixture_schema"`
+		Example json.RawMessage `json:"example"`
+	}
+	if err = json.Unmarshal([]byte(out), &contract); err != nil {
+		t.Fatal(err)
+	}
+	if err = workflow.ValidateJSON(contract.Example, contract.Schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fixture.New(contract.Example); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tool.Run(t.Context(), json.RawMessage(`{"fixture":true,"operations":["http_request"]}`)); err == nil {
+		t.Fatal("mixed selectors accepted")
+	}
 }

@@ -11,18 +11,26 @@ import (
 
 	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/permission"
-	"github.com/keshon/gektor/internal/workflow/fixture"
+
 	"github.com/keshon/gektor/internal/workflow/service"
-	"github.com/keshon/gektor/internal/workflow/store"
+
 	"github.com/keshon/gektor/internal/workspace"
 )
 
 func workflowCapture(ctx context.Context, args []string, out io.Writer, storeDir string) error {
 	flags := flag.NewFlagSet("workflow capture", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
+	flags.SetOutput(out)
+	flags.Usage = func() {
+		fmt.Fprintln(out, "Usage: gektor workflow capture [-workspace dir] <run-id>")
+		fmt.Fprintln(out, "Exports fixture JSON to stdout. Recorded data may be sensitive.")
+		flags.PrintDefaults()
+	}
 	directory := flags.String("workspace", ".", "workspace whose completed run to capture")
 
 	err := flags.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -30,22 +38,13 @@ func workflowCapture(ctx context.Context, args []string, out io.Writer, storeDir
 		return fmt.Errorf("usage: gektor workflow capture [-workspace dir] <run-id>")
 	}
 
-	err = ctx.Err()
+	ws, err := workspace.New(*directory)
 	if err != nil {
 		return err
 	}
-
-	db, err := store.OpenStore(storeDir, *directory)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	state, err := db.Run(flags.Arg(0))
-	if err != nil {
-		return err
-	}
-
-	raw, err := fixture.Capture(state.Record, service.DeclaredOutputs(state.Record))
+	defer ws.Close()
+	svc := service.Service{WS: ws, StoreDir: storeDir}
+	raw, err := svc.Capture(ctx, flags.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -55,15 +54,23 @@ func workflowCapture(ctx context.Context, args []string, out io.Writer, storeDir
 
 func workflowFixtureTest(ctx context.Context, args []string, out io.Writer, storeDir string, gate permission.Gate) error {
 	flags := flag.NewFlagSet("workflow test", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
+	flags.SetOutput(out)
+	flags.Usage = func() {
+		fmt.Fprintln(out, "Usage: gektor workflow test -fixture <fixture.json> [flags] <recipe.json>")
+		fmt.Fprintln(out, "See gektor workflow schema -fixture for the format and examples.")
+		flags.PrintDefaults()
+	}
 	directory := flags.String("workspace", ".", "workspace containing recipe and fixture files")
 	path := flags.String("fixture", "", "workspace-relative fixture JSON file")
-	allow := flags.String("allow", "", "additional tool=pattern read permission rules")
-	deny := flags.String("deny", "", "denied tool=pattern read permission rules")
+	allow := flags.String("allow", "", "additional tool=pattern permission rules")
+	deny := flags.String("deny", "", "denied tool=pattern permission rules")
 	yes := flags.Bool("yes", false, "deny permission prompts in unattended tests")
 	timeout := flags.Duration("run-timeout", 5*time.Minute, "fixture test deadline; 0 disables")
 
 	err := flags.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -101,35 +108,7 @@ func workflowFixtureTest(ctx context.Context, args []string, out io.Writer, stor
 		return err
 	}
 
-	request, err := json.Marshal(struct {
-		Path string `json:"path"`
-	}{Path: *path})
-	if err != nil {
-		return err
-	}
-	err = svc.Authorize(ctx, "read_file", request)
-	if err != nil {
-		return err
-	}
-
-	file, err := ws.Open(*path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("fixture must be a regular file")
-	}
-	raw, err := io.ReadAll(io.LimitReader(file, fixture.MaxBytes+1))
-	if err != nil {
-		return err
-	}
-
-	report, testErr := svc.Test(ctx, flags.Arg(0), raw)
+	report, testErr := svc.TestFile(ctx, flags.Arg(0), *path, nil)
 	writeErr := json.NewEncoder(out).Encode(report)
 	return errors.Join(testErr, writeErr)
 }

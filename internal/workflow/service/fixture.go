@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/internal/workflow/engine"
 	"github.com/keshon/gektor/internal/workflow/fixture"
+	"github.com/keshon/gektor/internal/workflow/store"
 )
+
+// FixtureContract exposes the offline authoring format to workflow clients.
+const FixtureContract = fixture.Contract
 
 type FixtureReport struct {
 	Mode    string          `json:"mode"`
@@ -47,20 +52,81 @@ func (s Service) TestScript(ctx context.Context, code string, input json.RawMess
 	return json.RawMessage(output), nil
 }
 
+// Capture exports the recorded arguments and outputs of a completed run.
+func (s Service) Capture(ctx context.Context, id string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.WS == nil {
+		return nil, fmt.Errorf("workflow workspace unavailable")
+	}
+	db, err := store.OpenStore(s.StoreDir, s.WS.Root())
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	state, err := db.Run(id)
+	if err != nil {
+		return nil, err
+	}
+	return fixture.Capture(state.Record, DeclaredOutputs(state.Record))
+}
+
+// CaptureNew exports only to an unused, authorized workspace path.
+func (s Service) CaptureNew(ctx context.Context, id, path string) (string, error) {
+	if s.WS == nil || s.AuthorizeResource == nil {
+		return "", fmt.Errorf("fixture authorization unavailable")
+	}
+	rel, err := s.WS.Relative(path)
+	if err != nil {
+		return "", err
+	}
+	args, _ := json.Marshal(map[string]string{"run_id": id})
+	if err = s.AuthorizeResource(ctx, "workflow_inspect", id, args); err != nil {
+		return "", err
+	}
+	raw, err := s.Capture(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	args, _ = json.Marshal(map[string]string{"path": filepath.ToSlash(rel)})
+	if err = s.AuthorizeResource(ctx, "write_file", filepath.ToSlash(rel), args); err != nil {
+		return "", err
+	}
+	return s.publish(ctx, rel, string(raw), "fixture_path", false)
+}
+
+// TestFile reads the fixture and uses the editor source when supplied.
+func (s Service) TestFile(ctx context.Context, path, fixturePath string, source []byte) (FixtureReport, error) {
+	raw, err := s.readSource(ctx, fixturePath, "fixture", fixture.MaxBytes)
+	if err != nil {
+		return FixtureReport{Mode: "fixture"}, err
+	}
+	return s.test(ctx, path, raw, source)
+}
+
 // Test runs in memory with a separate handler. Only the registry's named pure
 // builtins execute; all external calls require exact fixture matches.
 func (s Service) Test(ctx context.Context, path string, raw []byte) (FixtureReport, error) {
+	return s.test(ctx, path, raw, nil)
+}
+
+func (s Service) test(ctx context.Context, path string, raw, source []byte) (FixtureReport, error) {
 	report := FixtureReport{Mode: "fixture"}
 	session, err := fixture.New(raw)
 	if err != nil {
 		return report, err
 	}
 
-	source, err := s.SnapshotRecipe(ctx, path)
+	if source == nil {
+		source, err = s.SnapshotRecipe(ctx, path)
+	} else {
+		source, err = s.FreezeRecipe(ctx, source, path)
+	}
 	if err != nil {
 		return report, err
 	}
-	validation := &handler{registry: s.Registry, templates: true, scope: fixtureScope}
+	validation := &handler{registry: s.Registry, templates: true, scope: fixtureScope, authorize: s.authorizeNode}
 	definition, _, err := s.compile(ctx, source, path, validation)
 	if err != nil {
 		return report, err
@@ -84,7 +150,7 @@ func (s Service) Test(ctx context.Context, path string, raw []byte) (FixtureRepo
 		return report, runErr
 	}
 
-	err = session.Check(run.Status, report.Outputs)
+	err = session.Check(run, report.Outputs)
 	if err != nil {
 		return report, errors.Join(runErr, err)
 	}
@@ -115,17 +181,15 @@ type fixtureHandler struct {
 func (h *fixtureHandler) Validate(step workflow.Step) error { return h.validation.Validate(step) }
 
 func (h *fixtureHandler) Run(ctx context.Context, step workflow.Step) (string, error) {
+	if fixture.Pure(step.Tool) {
+		return h.validation.Run(ctx, step)
+	}
 	node, err := h.validation.registry.Node(step.Tool)
 	if err != nil {
 		return "", err
 	}
 
-	var output string
-	if fixture.Pure(step.Tool) {
-		output, err = node.Execute(ctx, step.Args)
-	} else {
-		output, err = h.session.Run(ctx, step)
-	}
+	output, err := h.session.Run(ctx, step)
 	if err != nil {
 		return output, err
 	}

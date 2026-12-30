@@ -195,6 +195,7 @@ func builtinPackages(d Dependencies) []builtinPackage {
 			// Reviewed LF and CRLF catalogs before script samples and before
 			// the guide clarified which roles can test a script.
 			previousFingerprints: []string{
+				"5dbbc3eb864f2676470680090e37d3b2b565545a0a6080738a68700d0b0c540d",
 				"37472b27050d8b201a7f1562d71142139422898d50068e693842bca011db4e09",
 				"3eb459eea50791f258e691344e0330521bbf60c1736f48a86cce7875ff13c88a",
 				"368c3c2f317d3750211511f5ced14164ddc09003e2f838cbdb17e1d807e396ae",

@@ -101,6 +101,12 @@ func (m *Model) command(action string) tea.Cmd {
 			m.cancel()
 		}
 		m.setNotice(pane.NoticeInfo, "Stopping…")
+	case "test", "capture":
+		if action == "capture" && (m.run == nil || m.run.Status != "completed") {
+			fail(fmt.Errorf("open a completed run from Run history first"))
+			return nil
+		}
+		m.fixtureForm(action)
 	case "new", "open":
 		m.recipePath(action, "")
 	case "save":
@@ -194,7 +200,7 @@ func (m *Model) command(action string) tea.Cmd {
 // workflowRequiresDraft identifies actions unavailable while inspecting a frozen run.
 func workflowRequiresDraft(action string) bool {
 	switch action {
-	case "edit", "add", "append", "test-script", "link", "connections", "delete", "recipe", "name", "inputs", "outputs", "ai", "behavior", "binding", "bind-input", "undo", "redo", "save", "run", "validate", "validate-draft":
+	case "edit", "add", "append", "test-script", "link", "connections", "delete", "recipe", "name", "inputs", "outputs", "ai", "behavior", "binding", "bind-input", "undo", "redo", "save", "run", "validate", "validate-draft", "test":
 		return true
 	default:
 		return false
@@ -234,6 +240,34 @@ func (m *Model) recipePath(action, path string) {
 			return err
 		}
 		m.queueAction(action+"-path", path)
+		return nil
+	})
+}
+
+func (m *Model) fixtureForm(action string) {
+	form := screen.Form{
+		Title:      "Test current draft with fixture",
+		Hint:       "Uses unsaved edits. Scripts and joins run locally. External calls use fixture responses.",
+		ApplyLabel: "Test",
+		Fields:     []formField{{Key: "path", Label: "Fixture path", Value: "fixture.json"}},
+		FileFields: map[string]fieldform.FilePicker{"path": {Root: m.config.WS.Root(), Extensions: []string{".json"}}},
+	}
+	if action == "capture" {
+		form.Title = "Capture fixture from " + m.run.RunID
+		form.Hint = "New file only. Recorded inputs, arguments and outputs may be sensitive."
+		form.ApplyLabel = "Capture"
+		form.FileFields = nil
+	}
+	m.openForm(form, func(v map[string]string) error {
+		path := strings.TrimSpace(v["path"])
+		if path == "" {
+			return fmt.Errorf("enter a fixture path")
+		}
+		rel, err := m.config.WS.Relative(path)
+		if err != nil {
+			return err
+		}
+		m.queueAction(action+"-fixture", rel)
 		return nil
 	})
 }

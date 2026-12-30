@@ -153,6 +153,9 @@ func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
 	if err := e.WS.MkdirAll("recipes", 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.WS.WriteFile("sample.json", []byte(`{"version":1,"calls":[],"expect":{"status":"completed"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.WS.WriteFile("recipes/report.json", []byte(recipe), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +163,7 @@ func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
 		extensionCall("enable", "enable_capability", `{"id":"native_workflows"}`),
 		extensionCall("validate", "call_capability", `{"id":"native_workflows","tool":"workflow_validate","arguments":{"recipe_path":"./recipes/report.json"}}`),
 		extensionCall("run", "call_capability", `{"id":"native_workflows","tool":"workflow_run","arguments":{"recipe_path":"./recipes/report.json"}}`),
+		extensionCall("fixture", "call_capability", `{"id":"native_workflows","tool":"workflow_test","arguments":{"recipe_path":"recipes/report.json","fixture_path":"sample.json"}}`),
 		extensionCall("sample", "call_capability", `{"id":"native_workflows","tool":"workflow_test_script","arguments":{"code":"return input","input":42}}`),
 		extensionAnswer(),
 	}}
@@ -172,8 +176,8 @@ func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
 	if _, err := a.Run(t.Context(), "Validate only"); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 4 || results[1].Failed || !strings.Contains(results[1].Output, `"valid":true`) {
-		t.Fatal("expected activation, validation and two denied calls", len(results))
+	if len(results) != 5 || results[1].Failed || !strings.Contains(results[1].Output, `"valid":true`) {
+		t.Fatal("expected activation, validation and three denied calls", len(results))
 	}
 	if !strings.Contains(results[2].Output, "workflow_run on recipes/report.json") {
 		t.Fatal(results[2].Output)

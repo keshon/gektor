@@ -119,14 +119,12 @@ values or `view:"attempts"` for retry timing and failures. `view:"steps"` return
 the unpaged metadata list. `pointer` selects within declared outputs
 or a step output before the 8 KiB value limit; `view:"full"` returns the full record.
 Use `workflow_status` to find recent jobs and run IDs, then inspect failures.
-For regression checks, `gektor workflow capture -workspace <workspace> <run-id>`
-exports fixture JSON from a completed run. Write stdout directly to a UTF-8
-fixture file, then use
-`gektor workflow test -workspace <workspace> -fixture <fixture.json> <recipe.json>`.
-This executes real isolated scripts and keyed joins against recorded external-operation responses;
-a missing or changed call fails instead of invoking a live tool. Test mode creates
-no saved run or jobs. Fixture version 1 does not model reviews or durable waits.
-Use the JSON `mode` and `passed` fields when reporting fixture results.
+For offline tests use native tools, without shell. Request `workflow_schema`
+with `{"fixture":true}` for the format. Write fixture JSON with `write_file`
+or export a completed run to a new file via `workflow_capture` with `run_id`
+and `fixture_path`. Run `workflow_test` with `recipe_path` and `fixture_path`.
+Check `passed` and `status`. Scripts and joins execute locally. Mock every
+external call with its exact resolved args. Reviews and waits are unsupported.
 Do not repeat effectful steps merely to diagnose an error. Retries require
 the operation's retry-safe contract. Optional `retry.codes` selects exact typed
 failure codes; omitted or empty codes accepts any typed operation failure.

@@ -725,6 +725,10 @@ argument and output values. Capture rejects unfinished runs, operator recovery,
 reviews and durable waits. Earlier retries need stored typed failure data;
 capture does not infer missing attempt outcomes or per-attempt outputs.
 
+Get the format and examples from `gektor workflow schema -fixture` or
+`workflow_schema` with `{"fixture":true}`. Real script and join execution
+uses normal node permissions. Mocked calls need no live authorization.
+
 A fixture is a separate version 1 JSON object, at most 4 MiB:
 
 ```json
@@ -764,5 +768,13 @@ checked against current node schemas and the expected declared outputs.
 Tests run in memory, create no saved run or jobs, and do not approve reviews or
 continue durable waits. Those controls are rejected before executing test steps.
 Fixtures can exercise child calls, maps and repeats using their scoped IDs.
+To require a particular failed invocation, add `failure` to `expect`.
+Use the scoped step ID and the final operation code. A different failure
+alone will not pass this assertion.
+
+```json
+{"expect":{"status":"failed","failure":{"step_id":"fetch","code":"http_request_failed"}}}
+```
+
 The [fixture example](../../examples/workflows/fixture-test/README.md) combines
 a recorded HTTP response with an actual isolated script.

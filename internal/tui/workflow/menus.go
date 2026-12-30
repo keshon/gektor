@@ -43,6 +43,7 @@ func (m *Model) MenuItems(menu string, applicationIdle bool) []screen.MenuItem {
 	case "execution":
 		return []screen.MenuItem{
 			{Text: "Check draft", Command: "/workflows validate-draft", Enabled: edit},
+			{Text: "Test with fixture…", Command: "/workflows test", Enabled: edit && hasSteps},
 			{Text: "Validate recipe…", Command: "/workflows validate", Enabled: edit},
 			{Text: "Run recipe…", Command: "/workflows run", Enabled: edit && hasSteps},
 			{Text: "Stop run", Command: "/workflows stop", Enabled: m.busy}, sep,
@@ -50,6 +51,7 @@ func (m *Model) MenuItems(menu string, applicationIdle bool) []screen.MenuItem {
 			{Text: "Full access", Command: "/workflows access-full", Enabled: idle},
 			sep,
 			{Text: "Run history…", Command: "/workflows runs", Enabled: idle},
+			{Text: "Capture fixture…", Command: "/workflows capture", Enabled: idle && m.run != nil && m.run.Status == "completed"},
 			{Text: "Review run…", Command: "/workflows review", Enabled: idle && m.run != nil},
 			{Text: "Return to recipe", Command: "/workflows draft", Enabled: idle && m.run != nil}, sep,
 			{Text: "Set up schedule…", Command: "/workflows schedule", Enabled: edit},

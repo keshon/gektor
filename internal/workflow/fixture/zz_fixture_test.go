@@ -28,7 +28,7 @@ func TestFixtureRequiresExactCallsAndConsumesRetryHistory(t *testing.T) {
 	if err != nil || output != `{"status_code":200}` {
 		t.Fatal(output, err)
 	}
-	err = session.Check("completed", json.RawMessage(`{"ok":true}`))
+	err = session.Check(workflow.Run{Status: "completed"}, json.RawMessage(`{"ok":true}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestFixtureRejectsMalformedOrUnusedResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = session.Check("completed", json.RawMessage(`{"ok":true}`))
+	err = session.Check(workflow.Run{Status: "completed"}, json.RawMessage(`{"ok":true}`))
 	if err == nil {
 		t.Fatal("unused responses accepted")
 	}
@@ -120,7 +120,7 @@ func TestFixtureConcurrentConsumptionAndCancellation(t *testing.T) {
 	if failures != 1 {
 		t.Fatal("concurrent responses were lost", failures)
 	}
-	err = session.Check("completed", json.RawMessage(`{"ok":true}`))
+	err = session.Check(workflow.Run{Status: "completed"}, json.RawMessage(`{"ok":true}`))
 	if err != nil {
 		t.Fatal(err)
 	}

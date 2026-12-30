@@ -106,6 +106,10 @@ func TestFixtureCLIUsesCapturedInputsAndRealScriptLogic(t *testing.T) {
 	if err != nil || decodeErr != nil || !report.Passed || report.Mode != "fixture" || string(report.Outputs) != `{"value":6}` {
 		t.Fatal(output.String(), err, decodeErr)
 	}
+	denied := append([]string{"-deny", "script_transform=*"}, args...)
+	if err := workflowFixtureTest(t.Context(), denied, io.Discard, fixtureStore, nil); err == nil || !strings.Contains(err.Error(), "blocked by policy") {
+		t.Fatalf("fixture script bypassed deny: %v", err)
+	}
 	// A changed transform must fail against the captured output, not replay it.
 	changed := strings.Replace(source, "input * 2", "input * 3", 1)
 	err = os.WriteFile(filepath.Join(directory, "recipe.json"), []byte(changed), 0600)
@@ -151,5 +155,16 @@ func TestShippedFixtureExampleRunsWithoutHTTPPermission(t *testing.T) {
 	err = workflowFixtureTest(t.Context(), []string{"-workspace", example, "-fixture", "fixture.json", "-deny", "http_request=*", "-yes", "recipe.json"}, &output, t.TempDir(), nil)
 	if err != nil || !strings.Contains(output.String(), `"passed":true`) || !strings.Contains(output.String(), `"value":6`) {
 		t.Fatal(output.String(), err)
+	}
+}
+
+func TestFixtureHelp(t *testing.T) {
+	var out bytes.Buffer
+	if err := workflowFixtureTest(t.Context(), []string{"-h"}, &out, "", nil); err != nil || !strings.Contains(out.String(), "workflow schema -fixture") {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	if err := workflowCapture(t.Context(), []string{"-h"}, &out, ""); err != nil || !strings.Contains(out.String(), "<run-id>") {
+		t.Fatal(out.String(), err)
 	}
 }

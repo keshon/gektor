@@ -23,9 +23,15 @@ type specification struct {
 	Expect  expectation                `json:"expect"`
 }
 
+type expectedFailure struct {
+	StepID string `json:"step_id"`
+	Code   string `json:"code"`
+}
+
 type expectation struct {
-	Status  string          `json:"status"`
-	Outputs json.RawMessage `json:"outputs"`
+	Failure *expectedFailure `json:"failure,omitempty"`
+	Status  string           `json:"status"`
+	Outputs json.RawMessage  `json:"outputs"`
 }
 
 type call struct {
@@ -71,6 +77,9 @@ func New(raw []byte) (*Session, error) {
 
 	if spec.Version != 1 || (spec.Expect.Status != "completed" && spec.Expect.Status != "failed") {
 		return nil, fmt.Errorf("fixture requires version 1 and expected status completed or failed")
+	}
+	if want := spec.Expect.Failure; want != nil && (spec.Expect.Status != "failed" || want.StepID == "" || want.Code == "") {
+		return nil, fmt.Errorf("expect.failure requires failed status, step_id and code")
 	}
 	if len(spec.Calls) > workflow.MaxInvocations {
 		return nil, fmt.Errorf("fixture exceeds the invocation budget")
@@ -160,7 +169,7 @@ func (s *Session) Run(ctx context.Context, step workflow.Step) (string, error) {
 
 // Check requires every supplied response to be used and compares declared outputs.
 // Numeric literals stay exact; object property order and whitespace do not matter.
-func (s *Session) Check(status string, outputs json.RawMessage) error {
+func (s *Session) Check(run workflow.Run, outputs json.RawMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, call := range s.spec.Calls {
@@ -169,8 +178,21 @@ func (s *Session) Check(status string, outputs json.RawMessage) error {
 		}
 	}
 
-	if status != s.spec.Expect.Status {
-		return fmt.Errorf("fixture expected status %s, got %s", s.spec.Expect.Status, status)
+	if run.Status != s.spec.Expect.Status {
+		return fmt.Errorf("fixture expected status %s, got %s", s.spec.Expect.Status, run.Status)
+	}
+
+	if want := s.spec.Expect.Failure; want != nil {
+		found := false
+		for _, scoped := range workflow.ScopedSteps(run) {
+			if scoped.ID == want.StepID && scoped.Result.Status == "failed" && scoped.Result.Failure != nil && scoped.Result.Failure.Code == want.Code {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("fixture expected %s to fail with %s", want.StepID, want.Code)
+		}
 	}
 
 	matches, err := sameJSON(outputs, s.spec.Expect.Outputs)
