@@ -115,15 +115,7 @@ func (s *Session) resume(ctx context.Context, history []llm.Message, note string
 	if s.cfg.WorkflowRecipe != "" {
 		return "", fmt.Errorf("workflow draft sessions do not support resume")
 	}
-	query := note
-	if strings.TrimSpace(query) == "" {
-		for i := len(history) - 1; i >= 0; i-- {
-			if history[i].Role == llm.RoleUser && history[i].Harness == "" && strings.TrimSpace(history[i].Content) != "" {
-				query = history[i].Content
-				break
-			}
-		}
-	}
+	query := agent.ResumeQuery(history, note)
 	group := &workers{}
 	a, emitter, env, err := s.build(ctx, query, group)
 	if err != nil {

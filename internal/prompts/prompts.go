@@ -132,3 +132,8 @@ func ResponsePreset(id string) (Preset, error) {
 
 	return Preset{}, fmt.Errorf("unknown prompt preset %q", id)
 }
+
+// IsResume recognizes automatic continuations in current and legacy sessions.
+func IsResume(text string) bool {
+	return text == Resume || text == "Continue the saved task." || text == "Your previous attempt at this task was interrupted before finishing. Don't assume anything about what's already done \u2014 call list_files (and read_file where needed) to check the actual current state of the workspace first, then continue and finish the task."
+}

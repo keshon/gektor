@@ -26,7 +26,7 @@ func (a *Agent) withSkillIndex(history, inputs []llm.Message) []llm.Message {
 		if input.Role != llm.RoleUser || input.Harness != "" {
 			continue
 		}
-		if input.Content == prompts.Resume {
+		if prompts.IsResume(input.Content) {
 			return history
 		}
 		index := a.cfg.SkillIndex(input.Content)
@@ -79,17 +79,34 @@ func (a *Agent) previewTools() []llm.ToolDef {
 // Identity is derived from the saved archive, so compaction cannot substitute
 // an assistant note or a tool image for the current operator request.
 func (a *Agent) requestIdentity(req *llm.ChatRequest) {
-	req.UserRequest, req.UserRequestCount, req.RunDirective = "", 0, a.cfg.Directive
-	for i, message := range a.snapshot.History {
+	req.RunDirective = a.cfg.Directive
+	req.UserRequest, req.UserRequestCount = operatorRequest(a.snapshot.History)
+}
+
+// ResumeQuery selects the operator's task for memory recall before a resumed run.
+func ResumeQuery(history []llm.Message, note string) string {
+	if strings.TrimSpace(note) != "" && !prompts.IsResume(note) {
+		return note
+	}
+	request, _ := operatorRequest(history)
+	return request
+}
+
+func operatorRequest(history []llm.Message) (string, int) {
+	var request string
+	count := 0
+	for i, message := range history {
 		// Older transcripts did not tag tool-image turns with Harness metadata.
-		if i > 0 && a.snapshot.History[i-1].Role == llm.RoleTool && len(message.Images) > 0 && message.Content == pictureNote(message.Images) {
+		if i > 0 && history[i-1].Role == llm.RoleTool && len(message.Images) > 0 && message.Content == pictureNote(message.Images) {
 			continue
 		}
-		if message.Role == llm.RoleUser && message.Harness == "" {
-			req.UserRequest = message.Content
-			req.UserRequestCount++
+		// Old sessions stored automatic continuations as ordinary user turns.
+		if message.Role == llm.RoleUser && message.Harness == "" && !prompts.IsResume(message.Content) {
+			request = message.Content
+			count++
 		}
 	}
+	return request, count
 }
 
 func (a *Agent) modelRequest(history []llm.Message) llm.ChatRequest {

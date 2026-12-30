@@ -13,6 +13,7 @@ import (
 	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/permission"
+	"github.com/keshon/gektor/internal/prompts"
 )
 
 type capabilityWrite struct{ ran *bool }
@@ -85,8 +86,18 @@ func TestRequestIdentitySurvivesCompactionAndExcludesToolImages(t *testing.T) {
 		{Role: llm.RoleUser, Content: pictureNote([]string{"old.png"}), Images: []string{"old.png"}},
 		{Role: llm.RoleUser, Content: "Review only; no downloads"},
 		{Role: llm.RoleUser, Harness: "notice", Content: "Act mode notice"},
+		{Role: llm.RoleUser, Content: prompts.Resume},
+		{Role: llm.RoleUser, Content: "Continue the saved task."},
 	})
 	req := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "initial task"}}}
+	for _, note := range []string{"", prompts.Resume, "Continue the saved task."} {
+		if got := ResumeQuery(a.snapshot.History, note); got != "Review only; no downloads" {
+			t.Fatal(got)
+		}
+	}
+	if got := ResumeQuery(a.snapshot.History, "new request"); got != "new request" {
+		t.Fatal(got)
+	}
 	a.requestIdentity(&req)
 	if req.UserRequest != "Review only; no downloads" || req.UserRequestCount != 2 || req.RunDirective != "Plan mode" {
 		t.Fatal(req)

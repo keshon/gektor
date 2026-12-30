@@ -26,6 +26,7 @@ import (
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/mcpmanager"
 	"github.com/keshon/gektor/internal/permission"
+	"github.com/keshon/gektor/internal/prompts"
 	"github.com/keshon/gektor/internal/roles"
 	"github.com/keshon/gektor/internal/spend"
 	"github.com/keshon/gektor/internal/tui/settings"
@@ -331,7 +332,7 @@ func New(ctx context.Context, cfg Config) (model *Model, err error) {
 	case len(cfg.History) > 0:
 		task := cfg.Task
 		if strings.TrimSpace(task) == "" {
-			task = "Continue the saved task."
+			task = prompts.Resume
 		}
 
 		sess, err := m.newSession(task, m.stateFile, cfg.Images)
