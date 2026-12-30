@@ -152,10 +152,11 @@ settings change was applied. They do not expose provider templates, caches or
 private reasoning. The latest request manifest is saved; full request bodies are
 not duplicated on every step.
 
-Search stays within the current saved session, or its own child archive selected
-with `delegate_call_id`. A delegate gets its own archive. Cross-session search
-is not provided. Without a saved archive, `history_read` reports that limitation;
-`inspect_context` still works during an agent tool call.
+Use `history_read` for earlier messages, including steps removed by compaction.
+Select a child archive with `delegate_call_id`. When `history_search` is available,
+it finds other saved sessions in the workspace. Open a match with `history_read`
+using its `session_id` and message number. Use `inspect_context` to check what
+the model received in the current request, even without a saved archive.
 
 ## Remembering facts and preferences
 
@@ -175,6 +176,12 @@ the Agent can refresh that entry with `memory_search` by exact ID and retry
 the update. Gektor blocks saving the failed replacement as a new entry in the
 same session. New and updated facts accept up to 600 Unicode characters.
 
-Automatic recall reflects edits and deletions on the next turn. Deleting a
-memory leaves the original conversation intact. Current instructions and
-permission rules take precedence.
+Use `memory_search` for current facts. The Agent's archive tools omit automatic
+recall and saved fact payloads. Editing or deleting a fact leaves the original
+conversation intact, including any mentions in ordinary messages.
+
+A successful edit takes effect in the next model request. Changes from another
+session take effect on the next turn. When an earlier memory changes, a local
+server may need to process the prompt again from that point. Saving identical
+text in the same scope keeps the revision and timestamp. Current instructions
+and permission rules take precedence.

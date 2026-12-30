@@ -135,6 +135,12 @@ func prefillText(p llm.Progress, st styles, width int) string {
 	} else if total > 0 {
 		filled = int(float64(processed) * float64(width) / float64(total))
 	}
+	if p.Detail != "" {
+		detail := label + screen.Separator() + p.Detail
+		if lipgloss.Width(detail) <= width {
+			label = detail
+		}
+	}
 	bar := lipgloss.NewStyle().Foreground(lipgloss.Color(themeColor(colorMode))).Render(strings.Repeat("━", filled)) + st.Dim.Render(strings.Repeat("─", width-filled))
 	return st.Dim.Render(cellLine(label, width)) + "\n" + bar
 }

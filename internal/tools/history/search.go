@@ -17,7 +17,10 @@ import (
 	"github.com/keshon/gektor/internal/conversation"
 )
 
-type Search struct{ Root, Workspace, CurrentPath string }
+type Search struct {
+	Root, Workspace, CurrentPath string
+	forModel                     bool
+}
 
 func (Search) Name() string         { return "history_search" }
 func (Search) Mode() agent.ToolMode { return agent.Concurrent }
@@ -52,6 +55,8 @@ func (t Search) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Interactive Find searches the original archive. Only tool replies enter model context.
+	t.forModel = true
 	result, err := t.Find(ctx, in)
 	if err != nil {
 		return "", err
@@ -124,6 +129,9 @@ func (t Search) search(ctx context.Context, query string, all bool, session stri
 		offset := 1
 		if id == session {
 			offset = min(start, len(snapshot.History)+1)
+		}
+		if t.forModel {
+			agent.MemoryRecall{}.Project(snapshot.History)
 		}
 		rows, next, searchErr := conversation.SearchHistory(snapshot, query, offset, maxMatches-len(out.Matches))
 		if searchErr != nil {

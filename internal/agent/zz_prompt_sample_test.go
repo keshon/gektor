@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/conversation"
@@ -75,5 +77,40 @@ func TestPromptPrefixSeparatesSchemaChangesFromAppendedMessages(t *testing.T) {
 	diff = comparePrompt(&before, samplePrompt(req))
 	if diff.FirstChangedMessage != 2 {
 		t.Fatalf("edit diff = %+v", diff)
+	}
+}
+
+func TestMemoryProjectionPreservesVerifiedPrefixAndArchive(t *testing.T) {
+	for _, name := range []string{"memory_search", "memory_save", "memory_update"} {
+		t.Run(name, func(t *testing.T) {
+			fact := `{"id":"a","text":"old label","revision":1}`
+			result := fact
+			args := `{"text":"old label"}`
+			if name == "memory_search" {
+				args = `{"query":"label"}`
+				result = `{"entries":[` + fact + `,{"id":"b","text":"other","revision":1}]}`
+			}
+			history := []llm.Message{
+				{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{Name: name, ID: "c", Arguments: json.RawMessage(args)}}},
+				{Role: llm.RoleTool, ToolCallID: "c", Content: result, ToolFailed: new(bool)},
+			}
+			cfg := Config{Tools: NewRegistry(), RecalledMemory: MemoryRecall{Revisions: map[string]int64{"a": 1, "b": 1}}}
+			a := New(cfg)
+			before := samplePrompt(llm.ChatRequest{Messages: history, Tools: cfg.Tools.Defs()})
+			if diff := comparePrompt(&before, samplePrompt(a.modelRequest(history))); diff.FirstChangedMessage != 0 || diff.ToolsChanged {
+				t.Fatal("verified prefix changed")
+			}
+			a.cfg.RecalledMemory.observe("memory_update", `{"id":"a","text":"new label","revision":2}`)
+			for _, reader := range []*Agent{a, New(Config{Tools: NewRegistry()})} {
+				req := reader.modelRequest(history)
+				diff := comparePrompt(&before, samplePrompt(req))
+				if !memoryPrefixChange(diff, req.Messages) || strings.Contains(string(req.Messages[0].ToolCalls[0].Arguments), "old label") || req.Messages[1].Content != omittedMemory || req.Messages[1].ToolCallID != "c" {
+					t.Fatalf("stale projection: %+v", req.Messages)
+				}
+			}
+			if string(history[0].ToolCalls[0].Arguments) != args || history[1].Content != result || cfg.RecalledMemory.Revisions["a"] != 1 {
+				t.Fatal("changed original archive or caller snapshot")
+			}
+		})
 	}
 }

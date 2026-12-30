@@ -73,6 +73,7 @@ func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if v, ok := agent.InspectionFrom(ctx); ok && current && in.DelegateCallID == "" {
 		s.History = s.History[:min(len(s.History), v.Request.ArchiveMessages)]
 	}
+	agent.MemoryRecall{}.Project(s.History)
 	if in.Start == 0 {
 		in.Start = 1
 	}

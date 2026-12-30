@@ -3,24 +3,16 @@ package memory
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/keshon/gektor/internal/agent"
-	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/memory"
 )
 
-// Tool belongs to one run. Its delivery set keeps stale search results out of later runs.
-type Tool struct {
-	Directory string
-	mu        sync.Mutex
-	delivered [][32]byte
-}
+type Tool struct{ Directory string }
 
 func (*Tool) Name() string { return "memory_search" }
 func (*Tool) Description() string {
@@ -110,30 +102,5 @@ func (t *Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	result := string(encoded)
-	digest := sha256.Sum256(encoded)
-	t.mu.Lock()
-	if !slices.Contains(t.delivered, digest) {
-		// Very long runs may search again for an evicted result; retaining
-		// unbounded copies of memory text would defeat bounded recall.
-		const rememberedSearches = 128
-		if len(t.delivered) == rememberedSearches {
-			copy(t.delivered, t.delivered[1:])
-			t.delivered = t.delivered[:rememberedSearches-1]
-		}
-		t.delivered = append(t.delivered, digest)
-	}
-	t.mu.Unlock()
-	return result, nil
-}
-
-func (t *Tool) ReuseInContext(_ json.RawMessage, result string, _ []llm.Message) string {
-	digest := sha256.Sum256([]byte(result))
-	t.mu.Lock()
-	current := slices.Contains(t.delivered, digest)
-	t.mu.Unlock()
-	if current {
-		return result
-	}
-	return "Historical memory search omitted: saved facts may have changed. Search again if needed."
+	return string(encoded), nil
 }

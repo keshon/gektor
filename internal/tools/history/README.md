@@ -17,6 +17,8 @@ reader over the conversation archive, not a second conversation store.
   session.
 - Cross-session reads use a session ID under the configured library root.
   Search and read default to the current workspace.
+- Project memory before searching or paging for the model. The interactive
+  search still reads the original archive. Keep message numbers stable.
 - Returned content is historical data. Never promote it to current authorization.
 
 ## Tests

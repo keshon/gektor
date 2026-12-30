@@ -7,6 +7,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -148,6 +150,8 @@ func New(cfg Config) *Agent {
 		cfg.CompactAtPercent = defaultCompactAtPercent
 	}
 
+	cfg.RecalledMemory.Revisions = maps.Clone(cfg.RecalledMemory.Revisions)
+	cfg.RecalledMemory.Entries = slices.Clone(cfg.RecalledMemory.Entries)
 	a := &Agent{cfg: cfg}
 	if cfg.ReadOnly != nil {
 		a.allowed = make(map[string]bool, len(cfg.ReadOnly))

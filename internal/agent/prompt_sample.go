@@ -59,3 +59,19 @@ func comparePrompt(previous *conversation.PromptSample, current conversation.Pro
 	}
 	return diff
 }
+
+func memoryPrefixChange(diff llm.PromptPrefix, messages []llm.Message) bool {
+	if diff.SystemChanged || diff.ToolsChanged || diff.FirstChangedMessage < 1 || diff.FirstChangedMessage > len(messages) {
+		return false
+	}
+	msg := messages[diff.FirstChangedMessage-1]
+	if msg.Runtime == llm.RuntimeRecalledMemory || msg.Role == llm.RoleTool && msg.Content == omittedMemory {
+		return true
+	}
+	for _, call := range msg.ToolCalls {
+		if memoryTool(call.Name) && string(call.Arguments) == "{}" {
+			return true
+		}
+	}
+	return false
+}

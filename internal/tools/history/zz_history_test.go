@@ -61,3 +61,39 @@ func TestReadHistorySelectsOnlyOwnDelegateArchive(t *testing.T) {
 		t.Fatal("read another parent's child")
 	}
 }
+
+func TestCompactedArchiveKeepsEvidenceButOmitsMemory(t *testing.T) {
+	root, ws := t.TempDir(), t.TempDir()
+	path := filepath.Join(root, "saved", conversation.SnapshotFile)
+	messages := []llm.Message{
+		{Role: llm.RoleSystem, Content: "system"}, {Role: llm.RoleUser, Content: "task"},
+		{Role: llm.RoleUser, Runtime: llm.RuntimeRecalledMemory, Content: "obsolete"},
+		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c", Name: "memory_save", Arguments: json.RawMessage(`{"text":"obsolete"}`)}}},
+		{Role: llm.RoleTool, ToolCallID: "c", Content: `{"id":"a","text":"obsolete","revision":1}`},
+		{Role: llm.RoleTool, ToolCallID: "probe", Content: "report verified"},
+		{Role: llm.RoleAssistant, Content: "done"},
+	}
+	s := conversation.New(messages)
+	s.Workspace = ws
+	s.Compact([]llm.Message{messages[0], messages[1], {Role: llm.RoleUser, Content: "summary"}, messages[6]})
+	if err := s.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	out, err := (Tool{Path: path}).Run(t.Context(), json.RawMessage(`{"start":3}`))
+	if err != nil || strings.Contains(out, "obsolete") || !strings.Contains(out, "report verified") || !strings.Contains(out, `"id":6`) || !strings.Contains(out, `"compacted":true`) {
+		t.Fatal(out, err)
+	}
+	search := Search{Root: root, Workspace: ws, CurrentPath: filepath.Join(root, "current", conversation.SnapshotFile)}
+	page, err := search.Run(t.Context(), json.RawMessage(`{"query":"obsolete"}`))
+	if err != nil || !strings.Contains(page, `"matches":[]`) {
+		t.Fatal(page, err)
+	}
+	matches, err := search.Find(t.Context(), Query{Query: "obsolete"})
+	if err != nil || len(matches.Matches) != 3 {
+		t.Fatal(matches, err)
+	}
+	saved, err := conversation.Load(path)
+	if err != nil || !strings.Contains(saved.History[4].Content, "obsolete") {
+		t.Fatal("lost original evidence", err)
+	}
+}

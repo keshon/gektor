@@ -45,6 +45,7 @@ func TestPrefillSeparatesCacheFromNewWork(t *testing.T) {
 		want   string
 		filled int
 	}{
+		{"memory", llm.Progress{PromptTokens: 1000, ProcessedTokens: 800, CachedTokens: 600, CacheKnown: true, Detail: "Memory changed"}, "Memory changed", 40},
 		{"partial", llm.Progress{PromptTokens: 1000, ProcessedTokens: 800, CachedTokens: 600, CacheKnown: true}, "Cached 600 · Processing 200/400", 40},
 		{"zero", llm.Progress{PromptTokens: 1000, ProcessedTokens: 800, CacheKnown: true}, "Cached 0 · Processing 800/1000", 64},
 		{"unknown", llm.Progress{PromptTokens: 1000, ProcessedTokens: 800}, "Cached unknown · Prompt 800/1000", 64},

@@ -380,6 +380,9 @@ func (a *Agent) recordToolBatch(ctx context.Context, st *runState, batch *toolBa
 			}
 		}
 
+		if entry.executed && !entry.withheld && entry.err == nil && memoryTool(call.Name) {
+			a.cfg.RecalledMemory.observe(call.Name, entry.content)
+		}
 		content := entry.content
 		if entry.err != nil {
 			if strings.TrimSpace(content) != "" {

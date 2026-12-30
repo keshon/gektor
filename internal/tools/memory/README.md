@@ -9,7 +9,8 @@ direct the model to refresh that ID. A run tracks rejected replacements in
 memory, and the session archive preserves the duplicate-save guard on reopen.
 
 Search results are context. Current instructions and permission rules still apply.
-Older search results are omitted from later model requests so they cannot bring
-back a deleted or edited fact.
+The Agent checks the revisions of saved facts before replaying a search page.
+An unchanged page can stay in the prompt prefix. It describes the earlier search.
+Run a new search to discover additional matches.
 
 Run `go test ./internal/tools/memory` for tool tests.

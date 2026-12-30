@@ -45,12 +45,9 @@ func (a *Agent) withSkillIndex(history, inputs []llm.Message) []llm.Message {
 // Copies keep the archive and resume state unchanged.
 func (a *Agent) reuseContext(history []llm.Message) []llm.Message {
 	out := append([]llm.Message(nil), history...)
+	a.cfg.RecalledMemory.Project(out)
 	calls := map[string]llm.ToolCall{}
 	for i, msg := range out {
-		if msg.Runtime == llm.RuntimeRecalledMemory {
-			out[i].Content = a.recalledMemoryText(msg)
-			continue
-		}
 		if msg.Role == llm.RoleAssistant {
 			for _, call := range msg.ToolCalls {
 				calls[call.ID] = call

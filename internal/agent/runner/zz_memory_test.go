@@ -365,6 +365,23 @@ func TestMemoryPersistsRefreshesAndSharesAcrossSessions(t *testing.T) {
 		t.Fatal("new project lost applicable memory")
 	}
 
+	stableClient := &memoryClient{}
+	env.Client = stableClient
+	stable, err := New(Config{Env: env, StateFile: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = stable.Resume(t.Context(), saved.Context(), "Keep going"); err != nil {
+		t.Fatal(err)
+	}
+	projected := stableClient.requests[0].Messages
+	if len(projected) < len(first.Messages) || !reflect.DeepEqual(first.Messages, projected[:len(first.Messages)]) {
+		t.Fatal("unchanged search broke the resumed prefix")
+	}
+	saved, err = conversation.Load(state)
+	if err != nil {
+		t.Fatal(err)
+	}
 	updated, err := store.Update(t.Context(), env.WS.Root(), project.ID, project.Revision, memory.Input{Scope: memory.User, Text: "Project Alpha uses bun."})
 	if err != nil {
 		t.Fatal(err)

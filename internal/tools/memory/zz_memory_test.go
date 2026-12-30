@@ -112,13 +112,6 @@ func TestSearchPagesAndPreservesWholeEntries(t *testing.T) {
 	if err != nil || !strings.Contains(filtered, "visible global fact") || strings.Contains(filtered, "unrelated project") {
 		t.Fatal(filtered, err)
 	}
-	if tool.ReuseInContext(nil, result, nil) != result {
-		t.Fatal("current delivery hidden")
-	}
-	next := &Tool{Directory: directory}
-	if strings.Contains(next.ReuseInContext(nil, result, nil), "visible global fact") {
-		t.Fatal("historical result leaked to next run")
-	}
 }
 
 func TestSearchAbsentStoreAndCancellationDoNotCreateStorage(t *testing.T) {

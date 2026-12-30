@@ -447,6 +447,9 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest, turnStart bool) (
 			p.Transport = transport
 		}
 		p.Request, p.Attempt = a.requests, attempt
+		if p.Phase == "prefill" && p.Detail == "" && memoryPrefixChange(prefix, req.Messages) {
+			p.Detail = "Memory changed"
+		}
 		if a.cfg.OnProgress != nil {
 			a.cfg.OnProgress(p)
 		}
