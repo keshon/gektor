@@ -33,11 +33,7 @@ func TestDraftValidatesCallsWithoutLoadingChild(t *testing.T) {
 		{"retry", `{"version":4,"name":"Bad","steps":[{"id":"call","tool":"workflow_call","args":{"recipe_path":"child.json"},"retry":{"max_attempts":1}}]}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var d workflow.Definition
-			if err := json.Unmarshal([]byte(tc.source), &d); err != nil {
-				t.Fatal(err)
-			}
-			if err := svc.ValidateDraft(d); (err == nil) != tc.valid {
+			if _, err := svc.ValidateDraft([]byte(tc.source)); (err == nil) != tc.valid {
 				t.Fatalf("draft validation: %v", err)
 			}
 		})

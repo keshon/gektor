@@ -40,6 +40,7 @@ func TestRunRejectsMalformedArgumentsBeforeAuthorization(t *testing.T) {
 	for _, args := range []string{
 		`{}`,
 		`{"recipe_path":""}`,
+		`{"recipe_path":"recipe.json","draft":true}`,
 		`{"recipe_path":"recipe.json","unknown":true}`,
 		`{"recipe_path":"recipe.json","inputs":null}`,
 		`{"recipe_path":"recipe.json"} {}`,

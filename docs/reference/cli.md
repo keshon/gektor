@@ -54,6 +54,11 @@ it cannot be combined with an opening task, resume, fork or RPC service.
 `workflow validate` and `workflow run` operate without a model backend. They
 print a JSON result to stdout, diagnostics and permission prompts to stderr,
 and exit nonzero on failure. A failed run can still print its saved record path.
+Use `workflow validate -draft recipe.json` to check only the root schema,
+graph, references and literal JavaScript. The result has `"scope":"draft"`.
+The `-draft` flag skips child files and connection lookup. It excludes `-inputs`.
+Run ordinary validation with real inputs before deployment.
+
 When the validation service returns an error, `workflow validate` also prints
 `{"valid":false,"recipe_path":"...","diagnostics":[...]}` to stdout. Each diagnostic
 has a `message` and, when known, `recipe_path`, `step_id` and `pointer`.
@@ -513,8 +518,9 @@ before its run can report success. Verification revalidates the current file
 with the same input arguments, so a later edit cannot reuse stale validation.
 
 A save alone checks only the definition's structure. Validation does not establish
-image compatibility or execute any operation. A draft needing unknown input
-values remains available on disk but cannot pass verification yet.
+image compatibility or execute any operation. When inputs or profiles are unavailable, the author can explicitly verify
+the root draft with `workflow_validate` and `"draft":true`. The verification
+report states that runtime checks are pending.
 
 Run `gektor workflow validate [flags] recipe.json` and
 `gektor workflow run [flags] recipe.json` to execute without an agent session. Only `model_generate` constructs a model client.

@@ -142,6 +142,8 @@ func (m *Model) command(action string) tea.Cmd {
 	case "run-json", "validate-json":
 		base := strings.TrimSuffix(action, "-json")
 		m.inputForm(workflowInvocation{Action: base, Draft: m.editor.Source(), Mode: "JSON"})
+	case "validate-draft":
+		return m.action(workflowAction{action: action})
 	case "validate", "run":
 		m.runInputs(action)
 	case "runs":
@@ -192,7 +194,7 @@ func (m *Model) command(action string) tea.Cmd {
 // workflowRequiresDraft identifies actions unavailable while inspecting a frozen run.
 func workflowRequiresDraft(action string) bool {
 	switch action {
-	case "edit", "add", "append", "test-script", "link", "connections", "delete", "recipe", "name", "inputs", "outputs", "ai", "behavior", "binding", "bind-input", "undo", "redo", "save", "run", "validate":
+	case "edit", "add", "append", "test-script", "link", "connections", "delete", "recipe", "name", "inputs", "outputs", "ai", "behavior", "binding", "bind-input", "undo", "redo", "save", "run", "validate", "validate-draft":
 		return true
 	default:
 		return false

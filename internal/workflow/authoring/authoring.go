@@ -97,14 +97,3 @@ func Propose(ctx context.Context, client llm.Client, in Request) (Proposal, erro
 
 	return Proposal{Source: envelope.Recipe, Note: envelope.Note}, nil
 }
-
-// Validate checks the draft shape without requiring runtime inputs or executing nodes.
-func Validate(source []byte, schema json.RawMessage) (workflow.Definition, error) {
-	err := workflow.ValidateJSON(source, schema)
-	if err != nil {
-		return workflow.Definition{}, err
-	}
-	var definition workflow.Definition
-	err = json.Unmarshal(source, &definition)
-	return definition, err
-}

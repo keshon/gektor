@@ -95,6 +95,11 @@ same check through `workflow_test_script` in `native_workflows`.
 
 ### Keep a task limited to authoring
 
+Without runtime inputs or profiles, choose **Execution > Check draft**,
+run `gektor workflow validate -draft recipe.json` or ask the agent to use
+`workflow_validate` with `"draft":true`. This checks the root graph only.
+Use **Validate recipe** (`V`) to check bindings and child recipes.
+
 Use `gektor workflow draft` to create and validate a recipe with the
 dedicated author role. For an ordinary Agent session, the following rules
 block direct recipe runs and schedule changes through the workflow tools.

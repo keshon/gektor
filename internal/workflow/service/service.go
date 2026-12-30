@@ -59,6 +59,19 @@ func (s Service) authorizeStoredRun(ctx context.Context, path string) error {
 	return s.AuthorizeResource(ctx, "workflow_run", target, args)
 }
 
+// ValidateSavedDraft reads only the selected source. Child files and runtime
+// bindings are checked by normal validation before execution.
+func (s Service) ValidateSavedDraft(ctx context.Context, path string) (Result, error) {
+	source, err := s.Snapshot(ctx, path)
+	if err != nil {
+		return Result{}, err
+	}
+	if _, err = s.ValidateDraft(source); err != nil {
+		return Result{}, &workflow.RecipeError{Path: filepath.ToSlash(path), Err: err}
+	}
+	return Result{Valid: true, RecipePath: path, Scope: "draft", RecipeSHA256: fmt.Sprintf("%x", sha256.Sum256(source))}, nil
+}
+
 // Run loads an authorized recipe and runs or validates it with typed inputs.
 func (t Service) Run(ctx context.Context, path string, inputs map[string]json.RawMessage) (Result, error) {
 	if path == "" {

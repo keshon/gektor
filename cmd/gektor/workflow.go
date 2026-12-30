@@ -202,7 +202,7 @@ func workflowDraftOptions(args []string) (launchOptions, error) {
 
 type workflowOptions struct {
 	workspace, recipe, inputs, allow, deny string
-	validateOnly, yes                      bool
+	validateOnly, draft, yes               bool
 	timeout                                time.Duration
 	storeDir                               string
 }
@@ -216,6 +216,9 @@ func parseWorkflowOptions(args []string, note io.Writer) (workflowOptions, error
 	flags := flag.NewFlagSet("gektor workflow "+args[0], flag.ContinueOnError)
 	flags.SetOutput(note)
 	flags.StringVar(&o.workspace, "workspace", ".", "workspace containing recipe and input files")
+	if o.validateOnly {
+		flags.BoolVar(&o.draft, "draft", false, "check root recipe without inputs, child files or connections")
+	}
 	flags.StringVar(&o.inputs, "inputs", "", "workspace-relative JSON object file containing typed inputs")
 	flags.StringVar(&o.allow, "allow", "", "additional tool=pattern permission rules")
 	flags.StringVar(&o.deny, "deny", "", "denied tool=pattern permission rules")
@@ -223,6 +226,9 @@ func parseWorkflowOptions(args []string, note io.Writer) (workflowOptions, error
 	flags.DurationVar(&o.timeout, "run-timeout", 5*time.Minute, "execution deadline; 0 disables, cancellation is cooperative")
 	if err := flags.Parse(args[1:]); err != nil {
 		return o, err
+	}
+	if o.draft && o.inputs != "" {
+		return o, fmt.Errorf("-draft cannot be combined with -inputs")
 	}
 	if flags.NArg() != 1 || flags.Arg(0) == "" {
 		return o, fmt.Errorf("%s", workflowUsage)
@@ -299,7 +305,8 @@ func executeWorkflow(ctx context.Context, o workflowOptions, out io.Writer, gate
 	args, err := json.Marshal(struct {
 		Path   string                     `json:"recipe_path"`
 		Inputs map[string]json.RawMessage `json:"inputs,omitempty"`
-	}{o.recipe, values})
+		Draft  bool                       `json:"draft,omitempty"`
+	}{o.recipe, values, o.draft})
 	if err != nil {
 		return err
 	}
@@ -315,7 +322,13 @@ func executeWorkflow(ctx context.Context, o workflowOptions, out io.Writer, gate
 	if err := authorize(operation, args); err != nil {
 		return err
 	}
-	result, runErr := t.Run(ctx, o.recipe, values)
+	var result service.Result
+	var runErr error
+	if o.draft {
+		result, runErr = t.ValidateSavedDraft(ctx, o.recipe)
+	} else {
+		result, runErr = t.Run(ctx, o.recipe, values)
+	}
 	if o.validateOnly && runErr != nil {
 		report := struct {
 			Valid       bool                      `json:"valid"`

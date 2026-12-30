@@ -491,3 +491,50 @@ func TestRecipePermissionPath(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowCLIValidateDraft(t *testing.T) {
+	for _, args := range [][]string{{"run", "-draft", "r.json"}, {"validate", "-draft", "-inputs", "in.json", "r.json"}} {
+		if _, err := parseWorkflowOptions(args, io.Discard); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	dir := t.TempDir()
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("HOME", dir)
+	source := `{"version":4,"name":"Offline","inputs":{"revision":{"type":"string","required":true}},"steps":[{"id":"backup","tool":"ssh_exec","args":{"connection":"vps-demo","connection_revision":{"$input":"revision"},"command":"backup"}}]}`
+	if err := os.WriteFile(filepath.Join(dir, "r.json"), []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "in.json"), []byte(`{"revision":"`+strings.Repeat("a", 64)+`"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		want  string
+	}{
+		{"runtime", []string{"-inputs", "in.json"}, "SSH profiles unavailable"},
+		{"draft", []string{"-draft"}, ""},
+		{"read denied", []string{"-draft", "-deny", "read_file=r.json"}, "blocked by policy"},
+		{"validate denied", []string{"-draft", "-deny", "workflow_validate=r.json"}, "blocked by policy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"validate", "-workspace", dir}, tc.flags...)
+			o, err := parseWorkflowOptions(append(args, "r.json"), io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			err = executeWorkflow(t.Context(), o, &out, nil)
+			if tc.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("expected %s, got %v", tc.want, err)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(out.String(), `"scope":"draft`) {
+				t.Fatal(out.String(), err)
+			}
+		})
+	}
+}

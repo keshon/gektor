@@ -27,8 +27,9 @@ import (
 
 type authorValidation struct {
 	*workflow.Tool
-	save *workflow.Save
-	args json.RawMessage
+	save  *workflow.Save
+	args  json.RawMessage
+	draft bool
 }
 
 func (*authorValidation) Mode() agent.ToolMode { return agent.Exclusive }
@@ -36,11 +37,13 @@ func (v *authorValidation) Run(ctx context.Context, args json.RawMessage) (strin
 	out, err := v.Tool.Run(ctx, args)
 	if err == nil {
 		var in struct {
-			Path string `json:"recipe_path"`
+			Path  string `json:"recipe_path"`
+			Draft bool   `json:"draft"`
 		}
 		if json.Unmarshal(args, &in) == nil {
 			path, e := v.WS.Relative(in.Path)
 			if e == nil && path == v.save.Path {
+				v.draft = in.Draft
 				v.args = append(json.RawMessage(nil), args...)
 			}
 		}
@@ -115,6 +118,9 @@ func (v *authorValidation) verifySaved(ctx context.Context) (string, error) {
 	}
 	if _, err := v.Tool.Run(ctx, v.args); err != nil {
 		return "saved recipe: " + filepath.ToSlash(v.save.Path), fmt.Errorf("saved workflow no longer validates: %w", err)
+	}
+	if v.draft {
+		return "validated saved draft (runtime not checked): " + filepath.ToSlash(v.save.Path), nil
 	}
 	return "validated saved recipe: " + filepath.ToSlash(v.save.Path), nil
 }

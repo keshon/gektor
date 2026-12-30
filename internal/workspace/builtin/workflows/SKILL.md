@@ -5,20 +5,15 @@ description: Built-in guide included by native_workflows activation; no separate
 
 # GEKTOR workflows
 
-In normal Agent mode, enable `native_workflows` once. Its response identifies the
-available Agent tools; invoke `workflow_schema` directly for workflow node contracts.
-When the task or a previous lookup supplies operation names, pass those names in
-`operations: [names]` to receive the recipe format, selected contracts and examples.
-If names are uncertain, `workflow_schema {}` lists the catalog first.
-`all_operations: true` exports every contract and may require paging; use it when
-the task needs the complete catalog. Do not combine these selectors with each
-other or with `record_kind`. Do not repeat capability searches or `inspect_context`
-merely to find these same tools once they are available. `system_info group=tools`
-checks external programs on PATH, such as a program required by a command step.
-Draft-only roles use their available schema tool or supplied contracts instead.
-The operation contracts
-describe inputs, outputs, execution effects, concurrency and retry safety. Use those contracts;
-do not search for an external runtime. `script_transform` runs JavaScript in a
+In Agent mode, enable `native_workflows` once. Use the returned tools directly.
+For known nodes, call `workflow_schema` with `operations: [names]` for the recipe
+format, contracts and examples. Otherwise `workflow_schema {}` lists the catalog.
+Use `all_operations: true` only for all contracts (may require paging).
+These selectors and `record_kind` are mutually exclusive. Skip repeated capability
+searches and `inspect_context`. Use `system_info group=tools` for programs on PATH.
+Draft roles use the available schema tool or supplied contracts.
+Contracts cover inputs, outputs, effects, concurrency and retry safety.
+`script_transform` runs JavaScript in a
 bundled interpreter, with JSON `input` and a JSON return value. It has no file,
 network, environment or module access. Python and Node.js are not needed.
 `args.input` becomes JavaScript `input` directly. If it references an array,
@@ -104,11 +99,12 @@ they are not ordinary workspace files.
 That reader returns an object; select `/text` for its content, including in recipe outputs.
 
 For recipe tasks, inspect project sources when the recipe depends on them, then
-save the recipe and call `workflow_validate` with required input values. A
-successful save and validation establish a structural author-only handoff.
-Additional file reads, Git checks or worker-status queries should resolve a
-specific uncertainty, investigate a failed tool result or satisfy a user-required
-check. Preserve requested verification and error recovery. Produce outputs through
+save the recipe and call `workflow_validate` with required input values.
+When inputs or connection profiles are unavailable, use `workflow_validate`
+with `{"recipe_path":"recipe.json","draft":true}` and report that runtime
+validation is pending. This checks only the root recipe.
+Read more files, Git or worker status only to resolve uncertainty, investigate
+failures or complete requested checks. Produce outputs through
 `workflow_run`; do not perform the same writes directly first. Manual runs
 need no worker service.
 Validation checks structure, types and references; it does not prove the recipe

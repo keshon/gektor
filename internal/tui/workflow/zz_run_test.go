@@ -425,3 +425,24 @@ func TestRecipePermissionPath(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkflowOfflineDraft(t *testing.T) {
+	m := workflowTestModel(t)
+	w := m.workflows
+	raw := `{"version":4,"name":"Offline","inputs":{"revision":{"type":"string","required":true}},"steps":[{"id":"backup","tool":"ssh_exec","args":{"connection":"vps-demo","connection_revision":{"$input":"revision"},"command":"backup"}}]}`
+	w.acceptProposal(workflowProposal{before: w.editor.Source(), source: raw})
+	if len(m.chrome.DialogSnapshot(m.chrome.DialogID()).Actions) == 0 {
+		t.Fatal("valid draft rejected")
+	}
+	if err := w.applyProposal(); err != nil {
+		t.Fatal(err)
+	}
+	cmd := w.command("validate-draft")
+	if cmd == nil {
+		t.Fatal("draft check unavailable")
+	}
+	result := cmd().(workflowResult)
+	if result.err != nil || result.validation.editor != nil || !strings.Contains(result.text, "Draft") {
+		t.Fatal(result)
+	}
+}

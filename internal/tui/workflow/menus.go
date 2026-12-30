@@ -42,6 +42,7 @@ func (m *Model) MenuItems(menu string, applicationIdle bool) []screen.MenuItem {
 		}
 	case "execution":
 		return []screen.MenuItem{
+			{Text: "Check draft", Command: "/workflows validate-draft", Enabled: edit},
 			{Text: "Validate recipe…", Command: "/workflows validate", Enabled: edit},
 			{Text: "Run recipe…", Command: "/workflows run", Enabled: edit && hasSteps},
 			{Text: "Stop run", Command: "/workflows stop", Enabled: m.busy}, sep,

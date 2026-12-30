@@ -94,7 +94,7 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 	case "inspect-run":
 		m.runID = a.value
 		return m.poll(a.value, false)
-	case "test-script", "open-path", "save-path", "replace-path", "validate-inputs", "run-inputs", "review-approve", "review-reject":
+	case "validate-draft", "test-script", "open-path", "save-path", "replace-path", "validate-inputs", "run-inputs", "review-approve", "review-reject":
 	default:
 		return m.command(a.action)
 	}
@@ -162,6 +162,14 @@ func (m *Model) action(a workflowAction) tea.Cmd {
 			case "replace-path":
 				result.text, err = s.Save(ctx, a.value, []byte(source))
 				result.path = a.value
+			case "validate-draft":
+				err = s.AuthorizeResource(ctx, "workflow_validate", filepath.ToSlash(path), json.RawMessage(source))
+				if err == nil {
+					_, err = s.ValidateDraft([]byte(source))
+				}
+				if err == nil {
+					result.text = "Draft valid. Inputs, child files and connections were not checked."
+				}
 			case "run-inputs", "validate-inputs":
 				s.ValidateOnly = a.action == "validate-inputs"
 				var inputs map[string]json.RawMessage
@@ -287,7 +295,7 @@ func (m *Model) acceptResult(r workflowResult) tea.Cmd {
 			rows = append(rows, "Run: "+r.outcome.RunID+screen.Separator()+r.outcome.Status)
 		}
 		title := "Workflow failed"
-		if r.action == "validate-inputs" {
+		if r.action == "validate-inputs" || r.action == "validate-draft" {
 			title = "Recipe validation failed"
 		}
 		m.dialogs.PresentDialog(screen.Dialog{Title: title, Lines: rows})

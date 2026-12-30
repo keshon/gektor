@@ -205,11 +205,7 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 	stack[path] = true
 	defer delete(stack, path)
 
-	err = workflow.ValidateJSON(raw, c.service.DefinitionSchema())
-	if err != nil {
-		return d, err
-	}
-	err = json.Unmarshal(raw, &d)
+	d, err = c.service.decodeDefinition(raw)
 	if err != nil {
 		return d, err
 	}
@@ -270,15 +266,32 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 	return d, err
 }
 
-// ValidateDraft checks the proposed graph before permissions, runtime inputs
-// or child files are available. Never resolve resources on behalf of a proposal.
-func (s Service) ValidateDraft(d workflow.Definition) error {
-	d, err := withOutputs(d)
+func (s Service) decodeDefinition(source []byte) (workflow.Definition, error) {
+	var d workflow.Definition
+	if len(source) > 64<<10 {
+		return d, fmt.Errorf("recipe exceeds 64 KiB")
+	}
+	if err := workflow.ValidateJSON(source, s.DefinitionSchema()); err != nil {
+		return d, err
+	}
+	if err := json.Unmarshal(source, &d); err != nil {
+		return d, err
+	}
+	return d, nil
+}
+
+// ValidateDraft checks the root graph without resolving inputs, connections or child files.
+func (s Service) ValidateDraft(source []byte) (workflow.Definition, error) {
+	d, err := s.decodeDefinition(source)
 	if err != nil {
-		return err
+		return d, err
+	}
+	graph, err := withOutputs(d)
+	if err != nil {
+		return d, err
 	}
 	h := &handler{registry: s.Registry, templates: true, draft: true}
-	return recipe.ValidateTemplate(d, h)
+	return d, recipe.ValidateTemplate(graph, h)
 }
 
 func withOutputs(d workflow.Definition) (workflow.Definition, error) {

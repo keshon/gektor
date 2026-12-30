@@ -106,13 +106,16 @@ func TestDraftValidationUsesRegisteredRecipeSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema := (service.Service{Registry: registry}).DefinitionSchema()
+	svc := service.Service{Registry: registry}
 	source := []byte(`{"version":4,"name":"Review","steps":[{"id":"transform","tool":"script_transform","args":{"input":1,"code":"return input"}}]}`)
-	definition, err := Validate(source, schema)
+	definition, err := svc.ValidateDraft(source)
+	if _, err := svc.ValidateDraft([]byte(strings.Replace(string(source), "return input", "return (", 1))); err == nil {
+		t.Fatal("invalid JavaScript accepted")
+	}
 	if err != nil || definition.Name != "Review" {
 		t.Fatal(definition, err)
 	}
-	_, err = Validate([]byte(`{"version":4,"name":"Review","steps":[{"id":"transform","tool":"script_transform","args":{"input":1,"code":"return input"}}],"unknown":true}`), schema)
+	_, err = svc.ValidateDraft([]byte(`{"version":4,"name":"Review","steps":[{"id":"transform","tool":"script_transform","args":{"input":1,"code":"return input"}}],"unknown":true}`))
 	if err == nil {
 		t.Fatal("unknown recipe field accepted")
 	}

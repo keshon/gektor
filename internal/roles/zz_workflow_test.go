@@ -184,3 +184,19 @@ func TestWorkflowAuthoringPolicyThroughCapability(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowAuthorOfflineDraft(t *testing.T) {
+	e := testEnv(t)
+	e.Client = &seqStub{steps: []llm.ChatResponse{
+		extensionCall("save", "workflow_save", `{"recipe":{"version":4,"name":"Offline","inputs":{"revision":{"type":"string","required":true}},"steps":[{"id":"backup","tool":"ssh_exec","args":{"connection":"vps-demo","connection_revision":{"$input":"revision"},"command":"backup"}}]}}`),
+		extensionCall("check", "workflow_validate", `{"recipe_path":"recipe.json","draft":true}`),
+		extensionAnswer(),
+	}}
+	a, err := WorkflowAuthor(e, "recipe.json", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Run(t.Context(), "Prepare the recipe"); err != nil {
+		t.Fatal(err)
+	}
+}

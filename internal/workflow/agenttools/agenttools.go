@@ -59,7 +59,11 @@ func (t Tool) Description() string {
 	return "Read and revalidate recipe_path, then execute that saved recipe once; stop on failed or blocked steps. Returns run record path and evidence. Scheduling is managed by the local service; retry and review behavior comes from the recipe."
 }
 func (t Tool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"recipe_path":{"type":"string","minLength":1},"inputs":{"type":"object","maxProperties":32}},"required":["recipe_path"],"additionalProperties":false}`)
+	fields := `"recipe_path":{"type":"string","minLength":1},"inputs":{"type":"object","maxProperties":32}`
+	if t.ValidateOnly {
+		fields += `,"draft":{"type":"boolean","description":"Check only the root recipe without inputs, child files or connections."}`
+	}
+	return json.RawMessage(`{"type":"object","properties":{` + fields + `},"required":["recipe_path"],"additionalProperties":false}`)
 }
 
 func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -76,15 +80,21 @@ func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 		return "", err
 	}
 
-	var in struct {
-		RecipePath string                     `json:"recipe_path"`
-		Inputs     map[string]json.RawMessage `json:"inputs"`
-	}
+	var in recipeRequest
 	if err := decode(args, &in); err != nil {
 		return "", err
 	}
 
-	result, runErr := s.Run(ctx, in.RecipePath, in.Inputs)
+	var result service.Result
+	var runErr error
+	if in.Draft {
+		if in.Inputs != nil {
+			return "", fmt.Errorf("draft validation does not accept inputs")
+		}
+		result, runErr = s.ValidateSavedDraft(ctx, in.RecipePath)
+	} else {
+		result, runErr = s.Run(ctx, in.RecipePath, in.Inputs)
+	}
 	if result.RunID == "" && !result.Valid {
 		return "", runErr
 	}
@@ -92,11 +102,14 @@ func (t Tool) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	return string(encoded), errors.Join(runErr, encodeErr)
 }
 
+type recipeRequest struct {
+	RecipePath string                     `json:"recipe_path"`
+	Inputs     map[string]json.RawMessage `json:"inputs"`
+	Draft      bool                       `json:"draft"`
+}
+
 func Resources(args json.RawMessage) ([]string, error) {
-	var in struct {
-		RecipePath string                     `json:"recipe_path"`
-		Inputs     map[string]json.RawMessage `json:"inputs"`
-	}
+	var in recipeRequest
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
