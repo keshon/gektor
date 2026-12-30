@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -12,7 +11,7 @@ import (
 )
 
 func TestJobReadsDoNotNeedTheQueueWriteLock(t *testing.T) {
-	db, _, _ := testStore(t)
+	db, base, work := testStore(t)
 	job, err := db.Enqueue(t.Context(), "task.json", json.RawMessage(`{}`), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -22,24 +21,25 @@ func TestJobReadsDoNotNeedTheQueueWriteLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	other, err := openDatabase(filepath.Join(db.path, "workflow.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer other.Close()
-	tx, err := other.BeginTx(t.Context(), nil)
+	tx, err := db.db.BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
 
+	reader, err := OpenStore(base, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	jobs, err := db.Jobs(ctx)
+	jobs, err := reader.Jobs(ctx)
 	if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
 		t.Fatalf("jobs = %+v, error = %v", jobs, err)
 	}
-	linked, err := db.JobForRun(ctx, "linked")
+	linked, err := reader.JobForRun(ctx, "linked")
 	if err != nil || linked == nil || linked.ID != job.ID {
 		t.Fatalf("linked job = %+v, error = %v", linked, err)
 	}

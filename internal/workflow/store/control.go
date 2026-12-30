@@ -16,8 +16,9 @@ func (s *Store) control(ctx context.Context, fn func(*control) error) error {
 	}
 	defer tx.Rollback()
 
+	// Revision zero is implicit so opening an existing store needs no writer lock.
 	c := control{tx: tx}
-	err = tx.QueryRowContext(ctx, "SELECT schedule_revision FROM control WHERE id = 1").Scan(&c.ScheduleRevision)
+	err = tx.QueryRowContext(ctx, "SELECT COALESCE((SELECT schedule_revision FROM control WHERE id = 1), 0)").Scan(&c.ScheduleRevision)
 	if err != nil {
 		return err
 	}
@@ -51,7 +52,9 @@ func (s *Store) control(ctx context.Context, fn func(*control) error) error {
 		return err
 	}
 	if revision != c.ScheduleRevision {
-		_, err = tx.ExecContext(ctx, "UPDATE control SET schedule_revision = ? WHERE id = 1", c.ScheduleRevision)
+		_, err = tx.ExecContext(ctx, `
+INSERT INTO control (id, schedule_revision) VALUES (1, ?)
+ON CONFLICT(id) DO UPDATE SET schedule_revision = excluded.schedule_revision`, c.ScheduleRevision)
 		if err != nil {
 			return err
 		}
