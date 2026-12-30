@@ -181,7 +181,7 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 	cfg.StateFile = stateFile
 	cfg.Env.LaunchProfile = launchProfileAttachment(o, launch.preferencePath)
 	if o.serve {
-		return serveAgentLaunch(ctx, o, cfg)
+		return serveAgentLaunch(ctx, o, cfg, managedMCP)
 	}
 	// Images resolve against the workspace (escape-checked like every
 	// file tool path) into absolute paths the backend layer reads.

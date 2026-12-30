@@ -78,3 +78,21 @@ func TestOperatorPolicy(t *testing.T) {
 		t.Fatal("accepted unknown ID")
 	}
 }
+
+func TestMemoryWritesRequireConfirmationAndAct(t *testing.T) {
+	cfg := testServerConfig(t, &stubChat{})
+	cfg.Run.Env.MemoryDir = t.TempDir()
+	params := map[string]any{"action": "save", "text": "remember this"}
+	if requestResult(t, cfg, "memory.manage", params)["error"] == nil {
+		t.Fatal("unconfirmed save")
+	}
+	params["confirm"] = true
+	cfg.Run.Plan = true
+	if requestResult(t, cfg, "memory.manage", params)["error"] == nil {
+		t.Fatal("plan save")
+	}
+	cfg.Run.Plan = false
+	if reply := requestResult(t, cfg, "memory.manage", params); reply["error"] != nil {
+		t.Fatal(reply)
+	}
+}

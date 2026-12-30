@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/keshon/gektor/internal/mcpmanager"
 	"os"
 
 	"github.com/keshon/gektor/internal/agent"
@@ -13,8 +14,18 @@ import (
 	"github.com/keshon/gektor/internal/userdirs"
 )
 
-func serveAgentLaunch(ctx context.Context, o resolvedLaunch, cfg runner.Config) error {
-	return rpc.Serve(ctx, rpcConfiguration(o, cfg), os.Stdin, os.Stdout)
+func serveAgentLaunch(ctx context.Context, o resolvedLaunch, cfg runner.Config, m *mcpmanager.Manager) error {
+	server := rpcConfiguration(o, cfg)
+	server.Manage = func(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+		if method == "tools.preferences" {
+			return executablePreferences(raw)
+		}
+		if method == "mcp.manage" {
+			return manageServers(ctx, m, raw)
+		}
+		return manageSpend(ctx, o, raw)
+	}
+	return rpc.Serve(ctx, server, os.Stdin, os.Stdout)
 }
 
 func rpcConfiguration(o resolvedLaunch, cfg runner.Config) rpc.Config {

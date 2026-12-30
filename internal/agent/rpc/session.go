@@ -39,7 +39,7 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 		}
 		return d.ValidateDraft(p.Recipe)
 	case "session.list":
-		return d.list(ctx, d.Run.Env.WS.Root())
+		return d.list(ctx, d.Run.Env.WS.Root(), "")
 	}
 	var p struct {
 		ID     string `json:"session_id"`
@@ -165,24 +165,38 @@ type summary struct {
 	Updated   time.Time `json:"updated"`
 }
 
+// SearchSessions returns matching IDs without exporting transcripts to the renderer.
+func SearchSessions(ctx context.Context, tasks, sessions, query string) ([]string, error) {
+	d := Config{Directory: tasks, Sessions: sessions}
+	rows, err := d.list(ctx, "", strings.ToLower(query))
+	if err != nil {
+		return nil, err
+	}
+	hits := make([]string, 0, len(rows))
+	for _, row := range rows {
+		hits = append(hits, row.ID)
+	}
+	return hits, nil
+}
+
 // SessionIndex lists saved titles without opening a workspace or starting a backend.
 // Only the local CLI may enumerate workspaces. RPC session.list stays scoped.
 func SessionIndex(ctx context.Context, tasks, sessions string) (json.RawMessage, error) {
 	d := Config{Directory: tasks, Sessions: sessions}
-	rows, err := d.list(ctx, "")
+	rows, err := d.list(ctx, "", "")
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(rows)
 }
 
-func (d Config) list(ctx context.Context, workspace string) ([]summary, error) {
-	rows, err := d.summaries(ctx, d.Directory, "", workspace)
+func (d Config) list(ctx context.Context, workspace, query string) ([]summary, error) {
+	rows, err := d.summaries(ctx, d.Directory, "", workspace, query)
 	if err != nil {
 		return nil, err
 	}
 	if d.Sessions != "" {
-		tui, err := d.summaries(ctx, d.Sessions, "tui:", workspace)
+		tui, err := d.summaries(ctx, d.Sessions, "tui:", workspace, query)
 		if err != nil {
 			return nil, err
 		}
@@ -192,7 +206,7 @@ func (d Config) list(ctx context.Context, workspace string) ([]summary, error) {
 	return rows, nil
 }
 
-func (d Config) summaries(ctx context.Context, root, prefix, workspace string) ([]summary, error) {
+func (d Config) summaries(ctx context.Context, root, prefix, workspace, query string) ([]summary, error) {
 	rows := []summary{}
 	dirs, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
@@ -212,6 +226,18 @@ func (d Config) summaries(ctx context.Context, root, prefix, workspace string) (
 		s, err := d.readSnapshot(id)
 		if err != nil || (workspace != "" && s.Workspace != workspace) {
 			continue
+		}
+		if query != "" {
+			found := false
+			for _, msg := range s.History {
+				if strings.Contains(strings.ToLower(msg.Content), query) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				continue
+			}
 		}
 		dir := d.sessionDir(id)
 		info, err := os.Stat(filepath.Join(dir, conversation.SnapshotFile))

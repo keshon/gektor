@@ -41,6 +41,10 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	a := call("run", map[string]string{"task": "first"})
 	id := a["session_id"].(string)
 	p := map[string]string{"session_id": id}
+	hits, err := SearchSessions(t.Context(), cfg.Directory, cfg.Sessions, "DONE")
+	if err != nil || len(hits) != 1 || hits[0] != id {
+		t.Fatal(hits, err)
+	}
 	before := call("session.open", p)
 	p["task"] = "next"
 	b := call("session.resume", p)

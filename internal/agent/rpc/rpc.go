@@ -31,6 +31,7 @@ import (
 // Config carries one prepared launch. Each request copies the complete run config.
 type Config struct {
 	Run            runner.Config
+	Manage         func(context.Context, string, json.RawMessage) (any, error)
 	Directory      string
 	Sessions       string
 	Permission     func(agent.Suspender) permission.Gate
@@ -138,6 +139,7 @@ func Serve(ctx context.Context, d Config, in io.Reader, out io.Writer) error {
 		defer closer.Close()
 	}
 
+	editor := d.Run.Env.NewMemoryEditor()
 	inputClosed := false
 readLoop:
 	for {
@@ -167,6 +169,29 @@ readLoop:
 
 		run := current()
 		switch req.Method {
+		case "tools.preferences", "mcp.manage", "spend.manage":
+			if d.Manage == nil || run != nil {
+				respond(req.ID, nil, fmt.Errorf("management requires an idle agent"))
+				continue
+			}
+			result, err := d.Manage(ctx, req.Method, req.Params)
+			respond(req.ID, result, err)
+		case "memory.manage":
+			var p struct {
+				Action, ID, Text string
+				Revision         int64
+				Confirm          bool
+			}
+			if err := json.Unmarshal(req.Params, &p); err != nil {
+				respond(req.ID, nil, err)
+				continue
+			}
+			if p.Action != "" && (run != nil || !p.Confirm || d.Run.Plan) {
+				respond(req.ID, nil, fmt.Errorf("confirm memory changes while idle in Act mode"))
+				continue
+			}
+			result, err := editor.Apply(ctx, p.Action, p.ID, p.Text, p.Revision)
+			respond(req.ID, result, err)
 		case "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.list":
 			result, err := d.operator(ctx, req)
 			respond(req.ID, result, err)
@@ -334,6 +359,17 @@ func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitte
 	cfg.Task = p.Task
 	cfg.Images = nil
 	for _, path := range p.Images {
+		if strings.HasPrefix(path, "data:image/png;base64,") {
+			if !cfg.Env.Vision || d.Sessions == "" {
+				return nil, fmt.Errorf("images require vision")
+			}
+			full, err := saveImage(path, filepath.Join(filepath.Dir(d.Sessions), "images"))
+			if err != nil {
+				return nil, err
+			}
+			cfg.Images = append(cfg.Images, full)
+			continue
+		}
 		full, err := cfg.Env.WS.Resolve(path)
 		if err != nil {
 			return nil, fmt.Errorf("image: %w", err)

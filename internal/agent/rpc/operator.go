@@ -43,6 +43,8 @@ func (d Config) operator(ctx context.Context, req request) (any, error) {
 		return env.Toolsets()
 	case "agent.status":
 		return map[string]any{
+			"vision_known":   env.VisionKnown,
+			"vision":         env.Vision,
 			"workspace":      env.WS.Root(),
 			"model":          env.Model,
 			"backend":        env.BackendKind,

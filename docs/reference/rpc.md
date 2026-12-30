@@ -75,6 +75,14 @@ workspace to open a session. RPC `session.list` stays workspace-scoped.
 - `session.compact` uses the TUI compaction policy and keeps the archive.
 - `agent.status`, `tools.list` and `memory.list` report the current launch,
   tool inventory and visible facts. Memory accepts an optional `query`.
+- `memory.manage` with an empty object returns entries, the text limit and undo
+  availability. Confirm changes with `confirm: true` and action `save`, `edit`,
+  `delete` or `undo`. Edits and deletions require the original ID and revision.
+  Changes require an idle Act launch. Undo lasts for one change in this launch.
+- `mcp.manage`, `tools.preferences` and `spend.manage` read the current server
+  inventory, media executable settings and spend ledger at idle. Changes
+  require confirmation. Restart the launch after saving executable or spend
+  settings. A ledger refresh does not fetch a provider balance.
 - `permission.list` returns rules in evaluation order. `permission.check` takes
   `tool` and `resource` and evaluates policy without executing the tool.
 - `process.list` lists this launch's managed processes. `process.inspect` takes

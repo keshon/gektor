@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"os"
@@ -45,6 +46,16 @@ type launchRequest struct {
 }
 
 func runApplication(args []string) error {
+	if len(args) == 3 && args[0] == "sessions" && args[1] == "search" {
+		hits, err := rpc.SearchSessions(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"), args[2])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(hits)
+	}
+	if len(args) == 2 && args[0] == "profiles" && args[1] == "manage" {
+		return manageProfiles(userdirs.Sub("application.json"))
+	}
 	if len(args) == 2 && args[0] == "sessions" && args[1] == "list" {
 		index, err := rpc.SessionIndex(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"))
 		if err != nil {
