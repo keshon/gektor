@@ -15,18 +15,10 @@ func (s *Service) ValidateVideo(name string, in VideoRequest) (VideoRequest, err
 		return in, fmt.Errorf("unknown video operation %q", name)
 	}
 
-	if in.TimeoutSeconds == 0 {
-		in.TimeoutSeconds = defaultTimeoutSeconds
-	}
-	if in.TimeoutSeconds < 1 || in.TimeoutSeconds > 600 {
-		return in, fmt.Errorf("timeout_seconds must be 1–600")
-	}
-
-	if in.MaxBytes == 0 {
-		in.MaxBytes = MaxBytes
-	}
-	if in.MaxBytes < 1 || in.MaxBytes > MaxBytes {
-		return in, fmt.Errorf("max_bytes must be 1–%d", MaxBytes)
+	var err error
+	in.TimeoutSeconds, in.MaxBytes, err = requestLimits(in.TimeoutSeconds, in.MaxBytes)
+	if err != nil {
+		return in, err
 	}
 
 	if in.Limit == 0 {
@@ -43,7 +35,6 @@ func (s *Service) ValidateVideo(name string, in VideoRequest) (VideoRequest, err
 		return in, fmt.Errorf("unknown backend")
 	}
 
-	var err error
 	in.URL, err = httptransport.Normalize(in.URL, false)
 	if err != nil {
 		return in, err
@@ -112,18 +103,10 @@ func (s *Service) ValidateLocal(name string, in LocalRequest) (LocalRequest, err
 		return in, fmt.Errorf("unknown local media operation %q", name)
 	}
 
-	if in.TimeoutSeconds == 0 {
-		in.TimeoutSeconds = defaultTimeoutSeconds
-	}
-	if in.TimeoutSeconds < 1 || in.TimeoutSeconds > 600 {
-		return in, fmt.Errorf("timeout_seconds must be 1–600")
-	}
-
-	if in.MaxBytes == 0 {
-		in.MaxBytes = MaxBytes
-	}
-	if in.MaxBytes < 1 || in.MaxBytes > MaxBytes {
-		return in, fmt.Errorf("max_bytes must be 1–%d", MaxBytes)
+	var err error
+	in.TimeoutSeconds, in.MaxBytes, err = requestLimits(in.TimeoutSeconds, in.MaxBytes)
+	if err != nil {
+		return in, err
 	}
 
 	if in.StartSeconds < 0 || in.DurationSeconds < 0 || in.StartSeconds > 86400 || in.DurationSeconds > 86400 {
@@ -176,4 +159,22 @@ func (s *Service) path(path string) (string, error) {
 	}
 
 	return filepath.ToSlash(rel), nil
+}
+
+func requestLimits(timeout int, size int64) (int, int64, error) {
+	if timeout == 0 {
+		timeout = defaultTimeoutSeconds
+	}
+	if timeout < 1 || timeout > 600 {
+		return timeout, size, fmt.Errorf("timeout_seconds must be 1–600")
+	}
+
+	if size == 0 {
+		size = MaxBytes
+	}
+	if size < 1 || size > MaxBytes {
+		return timeout, size, fmt.Errorf("max_bytes must be 1–%d", MaxBytes)
+	}
+
+	return timeout, size, nil
 }

@@ -262,3 +262,33 @@ func TestMediaFamilyDispatchRejectsWrongOperationsBeforeExecution(t *testing.T) 
 		}
 	}
 }
+
+func TestRequestLimits(t *testing.T) {
+	s := Service{}
+	for _, tc := range []struct {
+		timeout     int
+		size        int64
+		wantTimeout int
+		wantSize    int64
+		failure     string
+	}{
+		{0, 0, defaultTimeoutSeconds, MaxBytes, ""},
+		{1, 1, 1, 1, ""},
+		{600, MaxBytes, 600, MaxBytes, ""},
+		{-1, 0, -1, 0, "timeout_seconds"},
+		{601, -1, 601, -1, "timeout_seconds"},
+		{0, -1, defaultTimeoutSeconds, -1, "max_bytes"},
+		{1, MaxBytes + 1, 1, MaxBytes + 1, "max_bytes"},
+	} {
+		v, ve := s.ValidateVideo("video_info", VideoRequest{URL: "https://example.org/", TimeoutSeconds: tc.timeout, MaxBytes: tc.size})
+		l, le := s.ValidateLocal("media_inspect", LocalRequest{TimeoutSeconds: tc.timeout, MaxBytes: tc.size})
+		if v.TimeoutSeconds != tc.wantTimeout || l.TimeoutSeconds != tc.wantTimeout || v.MaxBytes != tc.wantSize || l.MaxBytes != tc.wantSize {
+			t.Fatalf("limits %+v: video=%+v local=%+v", tc, v, l)
+		}
+		for _, err := range []error{ve, le} {
+			if (err == nil) != (tc.failure == "") || err != nil && !strings.HasPrefix(err.Error(), tc.failure) {
+				t.Fatalf("limits %+v: %v", tc, err)
+			}
+		}
+	}
+}
