@@ -129,14 +129,14 @@ func (m *Model) replaceRecipe(d workflow.Definition, draft string) error {
 	if m.editor.Source() != draft {
 		return fmt.Errorf("draft changed; reopen recipe settings")
 	}
-	b, err := json.MarshalIndent(d, "", "  ")
+	text, err := recipe.Format(d)
 	if err != nil {
 		return err
 	}
-	if len(b) > 64<<10 {
+	if len(text) > 64<<10 {
 		return fmt.Errorf("recipe exceeds 64 KiB")
 	}
-	if string(b) != draft {
+	if text != draft {
 		m.editor.Replace(d)
 		m.graph = m.buildGraph(m.graph)
 	}

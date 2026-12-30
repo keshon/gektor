@@ -135,8 +135,8 @@ func (e *Editor) ChangeConnection(old, next *Connection) error {
 }
 
 func source(d workflow.Definition) string {
-	b, _ := json.MarshalIndent(d, "", "  ")
-	return string(b)
+	text, _ := recipe.Format(d)
+	return text
 }
 
 func changeConnection(d *workflow.Definition, c Connection, remove bool) error {

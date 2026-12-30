@@ -112,7 +112,7 @@ func (s Service) FreezeRecipe(ctx context.Context, raw []byte, path string) ([]b
 	if len(b.Recipes) == 0 {
 		return raw, nil
 	}
-	data, err := json.Marshal(b)
+	data, err := recipe.Marshal(b)
 	if len(data) > 64<<10 {
 		return nil, fmt.Errorf("recipe bundle exceeds 64 KiB")
 	}
@@ -239,7 +239,7 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 		}
 		childPath = filepath.ToSlash(childPath)
 		in.Path = childPath
-		step.Args, err = json.Marshal(in)
+		step.Args, err = recipe.Marshal(in)
 		if err != nil {
 			return d, err
 		}
@@ -263,7 +263,7 @@ func (c *recipeCompiler) compile(raw json.RawMessage, path string, depth int, st
 			deps = append(deps, step.ID)
 		}
 		var args json.RawMessage
-		args, err = json.Marshal(d.Outputs)
+		args, err = recipe.Marshal(d.Outputs)
 		if err != nil {
 			return d, err
 		}

@@ -52,6 +52,11 @@ func CheckInput(raw json.RawMessage, kind string) error {
 }
 
 func jsonValue(raw []byte, limit int) (any, error) {
+	// Stored snapshots use JSON HTML escapes. Keep their digest intact and
+	// count the same bytes as the editor when reading them back.
+	if len(raw) > limit && len(raw) <= 6*limit {
+		raw = unescapeOperators(raw)
+	}
 	if len(raw) > limit {
 		return nil, fmt.Errorf("JSON value exceeds %d bytes", limit)
 	}
@@ -89,7 +94,7 @@ func CallIteration(s workflow.Step, inputs json.RawMessage) (workflow.Step, erro
 	if err != nil || in.Inputs == nil {
 		return s, fmt.Errorf("mapped call item must be an input object")
 	}
-	s.Args, err = json.Marshal(in)
+	s.Args, err = Marshal(in)
 	if err != nil {
 		return s, err
 	}
@@ -146,7 +151,7 @@ func bind(raw json.RawMessage, lookup func(map[string]any) (any, error)) (json.R
 		return nil, err
 	}
 
-	data, err := json.Marshal(v)
+	data, err := Marshal(v)
 	if err != nil || len(data) > MaxArguments {
 		return nil, fmt.Errorf("resolved arguments exceed 64 KiB or are invalid")
 	}
@@ -335,7 +340,7 @@ func BindInputs(specs map[string]workflow.Input, values map[string]json.RawMessa
 		bound[name] = append(json.RawMessage(nil), value...)
 	}
 
-	data, err := json.Marshal(bound)
+	data, err := Marshal(bound)
 	if err != nil || len(data) > MaxArguments {
 		return nil, fmt.Errorf("bound inputs exceed 64 KiB or are invalid")
 	}

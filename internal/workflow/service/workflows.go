@@ -8,14 +8,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/internal/workflow/recipe"
 )
-
-// RawMessage can already contain HTML escapes from the editor. Consume
-// escaped backslashes in pairs so literal text like \\u003c survives.
-var recipeOperators = strings.NewReplacer(`\\`, `\\`, `\u003c`, "<", `\u003e`, ">", `\u0026`, "&")
 
 // Save writes a recipe atomically to an operator-selected workspace path.
 // The adapter authorizes the destination; replacement does not follow a final symlink.
@@ -43,11 +39,10 @@ func (s Service) save(ctx context.Context, path string, source json.RawMessage, 
 	if err := json.Unmarshal(source, &raw); err != nil {
 		return "", err
 	}
-	data, err := json.MarshalIndent(raw, "", "  ")
+	formatted, err := recipe.Format(raw)
 	if err != nil {
 		return "", err
 	}
-	formatted := recipeOperators.Replace(string(data)) + "\n"
 	if len(formatted) > 64<<10 {
 		return "", fmt.Errorf("recipe exceeds 64 KiB")
 	}

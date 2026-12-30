@@ -2,11 +2,27 @@ package workflow
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/keshon/gektor/internal/workflow"
 	"github.com/keshon/gektor/pkg/tui/components/graph"
 )
+
+func TestEditorScriptSize(t *testing.T) {
+	d := workflowRecipe()
+	code := `return "` + strings.Repeat("<", 24000) + `".length;`
+	args, err := json.Marshal(map[string]any{"code": code, "input": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Steps[0].Args = args
+	e := NewEditor()
+	e.Replace(d)
+	if len(e.Source()) > 64<<10 || !strings.Contains(e.Source(), strings.Repeat("<", 24000)) {
+		t.Fatal("editor expanded or lost script text")
+	}
+}
 
 func TestConnectionsUndoAndGeometry(t *testing.T) {
 	e := NewEditor()

@@ -10,6 +10,7 @@ import (
 	"io"
 
 	"github.com/keshon/gektor/internal/workflow"
+	"github.com/keshon/gektor/internal/workflow/recipe"
 )
 
 type Editor struct {
@@ -43,8 +44,7 @@ func Decode(source []byte) (workflow.Definition, error) {
 	return d, nil
 }
 func (e *Editor) Source() string {
-	b, _ := json.MarshalIndent(e.Definition, "", "  ")
-	return string(b)
+	return source(e.Definition)
 }
 func (e *Editor) Dirty() bool { return e.Source() != e.Saved }
 func (e *Editor) Replace(d workflow.Definition) {
@@ -53,7 +53,7 @@ func (e *Editor) Replace(d workflow.Definition) {
 		e.undo = e.undo[1:]
 	}
 	e.redo = nil
-	b, _ := json.Marshal(d)
+	b, _ := recipe.Marshal(d)
 	// Decode into a fresh value: reusing the old struct retains omitted fields.
 	e.Definition, _ = Decode(b)
 }
