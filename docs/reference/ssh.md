@@ -178,6 +178,13 @@ nonzero exit retains redacted output. Credential matching includes substrings
 and JSON-escaped values, so text containing a credential is masked even inside
 a larger word or URL.
 
+Workflow error routes can handle TCP connection failures for all three SSH
+operations. Commands also report nonzero exits and output overflow. Read
+`/error/code` and `/error/message` on the [error route](recipes.md).
+The run remains failed. Binding, credential, trust and permission errors,
+handshake failures, timeouts, lost command status and SFTP file errors stop
+immediately. A closed connection does not confirm that remote work stopped.
+
 Transfer arguments (the same shape for upload and download):
 
 ```json

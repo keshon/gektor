@@ -233,6 +233,7 @@ Native operation failures use these codes:
 | Node | Codes |
 | --- | --- |
 | HTTP | `http_status`, `http_request_failed`, `http_response_failed`, `http_response_too_large`, `http_response_invalid_json`, `http_response_encoding`, `http_redirect_limit` |
+| [SSH](ssh.md) | `ssh_connect_failed` (TCP dial), `ssh_exit` and `ssh_output_too_large` (commands only) |
 | Isolated script | `script_failed` |
 | Keyed join | `join_failed` |
 | Callback wait | `callback_expired` |

@@ -230,9 +230,10 @@ secrets are DPAPI-protected on Windows and owner-only files on Unix. Credential
 registration, revision-checked updates, inspection and revocation are operator CLI
 actions, not agent tools.
 
-A nonzero `ssh_exec` exit stops the workflow without running error routes.
-To report both outcomes, have the remote command return the backup status as
-data with a successful shell exit. Check that status before reporting success.
+SSH TCP dial failure routes as `ssh_connect_failed`. `ssh_exec` also routes
+`ssh_exit` (nonzero status) and `ssh_output_too_large`. Put `on_failure` on
+the notification step and read `/error/message`. Authentication, host trust,
+timeouts and lost command status stop immediately. Never retry SSH nodes.
 SSH operations require `connection` and `connection_revision` from current
 `ssh_connections` metadata or operator `ssh inspect NAME`. Changed or revoked
 bindings stop execution; inspect and review the new binding before updating a recipe.

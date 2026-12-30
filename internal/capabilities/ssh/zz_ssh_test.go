@@ -251,6 +251,11 @@ func TestExecFreshConnectionsExitStatusAndLimits(t *testing.T) {
 				defer cancel()
 			}
 			out, err := service.Exec(ctx, ExecRequest{Connection: "test", ConnectionRevision: testRevision(t, service, "test"), Command: command})
+			var failure *OperationError
+			want := map[string]string{"fail": "ssh_exit", "flood": "ssh_output_too_large", "flood_stderr": "ssh_output_too_large"}[command]
+			if errors.As(err, &failure) != (want != "") || (failure != nil && failure.Code != want) {
+				t.Fatalf("operation error = %#v, want code %q", failure, want)
+			}
 			switch command {
 			case "ok":
 				if err != nil || out.ExitCode != 0 || out.Stdout != "hello [REDACTED]" {

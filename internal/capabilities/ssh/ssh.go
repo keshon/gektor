@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/url"
+	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/keshon/gektor/internal/credentials"
@@ -21,6 +24,16 @@ import (
 
 const MaxFileBytes int64 = 16 << 20
 const MaxOutputBytes = 64 << 10
+
+// OperationError marks a failure that can be reported to a workflow handler.
+// Trust, authorization, cancellation and lost command status stay unclassified.
+type OperationError struct {
+	Code string
+	Err  error
+}
+
+func (e *OperationError) Error() string { return e.Err.Error() }
+func (e *OperationError) Unwrap() error { return e.Err }
 
 type Config struct {
 	Workspace    *workspace.Workspace
@@ -136,6 +149,27 @@ func (s *Service) Resource(connection, revision, remotePath string) (string, err
 	return resource.String(), nil
 }
 
+func dialFailure(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var network net.Error
+	if errors.Is(err, fs.ErrPermission) || (errors.As(err, &network) && network.Timeout()) {
+		return err
+	}
+	// Winsock uses separate error numbers for access denial and timeout.
+	if runtime.GOOS == "windows" {
+		const (
+			wsaAccess   = syscall.Errno(10013)
+			wsaTimedOut = syscall.Errno(10060)
+		)
+		if errors.Is(err, wsaAccess) || errors.Is(err, wsaTimedOut) {
+			return err
+		}
+	}
+	return &OperationError{Code: "ssh_connect_failed", Err: err}
+}
+
 // connect owns the socket and cancellation watcher. The caller must call close.
 func connect(ctx context.Context, profile Profile, store credentials.Store) (*gossh.Client, func(), []string, error) {
 	config, secrets, err := profile.clientConfig(store)
@@ -145,7 +179,7 @@ func connect(ctx context.Context, profile Profile, store credentials.Store) (*go
 	dialer := net.Dialer{}
 	socket, err := dialer.DialContext(ctx, "tcp", profile.address())
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, dialFailure(ctx, err)
 	}
 	done, joined := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -207,17 +241,17 @@ func (s *Service) Exec(ctx context.Context, in ExecRequest) (ExecResult, error) 
 	result.Stderr = redact(stderr.buffer.String(), secrets)
 	var exit *gossh.ExitError
 	switch {
-	case stdout.exceeded || stderr.exceeded:
-		// Truncation can split a secret before redaction can recognize it.
-		result.Stdout, result.Stderr = "", ""
-		return result, fmt.Errorf("SSH output exceeds 64 KiB per stream; output discarded; remote outcome may be incomplete")
 	case ctx.Err() != nil:
 		// Interrupted streams can end inside a credential, just like bounded output.
 		result.Stdout, result.Stderr = "", ""
 		return result, fmt.Errorf("SSH interrupted; remote command may still be running: %w", ctx.Err())
+	case stdout.exceeded || stderr.exceeded:
+		// Truncation can split a secret before redaction can recognize it.
+		result.Stdout, result.Stderr = "", ""
+		return result, &OperationError{Code: "ssh_output_too_large", Err: fmt.Errorf("SSH output exceeds 64 KiB per stream; output discarded; remote outcome may be incomplete")}
 	case errors.As(err, &exit):
 		result.ExitCode = exit.ExitStatus()
-		return result, fmt.Errorf("SSH command exited with status %d", result.ExitCode)
+		return result, &OperationError{Code: "ssh_exit", Err: fmt.Errorf("SSH command exited with status %d", result.ExitCode)}
 	case err != nil:
 		result.Stdout, result.Stderr = "", ""
 		return result, fmt.Errorf("SSH command interrupted; remote outcome unknown")

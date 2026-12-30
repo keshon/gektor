@@ -27,7 +27,7 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-func serveWorkflowSSH(t *testing.T) (ssh.Profile, *atomic.Int32) {
+func serveWorkflowSSH(t *testing.T, status uint32) (ssh.Profile, *atomic.Int32) {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -86,7 +86,7 @@ func serveWorkflowSSH(t *testing.T) (ssh.Profile, *atomic.Int32) {
 					calls.Add(1)
 					request.Reply(true, nil)
 					io.WriteString(channel, "fixture disk report")
-					channel.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{0}))
+					channel.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{status}))
 					break
 				}
 				channel.Close()
@@ -127,7 +127,7 @@ func serveWorkflowSSH(t *testing.T) (ssh.Profile, *atomic.Int32) {
 func TestSSHWorkflowReviewRestartsWithoutReplayingCompletedCommands(t *testing.T) {
 	for _, mode := range []string{"continue", "rebind", "revoke"} {
 		t.Run(mode, func(t *testing.T) {
-			profile, calls := serveWorkflowSSH(t)
+			profile, calls := serveWorkflowSSH(t, 0)
 			ws, err := workspace.New(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
@@ -212,5 +212,82 @@ func TestSSHWorkflowReviewRestartsWithoutReplayingCompletedCommands(t *testing.T
 				t.Fatal("secret retained in checkpoint")
 			}
 		})
+	}
+}
+
+func TestSSHWorkflowFailureRouting(t *testing.T) {
+	profile, calls := serveWorkflowSSH(t, 7)
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	profiles := ssh.Profiles{Path: filepath.Join(t.TempDir(), "ssh.json")}
+	client := ssh.New(ssh.Config{Workspace: ws, ProfilesPath: profiles.Path})
+	var notified string
+	allowFile := func(context.Context, string, string) error { return nil }
+	nodes := append(capnodes.SSHDefinitions(client, allowFile), workflow.Node{
+		Name: "notify", Version: 1, InputSchema: json.RawMessage(`{"type":"object"}`),
+		Resources: func(json.RawMessage) ([]string, error) { return nil, nil },
+		Execute: func(_ context.Context, raw json.RawMessage) (string, error) {
+			var in struct{ Code, Message string }
+			if err := json.Unmarshal(raw, &in); err != nil {
+				return "", err
+			}
+			if in.Message == "" || strings.Contains(in.Message, "fixture-private-value") {
+				return "", fmt.Errorf("unsafe failure message")
+			}
+			notified += in.Code
+			return `{}`, nil
+		},
+	})
+	registry, err := workflow.NewRegistry(nodes...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := service.Service{WS: ws, Registry: registry, StoreDir: t.TempDir(), AuthorizeResource: func(context.Context, string, string, json.RawMessage) error { return nil }}
+	for _, tc := range []struct{ name, code string }{
+		{"exit", "ssh_exit"},
+		{"auth", ""},
+		{"refused", "ssh_connect_failed"},
+		{"ssh_upload", "ssh_connect_failed"},
+		{"ssh_download", "ssh_connect_failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := profile
+			tool, fields := "ssh_exec", `"command":"backup"`
+			switch tc.name {
+			case "auth":
+				p.User = "unknown"
+			case "ssh_upload", "ssh_download":
+				tool, fields = tc.name, `"local_path":"local.txt","remote_path":"/remote.txt"`
+				fallthrough
+			case "refused":
+				listener, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Port = listener.Addr().(*net.TCPAddr).Port
+				listener.Close()
+			}
+			if err := profiles.Save(map[string]ssh.Profile{"fixture": p}); err != nil {
+				t.Fatal(err)
+			}
+			binding, err := profiles.Inspect("fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			source := fmt.Sprintf(`{"version":4,"name":"SSH","steps":[
+ {"id":"backup","tool":"%s","args":{%s,"connection":"fixture","connection_revision":"%s"}},
+ {"id":"report","tool":"notify","on_failure":"backup","args":{"code":{"$step":"backup","pointer":"/error/code"},"message":{"$step":"backup","pointer":"/error/message"}}}]}`, tool, fields, binding.Revision)
+			notified = ""
+			out, err := svc.RunSource(t.Context(), []byte(source), "backup.json", nil)
+			if err == nil || out.Status != "failed" || notified != tc.code || strings.Contains(err.Error(), "fixture-private-value") {
+				t.Fatalf("status=%s notification=%q err=%v", out.Status, notified, err)
+			}
+		})
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("commands executed: %d", calls.Load())
 	}
 }

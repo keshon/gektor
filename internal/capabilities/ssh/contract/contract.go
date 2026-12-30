@@ -4,6 +4,7 @@ package contract
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/keshon/gektor/internal/capabilities/ssh"
@@ -72,19 +73,19 @@ func specifications() []specification {
 	return []specification{
 		{
 			name:        "ssh_exec",
-			description: "Run a remote shell command using a registered SSH connection and connection_revision from ssh_connections. A nonzero exit stops the workflow without dispatching on_failure. Fresh verified connection per call; no interactive terminal, retained working directory or retries. Timeout defaults to 30 seconds (max 600). stdout/stderr are limited to 64 KiB each; overflow discards output. Cancellation cannot guarantee the remote command stopped; verify its outcome before retrying.",
+			description: "Run a remote shell command using a registered SSH connection and connection_revision from ssh_connections. Workflow on_failure handles ssh_exit (nonzero status), ssh_connect_failed (TCP dial) and ssh_output_too_large. Read /error/message on failure. Authentication and trust failures stop immediately. Fresh verified connection per call; no interactive terminal, retained working directory or retries. Timeout defaults to 30 seconds (max 600). stdout/stderr are limited to 64 KiB each; overflow discards output. Cancellation cannot guarantee the remote command stopped; verify its outcome before retrying.",
 			input:       execInput,
 			output:      execOutput,
 		},
 		{
 			name:        "ssh_upload",
-			description: "Upload one regular workspace file to an absolute POSIX remote_path via SFTP. Registered SSH connection and connection_revision from ssh_connections; local read_file permission applies independently. Up to 16 MiB; no overwrites, directory creation or retries. Parent directories must exist. Server must support hardlink@openssh.com for safe publication. Interrupted uploads may leave a remote .gektor-* temporary file.",
+			description: "Upload one regular workspace file to an absolute POSIX remote_path via SFTP. Registered SSH connection and connection_revision from ssh_connections; local read_file permission applies independently. Only TCP dial failure routes as ssh_connect_failed. Up to 16 MiB; no overwrites, directory creation or retries. Parent directories must exist. Server must support hardlink@openssh.com for safe publication. Interrupted uploads may leave a remote .gektor-* temporary file.",
 			input:       transferInput,
 			output:      transferOutput,
 		},
 		{
 			name:        "ssh_download",
-			description: "Download one regular remote file via SFTP to a new workspace local_path. Registered SSH connection and connection_revision from ssh_connections; local write_file permission applies independently. Up to 16 MiB; no overwrites, directory creation or retries. Parent directories must exist. Publishes complete content; returns size and SHA-256.",
+			description: "Download one regular remote file via SFTP to a new workspace local_path. Registered SSH connection and connection_revision from ssh_connections; local write_file permission applies independently. Only TCP dial failure routes as ssh_connect_failed. Up to 16 MiB; no overwrites, directory creation or retries. Parent directories must exist. Publishes complete content; returns size and SHA-256.",
 			input:       transferInput,
 			output:      transferOutput,
 		},
@@ -181,6 +182,10 @@ func (o Operation) Run(ctx context.Context, args json.RawMessage) (string, error
 	encoded, encodeErr := json.Marshal(result)
 	if encodeErr != nil {
 		return "", encodeErr
+	}
+	var failure *ssh.OperationError
+	if ctx.Err() == nil && errors.As(err, &failure) {
+		err = &workflow.ExecutionError{Code: failure.Code, Err: err}
 	}
 	return string(encoded), err
 }
