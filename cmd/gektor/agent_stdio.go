@@ -17,8 +17,11 @@ func serveAgentLaunch(ctx context.Context, o resolvedLaunch, cfg runner.Config) 
 
 func rpcConfiguration(o resolvedLaunch, cfg runner.Config) rpc.Config {
 	return rpc.Config{
-		Run:       cfg,
-		Directory: userdirs.Sub("tasks"),
+		Run:            cfg,
+		WorkflowSchema: workflowSchema,
+		ValidateDraft:  validateWorkflowDraft,
+		Directory:      userdirs.Sub("tasks"),
+		Sessions:       userdirs.Sub("sessions"),
 		Permission: func(answer agent.Suspender) permission.Gate {
 			return permission.LogGate(o.auditPath, "serve", permissionGateContext(o.yes, answer, cfg.Env.WS))
 		},

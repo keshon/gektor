@@ -289,9 +289,9 @@ Streaming is automatic in the TUI and opt-in with `-stream` in print, JSON and R
 modes. JSON/RPC carry streamed chunks as events. Server support is still required.
 
 The RPC server takes tasks and images from each request.
-It does not expose session browsing, resume/fork, Plan/Act switching, or local
-slash commands. The per-run step limit also applies in serve mode. See [rpc.md](rpc.md) for the supported
-run configuration and event contract.
+It supports saved sessions, steering, workflow schemas and draft validation.
+Plan/Act is fixed at launch. Slash commands belong to the client. See the
+[stdio contract](rpc.md) for methods, events and limits.
 
 ## Profiles
 

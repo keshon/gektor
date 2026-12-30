@@ -81,11 +81,11 @@ func runWorkflow(args []string) error {
 		if len(args) != 1 {
 			return fmt.Errorf("%s", workflowUsage)
 		}
-		out, err := (workflow.Schema{Registry: func() (*workflowcore.Registry, error) { return app.WorkflowRegistry(nil, "", nil, nil) }}).Run(ctx, json.RawMessage(`{"all_operations":true}`))
+		out, err := workflowSchema(ctx, json.RawMessage(`{"all_operations":true}`))
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(os.Stdout, out)
+		_, err = fmt.Fprintln(os.Stdout, string(out))
 		return err
 	}
 	o, err := parseWorkflowOptions(args, os.Stderr)
@@ -97,6 +97,26 @@ func runWorkflow(args []string) error {
 	}
 	gate := permissionGateContext(o.yes, stdioSuspender(os.Stderr, nil), nil)
 	return executeWorkflow(ctx, o, os.Stdout, gate)
+}
+
+func workflowSchema(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
+	schema := workflow.Schema{Registry: func() (*workflowcore.Registry, error) { return app.WorkflowRegistry(nil, "", nil, nil) }}
+	out, err := schema.Run(ctx, args)
+	return json.RawMessage(out), err
+}
+
+// validateWorkflowDraft checks editor bytes without opening or saving a recipe.
+func validateWorkflowDraft(source json.RawMessage) (any, error) {
+	registry, err := app.WorkflowRegistry(nil, "", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	svc := service.Service{Registry: registry}
+	definition, err := svc.ValidateDraft(source)
+	if err != nil {
+		return map[string]any{"valid": false, "diagnostics": workflowcore.Diagnose(err, definition)}, nil
+	}
+	return map[string]any{"valid": true}, nil
 }
 
 func workflowRegisterSchema(ctx context.Context, args []string, out io.Writer, storeDir string) error {

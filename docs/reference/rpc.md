@@ -29,7 +29,7 @@ The envelope is JSON-RPC-style, with these differences from full JSON-RPC 2.0:
 
 ## Methods
 
-These lines show the three request shapes. Send `respond` only after a gate asks
+These lines show the basic run lifecycle. Send `respond` only after a gate asks
 for input; send `cancel` when you intend to stop the active run.
 
 ```json
@@ -43,9 +43,61 @@ for input; send `cancel` when you intend to stop the active run.
 `run` accepts `task` and optional `images`. For example, `"images": ["shot.png"]`
 attaches workspace-relative pictures, like CLI `-image`.
 
-Each run creates a fresh task directory. The request does not resume a session.
-Its response is either `{"id": 1, "result": {"answer": "..."}}` or
-`{"id": 1, "error": {"message": "..."}}`.
+Each `run` creates a fresh task. The `run_start` event and successful result
+include `session_id` for the transcript and `run_id` for this execution. The
+result also contains `answer`. An error has an `error.message` instead.
+
+### Saved sessions
+
+```json
+{"id":4,"method":"session.list"}
+{"id":5,"method":"session.open","params":{"session_id":"abc12345","start":1,"count":8}}
+{"id":6,"method":"session.resume","params":{"session_id":"abc12345","task":"Check the tests"}}
+{"id":7,"method":"session.fork","params":{"session_id":"abc12345","task":"Explore another approach"}}
+```
+
+- List returns `session_id`, `title` and `updated` for readable CLI/RPC tasks and
+  TUI sessions with a matching workspace, newest first. Treat IDs as opaque.
+- Open reads the last saved archive. Use `rows`, `total`, `context_start` and
+  `last_request` for history and context inspection. Row IDs start at 1.
+  Request at most 10 rows. For a truncated row, repeat its ID as `start`
+  with `count:1` and its `next_offset` as `offset` (characters).
+- Resume writes to the original session. Fork starts a new task from the
+  archived messages. Both take optional `task` and `images` and use the
+  server's launch settings. Wait for one result before starting another run.
+
+### Active input
+
+```json
+{"id":8,"method":"input.steering","params":{"run_id":"R","enabled":true}}
+{"id":9,"method":"input.submit","params":{"run_id":"R","text":"Only review the changes"}}
+{"id":10,"method":"input.list","params":{"run_id":"R"}}
+{"id":11,"method":"input.edit","params":{"run_id":"R","id":1,"text":"Review tests first"}}
+{"id":12,"method":"input.remove","params":{"run_id":"R","id":1}}
+```
+
+Use the current `run_id` in place of R. Each response contains the run ID and
+pending `items` with `id`, `text` and `received`. Received items cannot be
+edited or removed. Steering controls admission of new tools. It leaves running
+tools alone. Keep drafts for a future turn in the client.
+
+Include `params.run_id` with `respond` and `cancel` to reject stale controls
+after switching sessions. Older clients may omit it.
+
+### Workflow editor
+
+```json
+{"id":13,"method":"workflow.schema"}
+{"id":14,"method":"workflow.schema","params":{"operations":["http_request","script_transform"]}}
+{"id":15,"method":"workflow.validate","params":{"recipe":{"version":4,"name":"Double","steps":[{"id":"calc","tool":"script_transform","args":{"code":"return input * 2","input":3}}]}}}
+```
+
+Schema lists names by default. Request selected operations, `all_operations:true`
+or `fixture:true` for contracts. Validate takes the unsaved recipe object and
+returns `valid` plus diagnostics on failure. Use `step_id` and `pointer` when
+present to highlight a field. This is the root-only `workflow validate -draft`
+check. It neither writes files nor runs steps. Keep canvas positions and groups
+outside the recipe. Use the [workflow CLI](cli.md) for execution and review.
 
 ### Answer a gate
 
@@ -186,9 +238,8 @@ Serve mode shares the CLI's backend, authentication, context configuration,
 workspace, permissions, MCP discovery, response/step budgets, streaming, audit
 logging and verification settings. `-yes` auto-denies permission Ask requests.
 
-RPC requests do not provide `-plan`, `-resume`, `-fork`, initial CLI task/images,
-session browsing, slash commands or inline `@` expansion. Images come from each
-`run` request. Stdout remains protocol output regardless of `-mode`.
+Plan mode is fixed at launch. The client handles slash commands and inline
+`@` expansion. Stdout remains protocol output regardless of `-mode`.
 
 ## Client behavior
 
@@ -210,13 +261,13 @@ arrive. Future gates fail closed; an already-submitted answer is preserved.
 
 Ctrl+C cancels the run and drains process cleanup before exit.
 
-### In-process steering
+### Input delivery
 
 In-process sessions accept steering through `Session.Submit(text, images...)`.
 A `user_input` event acknowledges insertion into saved history and carries
 `text` and `images`. Inputs never split tool calls from their results.
 
-The stdio RPC API does not expose a submit operation.
+RPC `input.submit` uses the same queue and accepts text.
 
 ## Example
 

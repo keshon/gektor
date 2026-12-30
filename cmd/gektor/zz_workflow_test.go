@@ -549,3 +549,30 @@ func TestWorkflowHelp(t *testing.T) {
 		t.Fatal("unknown workflow command accepted")
 	}
 }
+
+func TestDesktopWorkflowContracts(t *testing.T) {
+	schema, err := workflowSchema(t.Context(), json.RawMessage(`{"operations":["http_request"]}`))
+	if err != nil || !json.Valid(schema) || !bytes.Contains(schema, []byte(`"status_code"`)) {
+		t.Fatal(string(schema), err)
+	}
+	for _, test := range []struct {
+		code  string
+		valid bool
+	}{{"return input;", true}, {"return (", false}} {
+		recipe := json.RawMessage(`{"version":4,"name":"Editor","steps":[{"id":"calc","tool":"script_transform","args":{"code":"` + test.code + `","input":42}}]}`)
+		result, err := validateWorkflowDraft(recipe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		report := result.(map[string]any)
+		if report["valid"] != test.valid {
+			t.Fatal(report)
+		}
+		if !test.valid {
+			diagnostics := report["diagnostics"].([]workflow.Diagnostic)
+			if len(diagnostics) == 0 || diagnostics[0].StepID != "calc" || diagnostics[0].Pointer != "/args/code" {
+				t.Fatal(report)
+			}
+		}
+	}
+}

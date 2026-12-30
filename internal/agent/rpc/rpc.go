@@ -1,7 +1,7 @@
 // Package rpc adapts prepared run sessions to the stdio RPC protocol.
 package rpc
 
-// The stdio JSON-RPC server behind -serve: methods run/respond/cancel on
+// The stdio JSON-RPC server behind -serve reads requests on
 // stdin, event lines plus id-responses on stdout. The protocol is
 // documented in docs/reference/rpc.md; the shape below is the whole of it.
 //
@@ -12,14 +12,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha1"
-	"encoding/hex"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
-	"time"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/runner"
@@ -30,9 +30,12 @@ import (
 
 // Config carries one prepared launch. Each request copies the complete run config.
 type Config struct {
-	Run        runner.Config
-	Directory  string
-	Permission func(agent.Suspender) permission.Gate
+	Run            runner.Config
+	Directory      string
+	Sessions       string
+	Permission     func(agent.Suspender) permission.Gate
+	WorkflowSchema func(context.Context, json.RawMessage) (json.RawMessage, error)
+	ValidateDraft  func(json.RawMessage) (any, error)
 }
 
 type request struct {
@@ -42,17 +45,19 @@ type request struct {
 }
 
 type runParams struct {
-	Task string `json:"task"`
+	SessionID string `json:"session_id"`
+	Task      string `json:"task"`
 
 	Images []string `json:"images,omitempty"`
 }
 
 type respondParams struct {
+	RunID  string `json:"run_id"`
 	Answer string `json:"answer"`
 }
 
 // Serve runs the request loop until stdin closes. out carries events
-// and id-responses; notes (human chatter) go to noteW, never to out.
+// and id-responses, never human-readable diagnostics.
 func Serve(ctx context.Context, d Config, in io.Reader, out io.Writer) error {
 	if d.Run.Env.Client == nil || d.Run.Env.WS == nil || d.Directory == "" {
 		return fmt.Errorf("stdio RPC requires a prepared environment and task directory")
@@ -104,19 +109,12 @@ func Serve(ctx context.Context, d Config, in io.Reader, out io.Writer) error {
 	})
 
 	var runMu sync.Mutex
-	var cancel context.CancelFunc
+	var active *activeRun
 	var wg sync.WaitGroup
-	busy := func() bool {
+	current := func() *activeRun {
 		runMu.Lock()
 		defer runMu.Unlock()
-
-		return cancel != nil
-	}
-	setCancel := func(fn context.CancelFunc) {
-		runMu.Lock()
-		defer runMu.Unlock()
-
-		cancel = fn
+		return active
 	}
 
 	sc := bufio.NewScanner(in)
@@ -166,35 +164,47 @@ readLoop:
 			continue
 		}
 
+		run := current()
 		switch req.Method {
-		case "run":
+		case "workflow.schema", "workflow.validate", "session.list", "session.open":
+			result, err := d.inspect(ctx, req)
+			respond(req.ID, result, err)
+		case "input.submit", "input.list", "input.edit", "input.remove", "input.steering":
+			result, err := run.input(req)
+			respond(req.ID, result, err)
+		case "run", "session.resume", "session.fork":
 			var params runParams
 			if err := json.Unmarshal(req.Params, &params); err != nil {
 				respond(req.ID, nil, fmt.Errorf("bad run params: %w", err))
 				continue
 			}
 
-			if busy() {
+			if run != nil {
 				respond(req.ID, nil, fmt.Errorf("run already in progress"))
 				continue
 			}
 
+			run, err := d.prepare(req.Method, params, hub, emitter)
+			if err != nil {
+				respond(req.ID, nil, err)
+				continue
+			}
 			runCtx, cancelFn := context.WithCancel(ctx)
-			setCancel(cancelFn)
+			run.cancel = cancelFn
+			runMu.Lock()
+			active = run
+			runMu.Unlock()
+			emitter.Emit("run_start", map[string]any{"task": params.Task, "session_id": run.sessionID, "run_id": run.id})
 			wg.Add(1)
-			go func(id json.RawMessage, params runParams) {
+			go func() {
 				defer wg.Done()
 				defer cancelFn()
-
-				answer, err := serveRun(runCtx, d, hub, emitter, params.Task, params.Images)
-				setCancel(nil)
-				if err != nil {
-					respond(id, nil, err)
-					return
-				}
-
-				respond(id, map[string]any{"answer": answer}, nil)
-			}(req.ID, params)
+				answer, err := run.execute(runCtx)
+				runMu.Lock()
+				active = nil
+				respond(req.ID, map[string]any{"answer": answer, "session_id": run.sessionID, "run_id": run.id}, err)
+				runMu.Unlock()
+			}()
 		case "respond":
 			var params respondParams
 			if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -202,6 +212,10 @@ readLoop:
 				continue
 			}
 
+			if params.RunID != "" && (run == nil || run.id != params.RunID) {
+				respond(req.ID, nil, fmt.Errorf("run is no longer active"))
+				continue
+			}
 			if err := hub.Respond(params.Answer); err != nil {
 				respond(req.ID, nil, err)
 				continue
@@ -209,18 +223,23 @@ readLoop:
 
 			respond(req.ID, map[string]any{"ok": true}, nil)
 		case "cancel":
-			runMu.Lock()
-			fn := cancel
-			runMu.Unlock()
-			if fn == nil {
+			var params struct {
+				RunID string `json:"run_id"`
+			}
+			if len(req.Params) > 0 {
+				if err := json.Unmarshal(req.Params, &params); err != nil {
+					respond(req.ID, nil, err)
+					continue
+				}
+			}
+			if run == nil || (params.RunID != "" && run.id != params.RunID) {
 				respond(req.ID, nil, fmt.Errorf("no run in progress"))
 				continue
 			}
-
-			fn()
+			run.cancel()
 			respond(req.ID, map[string]any{"ok": true}, nil)
 		default:
-			respond(req.ID, nil, fmt.Errorf("unknown method %q (want run, respond or cancel)", req.Method))
+			respond(req.ID, nil, fmt.Errorf("unknown method %q", req.Method))
 		}
 	}
 	// Stdin closed: no more requests will arrive, but an in-flight run
@@ -233,12 +252,9 @@ readLoop:
 	wasPending := hub.HasPending()
 	hub.Close()
 	if wasPending || ctx.Err() != nil {
-		runMu.Lock()
-		if cancel != nil {
-			cancel()
+		if run := current(); run != nil {
+			run.cancel()
 		}
-
-		runMu.Unlock()
 	}
 
 	wg.Wait()
@@ -265,43 +281,73 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-func serveRun(ctx context.Context, d Config, hub *runner.GateHub, emitter *events.Emitter, task string, imagePaths []string) (string, error) {
-	if task == "" {
-		return "", fmt.Errorf("run needs a task")
-	}
+type activeRun struct {
+	id, sessionID string
+	session       *runner.Session
+	execute       func(context.Context) (string, error)
+	cancel        context.CancelFunc
+}
 
-	// RPC image paths resolve against the workspace like -image does:
-	// a bad path fails the run here, not mid-turn at the backend.
-	var images []string
-
-	for _, p := range imagePaths {
-		full, err := d.Run.Env.WS.Resolve(p)
-		if err != nil {
-			return "", fmt.Errorf("image: %w", err)
-		}
-
-		images = append(images, full)
-	}
-
-	sum := sha1.Sum([]byte(task + time.Now().String()))
-	taskID := hex.EncodeToString(sum[:])[:8]
-	taskDir := filepath.Join(d.Directory, taskID)
-	stateFile := filepath.Join(taskDir, conversation.SnapshotFile)
-	_ = conversation.WriteSessionTitle(taskDir, conversation.TitleLine(task))
-
+func (d Config) prepare(method string, p runParams, hub *runner.GateHub, emitter *events.Emitter) (*activeRun, error) {
 	cfg := d.Run
-	cfg.Task, cfg.StateFile, cfg.Images = task, stateFile, images
+	cfg.Task = p.Task
+	cfg.Images = nil
+	for _, path := range p.Images {
+		full, err := cfg.Env.WS.Resolve(path)
+		if err != nil {
+			return nil, fmt.Errorf("image: %w", err)
+		}
+		cfg.Images = append(cfg.Images, full)
+	}
+	var saved conversation.Snapshot
+	if method == "run" {
+		if strings.TrimSpace(p.Task) == "" || p.SessionID != "" {
+			return nil, fmt.Errorf("run needs a task and no session_id")
+		}
+	} else {
+		var err error
+		saved, err = d.snapshot(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if method != "session.resume" {
+		if err := os.MkdirAll(d.Directory, 0700); err != nil {
+			return nil, err
+		}
+		var id [4]byte
+		rand.Read(id[:])
+		dir := filepath.Join(d.Directory, fmt.Sprintf("%x", id))
+		err := os.Mkdir(dir, 0700)
+		if err != nil {
+			return nil, err
+		}
+		p.SessionID = filepath.Base(dir)
+		title := conversation.TitleLine(p.Task)
+		if title == "" {
+			title = conversation.TitleFor(saved.History)
+		}
+		_ = conversation.WriteSessionTitle(dir, title)
+	}
+	cfg.StateFile = filepath.Join(d.sessionDir(p.SessionID), conversation.SnapshotFile)
 	cfg.Answer = hub.Suspender()
 	cfg.Events = emitter
 	if d.Permission != nil {
 		cfg.Env.Gate = d.Permission(cfg.Answer)
 	}
-
-	emitter.Emit("run_start", map[string]any{"task": task})
-	sess, err := runner.New(cfg)
+	session, err := runner.New(cfg)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-
-	return sess.Run(ctx)
+	run := &activeRun{id: rand.Text(), sessionID: p.SessionID, session: session, execute: session.Run}
+	if method == "session.resume" {
+		run.execute = func(ctx context.Context) (string, error) {
+			return session.Resume(ctx, saved.History, p.Task, cfg.Images...)
+		}
+	} else if method == "session.fork" {
+		run.execute = func(ctx context.Context) (string, error) {
+			return session.Continue(ctx, saved.History, p.Task, cfg.Images...)
+		}
+	}
+	return run, nil
 }

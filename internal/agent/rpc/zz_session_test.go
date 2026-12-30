@@ -1,0 +1,126 @@
+package rpc
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/keshon/gektor/internal/llm"
+)
+
+func requestResult(t *testing.T, cfg Config, method string, params any) map[string]any {
+	t.Helper()
+	data, err := json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := fmt.Sprintf(`{"id":1,"method":%q,"params":%s}`, method, data)
+	out := runServe(t, cfg, []string{line})
+	return out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(1) })
+}
+
+func TestSavedSessionRoundTrip(t *testing.T) {
+	stub := &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}}}}
+	cfg := testServerConfig(t, stub)
+	call := func(method string, params map[string]string) map[string]any {
+		t.Helper()
+		reply := requestResult(t, cfg, method, params)
+		result, ok := reply["result"].(map[string]any)
+		if !ok {
+			t.Fatal(reply)
+		}
+		return result
+	}
+	a := call("run", map[string]string{"task": "first"})
+	id := a["session_id"].(string)
+	p := map[string]string{"session_id": id}
+	before := call("session.open", p)
+	p["task"] = "next"
+	b := call("session.resume", p)
+	if b["session_id"] != id || b["run_id"] == a["run_id"] {
+		t.Fatal(b)
+	}
+	after := call("session.open", p)
+	if after["total"].(float64) <= before["total"].(float64) {
+		t.Fatal(after)
+	}
+	fork := call("session.fork", p)
+	if fork["session_id"] == id || call("session.open", p)["total"] != after["total"] {
+		t.Fatal(fork)
+	}
+	listed := requestResult(t, cfg, "session.list", nil)
+	if len(listed["result"].([]any)) != 2 {
+		t.Fatal(listed)
+	}
+	cfg.Sessions = t.TempDir()
+	if err := os.Rename(filepath.Join(cfg.Directory, fork["session_id"].(string)), filepath.Join(cfg.Sessions, id)); err != nil {
+		t.Fatal(err)
+	}
+	tui := map[string]string{"session_id": "tui:" + id, "task": "from desktop"}
+	if call("session.resume", tui)["session_id"] != "tui:"+id || call("session.open", p)["total"] != after["total"] {
+		t.Fatal("session roots collided")
+	}
+	other := testServerConfig(t, stub)
+	other.Directory = cfg.Directory
+	other.Sessions = cfg.Sessions
+	if got := requestResult(t, other, "session.list", nil); len(got["result"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	for _, method := range []string{"session.open", "session.resume", "session.fork"} {
+		if got := requestResult(t, other, method, p); got["error"] == nil {
+			t.Fatal(got)
+		}
+		if got := requestResult(t, cfg, method, map[string]string{"session_id": "../" + id}); got["error"] == nil {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestLiveQueueTargetsOnlyCurrentRun(t *testing.T) {
+	cfg := testServerConfig(t, &hangForever{})
+	in, w := io.Pipe()
+	out := &outLines{ch: make(chan string, 256)}
+	done := make(chan error, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { done <- Serve(ctx, cfg, in, out) }()
+	defer func() { cancel(); w.Close(); <-done }()
+	if _, err := fmt.Fprintln(w, `{"id":1,"method":"run","params":{"task":"wait"}}`); err != nil {
+		t.Fatal(err)
+	}
+	start := out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["event"] == "run_start" })
+	id := start["run_id"].(string)
+	for i, method := range []string{"input.submit", "respond", "cancel"} {
+		n := 100 + i
+		if _, err := fmt.Fprintf(w, `{"id":%d,"method":%q,"params":{"run_id":"stale","text":"old"}}`+"\n", n, method); err != nil {
+			t.Fatal(err)
+		}
+		reply := out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(n) })
+		if reply["error"] == nil {
+			t.Fatal(reply)
+		}
+	}
+	for i, c := range []struct{ method, extra, want string }{
+		{"input.submit", `,"text":"hello"`, "hello"},
+		{"input.edit", `,"id":1,"text":"changed"`, "changed"},
+		{"input.steering", `,"enabled":true`, "changed"},
+		{"input.list", "", "changed"},
+		{"input.remove", `,"id":1`, `"items":[]`},
+		{"cancel", "", `"ok":true`},
+	} {
+		n := i + 2
+		if _, err := fmt.Fprintf(w, "{\"id\":%d,\"method\":%q,\"params\":{\"run_id\":%q%s}}\n", n, c.method, id, c.extra); err != nil {
+			t.Fatal(err)
+		}
+		m := out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(n) })
+		raw, err := json.Marshal(m["result"])
+		if err != nil || !strings.Contains(string(raw), c.want) {
+			t.Fatal(m)
+		}
+	}
+}

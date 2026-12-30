@@ -1,0 +1,198 @@
+package rpc
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/keshon/gektor/internal/conversation"
+)
+
+func (d Config) inspect(ctx context.Context, req request) (any, error) {
+	switch req.Method {
+	case "workflow.schema":
+		if d.WorkflowSchema == nil {
+			return nil, fmt.Errorf("workflow schema unavailable")
+		}
+		if len(req.Params) == 0 {
+			req.Params = json.RawMessage(`{}`)
+		}
+		return d.WorkflowSchema(ctx, req.Params)
+	case "workflow.validate":
+		if d.ValidateDraft == nil {
+			return nil, fmt.Errorf("workflow validation unavailable")
+		}
+		var p struct {
+			Recipe json.RawMessage `json:"recipe"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, err
+		}
+		if len(p.Recipe) == 0 {
+			return nil, fmt.Errorf("recipe required")
+		}
+		return d.ValidateDraft(p.Recipe)
+	case "session.list":
+		return d.list(ctx)
+	}
+	var p struct {
+		ID     string `json:"session_id"`
+		Start  int    `json:"start"`
+		Count  int    `json:"count"`
+		Offset int    `json:"offset"`
+	}
+	if err := json.Unmarshal(req.Params, &p); err != nil {
+		return nil, err
+	}
+	s, err := d.snapshot(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if p.Start == 0 {
+		p.Start = 1
+	}
+	rows, err := conversation.PageHistory(s, p.Start, p.Count, p.Offset)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"session_id": p.ID, "rows": rows, "total": len(s.History), "context_start": s.ContextStart, "last_request": s.LastRequest}, nil
+}
+
+// TUI sessions and CLI tasks can have the same local ID.
+func (d Config) sessionDir(id string) string {
+	root := d.Directory
+	if name, ok := strings.CutPrefix(id, "tui:"); ok {
+		root, id = d.Sessions, name
+	}
+	if root == "" || !filepath.IsLocal(id) || filepath.Base(id) != id || id == "." || strings.ContainsAny(id, `\:`) {
+		return ""
+	}
+	return filepath.Join(root, id)
+}
+
+// Only the launched workspace's own task IDs are valid. Never accept snapshot paths.
+func (d Config) snapshot(id string) (conversation.Snapshot, error) {
+	var empty conversation.Snapshot
+	dir := d.sessionDir(id)
+	if dir == "" {
+		return empty, fmt.Errorf("invalid session_id")
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return empty, fmt.Errorf("unknown session")
+	}
+	path := filepath.Join(dir, conversation.SnapshotFile)
+	info, err = os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return empty, fmt.Errorf("unknown session")
+	}
+	s, err := conversation.Load(path)
+	if err != nil {
+		return empty, err
+	}
+	if s.Workspace != d.Run.Env.WS.Root() || len(s.History) == 0 {
+		return empty, fmt.Errorf("session unavailable in this workspace")
+	}
+	return s, nil
+}
+
+type summary struct {
+	ID      string    `json:"session_id"`
+	Title   string    `json:"title"`
+	Updated time.Time `json:"updated"`
+}
+
+func (d Config) list(ctx context.Context) ([]summary, error) {
+	rows, err := d.summaries(ctx, d.Directory, "")
+	if err != nil {
+		return nil, err
+	}
+	if d.Sessions != "" {
+		tui, err := d.summaries(ctx, d.Sessions, "tui:")
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, tui...)
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Updated.After(rows[j].Updated) })
+	return rows, nil
+}
+
+func (d Config) summaries(ctx context.Context, root, prefix string) ([]summary, error) {
+	rows := []summary{}
+	dirs, err := os.ReadDir(root)
+	if os.IsNotExist(err) {
+		return rows, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range dirs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !entry.IsDir() {
+			continue
+		}
+		id := prefix + entry.Name()
+		s, err := d.snapshot(id)
+		if err != nil {
+			continue
+		}
+		dir := d.sessionDir(id)
+		info, err := os.Stat(filepath.Join(dir, conversation.SnapshotFile))
+		if err != nil {
+			continue
+		}
+		title := conversation.ReadSessionTitle(dir)
+		if title == "" {
+			title = conversation.TitleFor(s.History)
+		}
+		rows = append(rows, summary{id, title, info.ModTime()})
+	}
+
+	return rows, nil
+}
+
+func (r *activeRun) input(req request) (any, error) {
+	var p struct {
+		RunID   string `json:"run_id"`
+		ID      uint64 `json:"id"`
+		Text    string `json:"text"`
+		Enabled *bool  `json:"enabled"`
+	}
+	if err := json.Unmarshal(req.Params, &p); err != nil {
+		return nil, err
+	}
+	if r == nil || p.RunID != r.id {
+		return nil, fmt.Errorf("run is no longer active")
+	}
+	var err error
+	switch req.Method {
+	case "input.submit":
+		err = r.session.Submit(p.Text)
+	case "input.edit":
+		err = r.session.EditInput(p.ID, p.Text)
+	case "input.remove":
+		err = r.session.RemoveInput(p.ID)
+	case "input.steering":
+		if p.Enabled == nil {
+			return nil, fmt.Errorf("enabled required")
+		}
+		r.session.SetSteering(*p.Enabled)
+	}
+	if err != nil {
+		return nil, err
+	}
+	pending := r.session.PendingInputs()
+	rows := make([]map[string]any, 0, len(pending))
+	for _, item := range pending {
+		rows = append(rows, map[string]any{"id": item.ID, "text": item.Message.Content, "received": item.Received})
+	}
+	return map[string]any{"run_id": r.id, "items": rows}, nil
+}
