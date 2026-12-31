@@ -24,3 +24,6 @@ func Sub(parts ...string) string {
 
 	return filepath.Join(elements...)
 }
+
+// Sessions is the shared conversation library for CLI, TUI and RPC.
+func Sessions() string { return Sub("sessions") }

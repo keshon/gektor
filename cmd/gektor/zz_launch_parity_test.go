@@ -13,6 +13,7 @@ import (
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/rpc"
 	"github.com/keshon/gektor/internal/agent/runner"
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/events"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/roles"
@@ -40,6 +41,80 @@ func (c *parityClient) Chat(_ context.Context, request llm.ChatRequest) (llm.Cha
 		return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "write", Name: "write_file", Arguments: json.RawMessage(`{"path":"notes.txt","content":"key = AKIAIOSFODNN7EXAMPLE\n"}`)}}}}, nil
 	}
 	return llm.ChatResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}, FinishReason: "stop"}, nil
+}
+
+func TestMigrateSessions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	root := filepath.Join(home, ".gektor")
+	old := filepath.Join(root, "tasks", "abc")
+	path := filepath.Join(old, conversation.SnapshotFile)
+	dest := filepath.Join(root, "sessions", "abc")
+	if err := os.MkdirAll(filepath.Join(old, "children"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	migrate := func() error { return runApplication([]string{"sessions", "migrate"}) }
+	w, err := conversation.OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if migrate() == nil {
+		t.Error("moved a busy session")
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dest, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if migrate() == nil || migratedSessionPath(path) != path {
+		t.Fatal("overwrote a collision")
+	}
+	if err := os.Remove(dest); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := migrate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, input := range []string{old, path} {
+		got, err := os.ReadFile(migratedSessionPath(input))
+		if err != nil || string(got) != "original" {
+			t.Fatal(err, string(got))
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dest, "children")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSharedSessionDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	want := filepath.Join(home, ".gektor", "sessions")
+	o, err := resolveLaunch(launchRequest{args: []string{"local task"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := func(string, ...any) {}
+	path, _, err := agentLaunchHistory(o, note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := launchRunConfiguration(o, roles.Env{}, note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := rpcConfiguration(o, cfg)
+	if filepath.Dir(filepath.Dir(path)) != want || cfg.Env.HistoryRoot != want || server.Sessions != want {
+		t.Fatalf("CLI %q, history %q, RPC %q, want %q", path, cfg.Env.HistoryRoot, server.Sessions, want)
+	}
 }
 
 func TestLaunchConfigurationAndBehaviorMatchAcrossFrontends(t *testing.T) {
@@ -90,7 +165,7 @@ func TestLaunchConfigurationAndBehaviorMatchAcrossFrontends(t *testing.T) {
 					err = runAgentCLI(t.Context(), o, cfg, nil, events.New(&wire), io.Discard, func(string, ...any) {})
 				case "rpc":
 					server := rpcConfiguration(o, cfg)
-					server.Directory = t.TempDir()
+					server.Sessions = t.TempDir()
 					err = rpc.Serve(t.Context(), server, strings.NewReader("{\"id\":1,\"method\":\"run\",\"params\":{\"task\":\"write a note\"}}\n"), &wire)
 				}
 				if err != nil {

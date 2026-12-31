@@ -1,14 +1,14 @@
 @echo off
 setlocal
 
-REM List saved tasks, or resume one.
+REM List saved sessions, or resume one.
 REM
-REM   run-resume.cmd              list .gektor\tasks (newest first)
-REM   run-resume.cmd 20261016-... resume that task id
-REM   run-resume.cmd path\to\dir resume a task directory or state file
+REM   run-resume.cmd              list .gektor\sessions (newest first)
+REM   run-resume.cmd 20261016-... resume that session id
+REM   run-resume.cmd path\to\dir resume a session directory or state file
 REM
 REM Extra flags pass through when resuming (e.g. -answer "text" for a run
-REM that paused on ask_user). The id form resolves under "%STATE_ROOT%\tasks".
+REM that paused on ask_user). The id form resolves under "%STATE_ROOT%\sessions".
 
 set "STATE_ROOT=.gektor"
 if defined USERPROFILE set "STATE_ROOT=%USERPROFILE%\.gektor"
@@ -17,12 +17,12 @@ if "%~1"=="" goto :list
 
 set "RESUME=%~1"
 if exist "%RESUME%" goto :resume
-set "RESUME=%STATE_ROOT%\tasks\%~1"
+set "RESUME=%STATE_ROOT%\sessions\%~1"
 if exist "%RESUME%" goto :resume
 
-echo ERROR: no task directory or state file at "%~1"
-echo and no task id "%~1" under "%STATE_ROOT%\tasks".
-echo Run run-resume.cmd without arguments to list saved tasks.
+echo ERROR: no session directory or state file at "%~1"
+echo and no session id "%~1" under "%STATE_ROOT%\sessions".
+echo Run run-resume.cmd without arguments to list saved sessions.
 exit /b 1
 
 :resume
@@ -33,12 +33,12 @@ if errorlevel 1 exit /b %errorlevel%
 exit /b %errorlevel%
 
 :list
-if not exist "%STATE_ROOT%\tasks" (
-    echo No saved tasks: "%STATE_ROOT%\tasks" does not exist.
+if not exist "%STATE_ROOT%\sessions" (
+    echo No saved sessions: "%STATE_ROOT%\sessions" does not exist.
     echo Run a task first with run-task.cmd or the TUI.
     exit /b 0
 )
 
-echo Saved tasks in "%STATE_ROOT%\tasks" (newest first):
-dir /b /o:-d "%STATE_ROOT%\tasks"
+echo Saved sessions in "%STATE_ROOT%\sessions" (newest first):
+dir /b /o:-d "%STATE_ROOT%\sessions"
 exit /b 0

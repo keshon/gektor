@@ -270,7 +270,7 @@ type Config struct {
 	Controls *screen.Controls // Shell-owned controls; nil creates screen-local controls.
 	MCP      *mcpmanager.Manager
 	// SessionsRoot is the saved-session library; empty uses the prepared profile
-	// directory, or the user tasks directory when no profile is supplied.
+	// directory, or the shared session directory when no profile is supplied.
 	SessionsRoot     string
 	SessionDirectory string
 	Application      *settings.Application
@@ -520,7 +520,7 @@ func newModel(uiCtx context.Context, cfg Config) *Model {
 	}
 
 	if m.sessionsRoot == "" {
-		m.sessionsRoot = userdirs.Sub("tasks")
+		m.sessionsRoot = userdirs.Sessions()
 	}
 
 	m.refreshSessions()

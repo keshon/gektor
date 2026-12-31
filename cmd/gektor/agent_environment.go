@@ -46,7 +46,7 @@ func launchRunConfiguration(o resolvedLaunch, base roles.Env, note func(string, 
 	env.MaxSteps, env.DelegateSteps, env.DelegateMaxSteps = o.maxSteps, o.delegateSteps, o.delegateMaxSteps
 	env.RunTimeout, env.Policy = o.runTimeout, buildPolicy(o.allow, o.ask, o.deny)
 	env.BackendKind = o.backendKind
-	env.HistoryRoot = userdirs.Sub("tasks")
+	env.HistoryRoot = userdirs.Sessions()
 	env.Stream = o.stream || o.tui
 	env.Rules = contentcheck.Secrets()
 	return runner.Config{Env: env, Task: o.task, Plan: o.plan, WorkflowRecipe: o.workflowRecipe, Verify: verificationCommand(o.verifyCmd, o.workspace), VerifyCommand: o.verifyCmd, ResumeAnswer: o.answer}, nil

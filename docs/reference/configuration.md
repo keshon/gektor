@@ -4,8 +4,7 @@ Look up configuration precedence, saved state, capability files and adapter prot
 
 ## State
 
-CLI task history is stored under `~/.gektor/tasks/<id>/`; TUI Agent sessions
-use `~/.gektor/sessions/<id>/`. Each has a `state.json` snapshot, rewritten
+CLI, TUI and Desktop share `~/.gektor/sessions/<id>/state.json`, a snapshot, rewritten
 atomically as the agent progresses. Display titles, mode metadata, child
 archives and retained tool output can be stored alongside it. See
 [saved data](configuration.md#saved-data) for the storage locations.
@@ -83,8 +82,7 @@ On Windows, `~` means your user folder, usually `C:\Users\<name>`.
 | SSH connections | `~/.gektor/ssh.json` | Named endpoints, trusted-hosts file, key paths and credential/environment references; no literal secrets |
 | SSH credentials | `~/.gektor/credentials/ssh/` | Password/passphrase values addressed by opaque profile references; Windows TUI entry encrypts them for the current account |
 | External applications | `~/.gektor/applications.json` | Executable path overrides and disabled applications; omitted paths use PATH |
-| Agent sessions | `~/.gektor/sessions/` | TUI conversation history and saved context |
-| CLI tasks | `~/.gektor/tasks/` | Standalone CLI session history |
+| Agent sessions | `~/.gektor/sessions/` | CLI, TUI and Desktop conversation history |
 | Explicit memory | `~/.gektor/memory/memory.json` | Local user/project facts, revisions and project identities; not stored in Git |
 | Spend tracking | `~/.gektor/spend/accounts.json` and `~/.gektor/spend/ledger.json` | Account settings, entered baselines and locally metered calls |
 | Workflow recipes | Files you choose inside the workspace | Editable instructions; can be tracked in Git |

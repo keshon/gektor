@@ -56,8 +56,8 @@ result also contains `answer`. An error has an `error.message` instead.
 {"id":7,"method":"session.fork","params":{"session_id":"abc12345","task":"Explore another approach"}}
 ```
 
-- List returns `session_id`, `title` and `updated` for readable CLI/RPC tasks and
-  TUI sessions with a matching workspace, newest first. Treat IDs as opaque.
+- List returns `session_id`, `title` and `updated` for readable sessions
+  with a matching workspace, newest first. Treat IDs as opaque.
 - Open reads the last saved archive. Use `rows`, `total`, `context_start` and
   `last_request` for history and context inspection. Row IDs start at 1.
   Request at most 10 rows. For a truncated row, repeat its ID as `start`

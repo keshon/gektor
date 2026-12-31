@@ -23,7 +23,7 @@ see [building from source](../development/README.md).
 ```bash
 go run ./cmd/gektor [flags] "task description"
 ./gektor.exe -tui
-go run ./cmd/gektor -resume .gektor/tasks/<id>
+go run ./cmd/gektor -resume ~/.gektor/sessions/<id>
 ```
 
 Put all flags before the task: Go's flag parser stops at the first positional

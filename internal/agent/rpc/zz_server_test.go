@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -81,7 +82,7 @@ func testServerConfig(t *testing.T, client llm.Client) Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Config{Run: runner.Config{Env: roles.Env{Client: client, WS: ws, Procs: toolbackground.New()}}, Directory: t.TempDir()}
+	return Config{Run: runner.Config{Env: roles.Env{Client: client, WS: ws, Procs: toolbackground.New()}}, Sessions: filepath.Join(t.TempDir(), "sessions")}
 }
 
 // outLines collects stdout lines from a Serve under test.

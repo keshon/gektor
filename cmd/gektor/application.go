@@ -10,6 +10,7 @@ import (
 
 	"github.com/keshon/gektor/internal/agent/rpc"
 	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/conversation"
 	"github.com/keshon/gektor/internal/httptransport"
 	"github.com/keshon/gektor/internal/llm"
 	"github.com/keshon/gektor/internal/tui"
@@ -46,19 +47,22 @@ type launchRequest struct {
 }
 
 func runApplication(args []string) error {
+	if len(args) == 2 && args[0] == "sessions" && args[1] == "migrate" {
+		return conversation.MigrateTasks(userdirs.Sub("tasks"), userdirs.Sessions())
+	}
 	if len(args) == 4 && args[0] == "sessions" && args[1] == "manage" {
 		var params json.RawMessage
 		if err := json.NewDecoder(os.Stdin).Decode(&params); err != nil {
 			return err
 		}
-		result, err := rpc.ManageSession(userdirs.Sub("tasks"), userdirs.Sub("sessions"), args[3], args[2], params)
+		result, err := rpc.ManageSession(userdirs.Sessions(), args[3], args[2], params)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(result)
 	}
 	if len(args) == 3 && args[0] == "sessions" && args[1] == "search" {
-		hits, err := rpc.SearchSessions(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"), args[2])
+		hits, err := rpc.SearchSessions(context.Background(), userdirs.Sessions(), args[2])
 		if err != nil {
 			return err
 		}
@@ -72,7 +76,7 @@ func runApplication(args []string) error {
 		return manageProfiles(userdirs.Sub("application.json"), startup, os.Stdin, os.Stdout)
 	}
 	if len(args) == 2 && args[0] == "sessions" && args[1] == "list" {
-		index, err := rpc.SessionIndex(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"))
+		index, err := rpc.SessionIndex(context.Background(), userdirs.Sessions())
 		if err != nil {
 			return err
 		}

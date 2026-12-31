@@ -76,19 +76,15 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 	return map[string]any{"session_id": p.ID, "rows": rows, "total": len(s.History), "context_start": s.ContextStart, "last_request": s.LastRequest}, nil
 }
 
-// TUI sessions and CLI tasks can have the same local ID.
 func (d Config) sessionDir(id string) string {
-	root := d.Directory
-	if name, ok := strings.CutPrefix(id, "tui:"); ok {
-		root, id = d.Sessions, name
-	}
+	root := d.Sessions
 	if root == "" || !filepath.IsLocal(id) || filepath.Base(id) != id || id == "." || strings.ContainsAny(id, `\:`) {
 		return ""
 	}
 	return filepath.Join(root, id)
 }
 
-// Only the launched workspace's own task IDs are valid. Never accept snapshot paths.
+// Only the launched workspace's own session IDs are valid. Never accept snapshot paths.
 func (d Config) snapshot(id, workspace string) (conversation.Snapshot, error) {
 	s, err := d.readSnapshot(id)
 	if err != nil {
@@ -127,13 +123,13 @@ func (d Config) readSnapshot(id string) (conversation.Snapshot, error) {
 
 // ManageSession applies local library edits without changing an agent's workspace.
 // The workspace is checked against the saved session and never used as a path.
-func ManageSession(tasks, sessions, workspace, method string, params json.RawMessage) (any, error) {
+func ManageSession(sessions, workspace, method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "session.rename", "session.pin", "session.delete":
 	default:
 		return nil, fmt.Errorf("unknown library operation")
 	}
-	d := Config{Directory: tasks, Sessions: sessions}
+	d := Config{Sessions: sessions}
 	return d.manageSession(request{Method: method, Params: params}, workspace)
 }
 
@@ -192,8 +188,8 @@ type summary struct {
 }
 
 // SearchSessions returns matching IDs without exporting transcripts to the renderer.
-func SearchSessions(ctx context.Context, tasks, sessions, query string) ([]string, error) {
-	d := Config{Directory: tasks, Sessions: sessions}
+func SearchSessions(ctx context.Context, sessions, query string) ([]string, error) {
+	d := Config{Sessions: sessions}
 	rows, err := d.list(ctx, "", strings.ToLower(query))
 	if err != nil {
 		return nil, err
@@ -207,8 +203,8 @@ func SearchSessions(ctx context.Context, tasks, sessions, query string) ([]strin
 
 // SessionIndex lists saved titles without opening a workspace or starting a backend.
 // Only the local CLI may enumerate workspaces. RPC session.list stays scoped.
-func SessionIndex(ctx context.Context, tasks, sessions string) (json.RawMessage, error) {
-	d := Config{Directory: tasks, Sessions: sessions}
+func SessionIndex(ctx context.Context, sessions string) (json.RawMessage, error) {
+	d := Config{Sessions: sessions}
 	rows, err := d.list(ctx, "", "")
 	if err != nil {
 		return nil, err
@@ -223,24 +219,8 @@ func SessionIndex(ctx context.Context, tasks, sessions string) (json.RawMessage,
 }
 
 func (d Config) list(ctx context.Context, workspace, query string) ([]summary, error) {
-	rows, err := d.summaries(ctx, d.Directory, "", workspace, query)
-	if err != nil {
-		return nil, err
-	}
-	if d.Sessions != "" {
-		tui, err := d.summaries(ctx, d.Sessions, "tui:", workspace, query)
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, tui...)
-	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Updated.After(rows[j].Updated) })
-	return rows, nil
-}
-
-func (d Config) summaries(ctx context.Context, root, prefix, workspace, query string) ([]summary, error) {
 	rows := []summary{}
-	dirs, err := os.ReadDir(root)
+	dirs, err := os.ReadDir(d.Sessions)
 	if os.IsNotExist(err) {
 		return rows, nil
 	}
@@ -254,7 +234,7 @@ func (d Config) summaries(ctx context.Context, root, prefix, workspace, query st
 		if !entry.IsDir() {
 			continue
 		}
-		id := prefix + entry.Name()
+		id := entry.Name()
 		s, err := d.readSnapshot(id)
 		if err != nil || (workspace != "" && s.Workspace != workspace) {
 			continue
@@ -283,6 +263,7 @@ func (d Config) summaries(ctx context.Context, root, prefix, workspace, query st
 		rows = append(rows, summary{LaunchProfile: s.LaunchProfile, Workspace: s.Workspace, ID: id, Title: title, Updated: info.ModTime(), Pinned: conversation.SessionPinned(dir)})
 	}
 
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Updated.After(rows[j].Updated) })
 	return rows, nil
 }
 

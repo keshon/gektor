@@ -65,7 +65,7 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	a := call("run", map[string]string{"task": "first"})
 	id := a["session_id"].(string)
 	p := map[string]string{"session_id": id}
-	hits, err := SearchSessions(t.Context(), cfg.Directory, cfg.Sessions, "DONE")
+	hits, err := SearchSessions(t.Context(), cfg.Sessions, "DONE")
 	if err != nil || len(hits) != 1 || hits[0] != id {
 		t.Fatal(hits, err)
 	}
@@ -87,29 +87,25 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	if len(listed["result"].([]any)) != 2 {
 		t.Fatal(listed)
 	}
-	cfg.Sessions = t.TempDir()
-	if err := os.Rename(filepath.Join(cfg.Directory, fork["session_id"].(string)), filepath.Join(cfg.Sessions, id)); err != nil {
-		t.Fatal(err)
-	}
-	pin, err := json.Marshal(map[string]any{"session_id": "tui:" + id, "pinned": true})
+	forkID := fork["session_id"].(string)
+	pin, err := json.Marshal(map[string]any{"session_id": forkID, "pinned": true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ManageSession(cfg.Directory, cfg.Sessions, "other", "session.pin", pin); err == nil {
+	if _, err := ManageSession(cfg.Sessions, "other", "session.pin", pin); err == nil {
 		t.Fatal("accepted wrong workspace")
 	}
-	if _, err := ManageSession(cfg.Directory, cfg.Sessions, cfg.Run.Env.WS.Root(), "session.compact", pin); err == nil {
+	if _, err := ManageSession(cfg.Sessions, cfg.Run.Env.WS.Root(), "session.compact", pin); err == nil {
 		t.Fatal("allowed compaction through library")
 	}
-	if _, err := ManageSession(cfg.Directory, cfg.Sessions, cfg.Run.Env.WS.Root(), "session.pin", pin); err != nil {
+	if _, err := ManageSession(cfg.Sessions, cfg.Run.Env.WS.Root(), "session.pin", pin); err != nil {
 		t.Fatal(err)
 	}
-	tui := map[string]string{"session_id": "tui:" + id, "task": "from desktop"}
-	if call("session.resume", tui)["session_id"] != "tui:"+id || call("session.open", p)["total"] != after["total"] {
-		t.Fatal("session roots collided")
+	if call("session.resume", map[string]string{"session_id": forkID, "task": "from desktop"})["session_id"] != forkID || call("session.open", p)["total"] != after["total"] {
+		t.Fatal("fork changed the original")
 	}
-	index, err := SessionIndex(t.Context(), cfg.Directory, cfg.Sessions)
-	if err != nil || !strings.Contains(string(index), "tui:"+id) || strings.Contains(string(index), "archive_messages") {
+	index, err := SessionIndex(t.Context(), cfg.Sessions)
+	if err != nil || strings.Contains(string(index), "tui:") || strings.Contains(string(index), "archive_messages") {
 		t.Fatal(string(index), err)
 	}
 	var saved []struct {
@@ -119,19 +115,15 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(index, &saved); err != nil {
 		t.Fatal(err)
 	}
-	for key, root := range map[string]string{id: cfg.Directory, "tui:" + id: cfg.Sessions} {
-		var path string
-		for _, row := range saved {
-			if row.ID == key {
-				path = row.Path
-			}
-		}
-		if path != filepath.Join(root, id) {
-			t.Fatalf("session %q path = %q", key, path)
+	if len(saved) != 2 {
+		t.Fatal(saved)
+	}
+	for _, row := range saved {
+		if row.Path != filepath.Join(cfg.Sessions, row.ID) {
+			t.Fatalf("session %q path = %q", row.ID, row.Path)
 		}
 	}
 	other := testServerConfig(t, stub)
-	other.Directory = cfg.Directory
 	other.Sessions = cfg.Sessions
 	if got := requestResult(t, other, "session.list", nil); len(got["result"].([]any)) != 0 {
 		t.Fatal(got)
@@ -268,7 +260,7 @@ func TestSessionManagement(t *testing.T) {
 	run := requestResult(t, cfg, "run", map[string]string{"task": "start"})
 	id := run["result"].(map[string]any)["session_id"].(string)
 	other := testServerConfig(t, stub)
-	other.Directory = cfg.Directory
+	other.Sessions = cfg.Sessions
 	p := map[string]any{"session_id": id, "title": "Updated", "pinned": true}
 	for _, method := range []string{"session.rename", "session.pin", "session.delete"} {
 		if requestResult(t, other, method, p)["error"] == nil {
@@ -312,7 +304,7 @@ func TestBoundProfileMismatch(t *testing.T) {
 	cfg.Run.Env.LaunchProfile = "local.json"
 	reply := requestResult(t, cfg, "run", map[string]string{"task": "private"})
 	id := reply["result"].(map[string]any)["session_id"].(string)
-	index, err := SessionIndex(t.Context(), cfg.Directory, cfg.Sessions)
+	index, err := SessionIndex(t.Context(), cfg.Sessions)
 	if err != nil || !strings.Contains(string(index), "local.json") {
 		t.Fatal(string(index), err)
 	}
@@ -327,7 +319,6 @@ func TestBoundProfileMismatch(t *testing.T) {
 
 func TestSessionImage(t *testing.T) {
 	cfg := testServerConfig(t, &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "ok"}}}})
-	cfg.Sessions = filepath.Join(t.TempDir(), "sessions")
 	cfg.Run.Env.Vision = true
 	var data bytes.Buffer
 	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 800, 400))); err != nil {
@@ -370,7 +361,7 @@ func TestSessionImage(t *testing.T) {
 	}
 
 	other := testServerConfig(t, &stubChat{})
-	other.Directory, other.Sessions = cfg.Directory, cfg.Sessions
+	other.Sessions = cfg.Sessions
 	denied := requestResult(t, other, "session.image", map[string]any{"session_id": id, "attachment": "attachment:1"})
 	if denied["error"] == nil {
 		t.Fatal("image crossed workspaces")

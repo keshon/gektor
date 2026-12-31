@@ -60,8 +60,7 @@ func rpcConfiguration(o resolvedLaunch, cfg runner.Config) rpc.Config {
 			return workflowRequest(ctx, s, method, raw)
 		},
 		ValidateDraft: validateWorkflowDraft,
-		Directory:     userdirs.Sub("tasks"),
-		Sessions:      userdirs.Sub("sessions"),
+		Sessions:      cfg.Env.HistoryRoot,
 		Permission: func(answer agent.Suspender) permission.Gate {
 			return permission.LogGate(o.auditPath, "serve", permissionGateContext(o.yes, answer, cfg.Env.WS))
 		},

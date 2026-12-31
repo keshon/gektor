@@ -33,7 +33,6 @@ type Config struct {
 	Run            runner.Config
 	Steering       func(*bool) (bool, error)
 	Manage         func(context.Context, string, json.RawMessage) (any, error)
-	Directory      string
 	Sessions       string
 	Permission     func(agent.Suspender) permission.Gate
 	Workflow       func(context.Context, string, json.RawMessage, permission.Gate, func(string, map[string]any)) (any, error)
@@ -62,7 +61,7 @@ type respondParams struct {
 // Serve runs the request loop until stdin closes. out carries events
 // and id-responses, never human-readable diagnostics.
 func Serve(ctx context.Context, d Config, in io.Reader, out io.Writer) error {
-	if d.Run.Env.Client == nil || d.Run.Env.WS == nil || d.Directory == "" {
+	if d.Run.Env.Client == nil || d.Run.Env.WS == nil || d.Sessions == "" {
 		return fmt.Errorf("stdio RPC requires a prepared environment and task directory")
 	}
 
@@ -357,6 +356,7 @@ func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitte
 	}
 
 	cfg := d.Run
+	cfg.Env.HistoryRoot = d.Sessions
 	cfg.Task = p.Task
 	var saved conversation.Snapshot
 	if method == "run" {
@@ -393,12 +393,12 @@ func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitte
 		cfg.Images = append(cfg.Images, full)
 	}
 	if method != "session.resume" {
-		if err := os.MkdirAll(d.Directory, 0700); err != nil {
+		if err := os.MkdirAll(d.Sessions, 0700); err != nil {
 			return nil, err
 		}
 		var id [4]byte
 		rand.Read(id[:])
-		dir := filepath.Join(d.Directory, fmt.Sprintf("%x", id))
+		dir := filepath.Join(d.Sessions, fmt.Sprintf("%x", id))
 		err := os.Mkdir(dir, 0700)
 		if err != nil {
 			return nil, err

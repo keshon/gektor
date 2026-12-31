@@ -4,7 +4,13 @@ Use the session list to reopen a conversation. Compaction shortens the model's w
 
 ## Save and reopen a conversation
 
-Conversations are saved under `~/.gektor/sessions/` in the normal TUI launch.
+CLI, TUI and Desktop share `~/.gektor/sessions/`.
+
+To import older CLI and Desktop conversations from `~/.gektor/tasks/`, close
+older clients and run `gektor sessions migrate` once. It moves whole directories
+without changing IDs. Locked sessions and conflicting IDs stay in place.
+You can rerun the command after resolving conflicts. Old `-resume` and `-fork`
+paths still work after migration.
 Choose **Open session…** in the Session menu, or press `Ctrl+P`, to search and reopen one.
 The conversation opens at the latest reply. If you open a match from saved
 message history, it jumps to that message. Opening a session does not send a

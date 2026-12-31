@@ -37,6 +37,8 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 		return fmt.Errorf(`usage: gektor [flags] "task description"  (or  gektor -resume <state.json> [-answer "..."])`)
 	}
 
+	o.resume = migratedSessionPath(o.resume)
+	o.fork = migratedSessionPath(o.fork)
 	root, err := resumeWorkspace(o)
 	if err != nil {
 		return err
@@ -203,6 +205,27 @@ func runAgentLaunch(launch launchRequest, o resolvedLaunch) error {
 	return runAgentCLI(ctx, o, cfg, forkHistory, emitter, noteW, note)
 }
 
+// Old resume commands may point to a directory or its snapshot.
+func migratedSessionPath(path string) string {
+	if path == "" {
+		return path
+	}
+	dir, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	if filepath.Base(dir) == conversation.SnapshotFile {
+		dir = filepath.Dir(dir)
+	}
+	if filepath.Dir(dir) != userdirs.Sub("tasks") {
+		return path
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return path
+	}
+	return filepath.Join(userdirs.Sessions(), filepath.Base(dir), conversation.SnapshotFile)
+}
+
 // resumeWorkspace resolves archive metadata before composing workspace services.
 func resumeWorkspace(o resolvedLaunch) (string, error) {
 	if o.resume != "" {
@@ -327,7 +350,7 @@ func agentLaunchHistory(o resolvedLaunch, note func(string, ...any)) (string, []
 	} else if !o.serve && (!o.tui || o.task != "" || o.fork != "") {
 		sum := sha1.Sum([]byte(o.task + time.Now().String()))
 		taskID := hex.EncodeToString(sum[:])[:8]
-		taskDir := userdirs.Sub("tasks", taskID)
+		taskDir := filepath.Join(userdirs.Sessions(), taskID)
 		stateFile = filepath.Join(taskDir, conversation.SnapshotFile)
 		// The session title lives with the session (pi's session_info):
 		// written once here, rewritten on TUI rename, derived from
