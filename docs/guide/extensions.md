@@ -373,8 +373,8 @@ without a name use their package path as an ID. Frontmatter is limited to 16 KiB
 Only metadata enters the bounded initial catalog.
 
 The initial catalog uses IDs and descriptions shortened to 120 characters.
-If the list exceeds 2 KiB, only discovery instructions and the count enter the
-prompt. Full metadata remains searchable through `system_info group=skills`.
+If the list exceeds 2 KiB, the prompt shows as many complete IDs as fit.
+Full metadata remains searchable through `system_info group=skills`.
 
 For a new request in an interactive session, Gektor can show up to three
 matching skill IDs and descriptions next to the turn. Matching uses the ID,

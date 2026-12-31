@@ -350,10 +350,23 @@ func (w *Workspace) skillCatalog() string {
 		}
 		b.WriteByte('\n')
 	}
-	if len(header)+b.Len() > 2048 {
-		return fmt.Sprintf("\n\n%d skills available. Search metadata with system_info group=skills (filter, offset, limit); then load_skill by ID. Full guides are not loaded.", len(entries)) + warning
+	const budget = 2048
+	if len(header)+b.Len() <= budget {
+		return header + b.String() + warning
 	}
-	return header + b.String() + warning
+
+	// Keep IDs visible when descriptions no longer fit. Never split an ID.
+	b.Reset()
+	fmt.Fprintf(&b, "\n\n%d skills available. Use load_skill by ID when relevant. Search all descriptions with system_info group=skills.\n", len(entries))
+	for _, skill := range entries {
+		if b.Len()+len(skill.ID)+len(" ...") > budget {
+			b.WriteString("...")
+			break
+		}
+		b.WriteString(skill.ID)
+		b.WriteByte(' ')
+	}
+	return strings.TrimSuffix(b.String(), " ") + warning
 }
 
 func shortSkillDescription(text string) string {

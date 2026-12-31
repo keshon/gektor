@@ -8,6 +8,38 @@ import (
 	"testing"
 )
 
+func TestCompactSkillCatalog(t *testing.T) {
+	root := t.TempDir()
+	for i := range 27 {
+		dir := filepath.Join(root, "skills", fmt.Sprintf("skill-%02d", i))
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		guide := "---\ndescription: " + strings.Repeat("description ", 10) + "\n---\nPRIVATE GUIDE"
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(guide), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	list, err := w.Skills()
+	if err != nil || len(list) != 30 {
+		t.Fatal(len(list), err)
+	}
+	got := w.Instructions()
+	for _, s := range list {
+		if !strings.Contains(got, s.ID) {
+			t.Fatalf("catalog omitted %s", s.ID)
+		}
+	}
+	if len(got) > 2048 || strings.Contains(got, "PRIVATE GUIDE") {
+		t.Fatal(got)
+	}
+}
+
 func TestNestedSkillDiscoveryAndBoundedCatalog(t *testing.T) {
 	root := t.TempDir()
 	for i := 0; i < 80; i++ {
@@ -34,6 +66,9 @@ func TestNestedSkillDiscoveryAndBoundedCatalog(t *testing.T) {
 	}
 	got := w.Instructions()
 	if !strings.Contains(got, "83 skills available") || !strings.Contains(got, "group=skills") || strings.Contains(got, "PRIVATE GUIDE") || len(got) > 2048 {
+		t.Fatal(got)
+	}
+	if !strings.Contains(got, list[0].ID) || !strings.Contains(got, "...") {
 		t.Fatal(got)
 	}
 	// Discovery is live; the cached prompt remains stable.

@@ -1,5 +1,18 @@
 ---
 name: research-sources
+keywords:
+  - primary sources
+  - fact check
+  - verify sources
+  - online research
+  - по первоисточникам
+  - проверь источники
+  - проверка фактов
+  - проверь онлайн
+  - поиск источников
+  - копнуть онлайн
+  - найди источники
+  - проверь в интернете
 description: Find and verify sources for research across science, health, law, tech, culture, and everyday topics.
 ---
 
