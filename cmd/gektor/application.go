@@ -69,7 +69,7 @@ func runApplication(args []string) error {
 		if len(args) == 3 {
 			startup = args[2]
 		}
-		return manageProfiles(userdirs.Sub("application.json"), startup)
+		return manageProfiles(userdirs.Sub("application.json"), startup, os.Stdin, os.Stdout)
 	}
 	if len(args) == 2 && args[0] == "sessions" && args[1] == "list" {
 		index, err := rpc.SessionIndex(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"))

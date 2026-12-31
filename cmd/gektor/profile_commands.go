@@ -1,25 +1,42 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os"
+	"io"
 	"slices"
+	"strings"
 
+	"github.com/keshon/gektor/internal/app"
 	"github.com/keshon/gektor/internal/config"
 	"github.com/keshon/gektor/internal/providers"
 )
 
 // manageProfiles keeps profile validation and managed paths in the CLI.
-func manageProfiles(path, startup string) error {
+func manageProfiles(path, startup string, in io.Reader, out io.Writer) error {
 	var q struct {
 		Action, Path string
 		Source, Name string
 		Sections     map[string]map[string]string
 		Network      *config.Network
 	}
-	if err := json.NewDecoder(os.Stdin).Decode(&q); err != nil {
+	if err := json.NewDecoder(in).Decode(&q); err != nil {
 		return err
+	}
+	// Discovery uses the unsaved connection fields, even before a model is chosen.
+	if q.Action == "models" {
+		values := q.Sections["model"]
+		models, err := app.DiscoverModels(context.Background(), app.BackendOptions{
+			Kind:      strings.TrimSpace(values["kind"]),
+			URL:       strings.TrimSpace(values["endpoint"]),
+			KeyMode:   providers.KeyMode(values["auth"]),
+			APIKeyEnv: strings.TrimSpace(values["key-env"]),
+		})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(models)
 	}
 	prefs, err := config.LoadPreferences(path)
 	if err != nil {
@@ -46,7 +63,7 @@ func manageProfiles(path, startup string) error {
 		if _, err := load(q.Path); err != nil {
 			return err
 		}
-		return json.NewEncoder(os.Stdout).Encode(true)
+		return json.NewEncoder(out).Encode(true)
 	case "list", "":
 	case "save":
 		if q.Sections == nil {
@@ -141,5 +158,5 @@ func manageProfiles(path, startup string) error {
 		}
 		catalog = append(catalog, map[string]any{"kind": kind, "account": descriptor.Auth == providers.ChatGPTAccount, "sampling": descriptor.Sampling, "reasoning": descriptor.Reasoning, "samplers": kind == "llama"})
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"providers": catalog, "rows": rows, "active": active, "network": prefs.Network, "path": rows[active].Path})
+	return json.NewEncoder(out).Encode(map[string]any{"providers": catalog, "rows": rows, "active": active, "network": prefs.Network, "path": rows[active].Path})
 }
