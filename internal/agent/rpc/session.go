@@ -255,15 +255,35 @@ func (d Config) summaries(ctx context.Context, root, prefix, workspace, query st
 	return rows, nil
 }
 
-func (r *activeRun) input(req request) (any, error) {
+func (r *activeRun) input(req request, steering func(*bool) (bool, error)) (any, error) {
 	var p struct {
 		RunID   string `json:"run_id"`
 		ID      uint64 `json:"id"`
 		Text    string `json:"text"`
 		Enabled *bool  `json:"enabled"`
+		Persist bool   `json:"persist"`
 	}
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		return nil, err
+	}
+	if req.Method == "input.steering" && p.Persist {
+		if steering == nil {
+			return nil, fmt.Errorf("steering preferences unavailable")
+		}
+		if p.RunID != "" && (r == nil || r.session == nil || p.RunID != r.id) {
+			return nil, fmt.Errorf("run is no longer active")
+		}
+		if p.Enabled != nil && r != nil && p.RunID == "" {
+			return nil, fmt.Errorf("active run ID required")
+		}
+		enabled, err := steering(p.Enabled)
+		if err != nil {
+			return nil, err
+		}
+		if p.RunID != "" && p.Enabled != nil {
+			r.session.SetSteering(enabled)
+		}
+		return map[string]bool{"enabled": enabled}, nil
 	}
 	if r == nil || r.session == nil || p.RunID != r.id {
 		return nil, fmt.Errorf("run is no longer active")

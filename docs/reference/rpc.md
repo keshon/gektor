@@ -127,6 +127,10 @@ pending `items` with `id`, `text` and `received`. Received items cannot be
 edited or removed. Steering controls admission of new tools. It leaves running
 tools alone. Keep drafts for a future turn in the client.
 
+For the shared TUI preference, call `input.steering` with `{"persist":true}`.
+It returns `enabled`. Include `enabled` to save a change and the current `run_id`
+to apply it during a run. Run-only changes omit `persist` and do not write settings.
+
 Include `params.run_id` with `respond` and `cancel` to reject stale controls
 after switching sessions. Older clients may omit it.
 

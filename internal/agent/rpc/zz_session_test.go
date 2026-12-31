@@ -91,6 +91,33 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSteeringPreference(t *testing.T) {
+	cfg := testServerConfig(t, &hangForever{})
+	enabled := true
+	cfg.Steering = func(next *bool) (bool, error) {
+		if next != nil {
+			enabled = *next
+		}
+		return enabled, nil
+	}
+	params := map[string]any{"persist": true, "enabled": false, "run_id": "stale"}
+	stale := requestResult(t, cfg, "input.steering", params)
+	if stale["error"] == nil || !enabled {
+		t.Fatal(stale)
+	}
+	delete(params, "run_id")
+	saved := requestResult(t, cfg, "input.steering", params)
+	if saved["error"] != nil || enabled {
+		t.Fatal(saved)
+	}
+	delete(params, "enabled")
+	read := requestResult(t, cfg, "input.steering", params)
+	data, _ := read["result"].(map[string]any)
+	if data["enabled"] != false {
+		t.Fatal(read)
+	}
+}
+
 func TestLiveQueueTargetsOnlyCurrentRun(t *testing.T) {
 	cfg := testServerConfig(t, &hangForever{})
 	in, w := io.Pipe()

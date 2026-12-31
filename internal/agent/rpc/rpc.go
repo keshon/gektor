@@ -31,6 +31,7 @@ import (
 // Config carries one prepared launch. Each request copies the complete run config.
 type Config struct {
 	Run            runner.Config
+	Steering       func(*bool) (bool, error)
 	Manage         func(context.Context, string, json.RawMessage) (any, error)
 	Directory      string
 	Sessions       string
@@ -206,7 +207,7 @@ readLoop:
 			result, err := d.inspect(ctx, req)
 			respond(req.ID, result, err)
 		case "input.submit", "input.list", "input.edit", "input.remove", "input.steering":
-			result, err := run.input(req)
+			result, err := run.input(req, d.Steering)
 			respond(req.ID, result, err)
 		case "run", "session.resume", "session.fork",
 			"workflow.run", "workflow.review", "workflow.runs", "workflow.inspect", "workflow.test_step", "workflow.test":

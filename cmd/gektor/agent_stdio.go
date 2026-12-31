@@ -3,19 +3,32 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/keshon/gektor/internal/mcpmanager"
 	"os"
 
 	"github.com/keshon/gektor/internal/agent"
 	"github.com/keshon/gektor/internal/agent/rpc"
 	"github.com/keshon/gektor/internal/agent/runner"
 	"github.com/keshon/gektor/internal/app"
+	"github.com/keshon/gektor/internal/config"
+	"github.com/keshon/gektor/internal/mcpmanager"
 	"github.com/keshon/gektor/internal/permission"
 	"github.com/keshon/gektor/internal/userdirs"
 )
 
 func serveAgentLaunch(ctx context.Context, o resolvedLaunch, cfg runner.Config, m *mcpmanager.Manager) error {
 	server := rpcConfiguration(o, cfg)
+	server.Steering = func(next *bool) (bool, error) {
+		path := userdirs.Sub("application.json")
+		prefs, err := config.LoadPreferences(path)
+		if err != nil {
+			return false, err
+		}
+		if next != nil && prefs.Harness.Steering != *next {
+			prefs.Harness.Steering = *next
+			err = config.SavePreferences(path, prefs)
+		}
+		return prefs.Harness.Steering, err
+	}
 	server.Manage = func(ctx context.Context, method string, raw json.RawMessage) (any, error) {
 		if method == "tools.preferences" {
 			return executablePreferences(raw)
