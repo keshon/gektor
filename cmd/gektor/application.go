@@ -53,8 +53,12 @@ func runApplication(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(hits)
 	}
-	if len(args) == 2 && args[0] == "profiles" && args[1] == "manage" {
-		return manageProfiles(userdirs.Sub("application.json"))
+	if (len(args) == 2 || len(args) == 3) && args[0] == "profiles" && args[1] == "manage" {
+		var startup string
+		if len(args) == 3 {
+			startup = args[2]
+		}
+		return manageProfiles(userdirs.Sub("application.json"), startup)
 	}
 	if len(args) == 2 && args[0] == "sessions" && args[1] == "list" {
 		index, err := rpc.SessionIndex(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"))

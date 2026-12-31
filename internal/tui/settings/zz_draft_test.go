@@ -91,3 +91,30 @@ func TestFailedResolutionCanBeCorrectedWithoutChangingBase(t *testing.T) {
 		t.Fatalf("corrected edit did not resolve: %+v %v", resolved.Generation, err)
 	}
 }
+
+func TestProviderChangePrecedesSampling(t *testing.T) {
+	p := profile()
+	p.Provider.Kind = "kobold"
+	d := New(p)
+	for _, key := range []string{"generation", "model"} {
+		_, fields := PageFields(p, key, config.Preferences{})
+		d.Visit(key, fields)
+		for i := range fields {
+			switch fields[i].Key {
+			case "kind":
+				fields[i].Value = "llama"
+			case "temperature":
+				fields[i].Value = "0"
+			}
+		}
+		d.Store(key, fields)
+	}
+	got, err := d.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp := got.Generation.Sampling.Temperature
+	if temp == nil || *temp != 0 {
+		t.Fatal("explicit llama zero lost when switching providers")
+	}
+}

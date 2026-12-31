@@ -266,7 +266,17 @@ func (m *Manager) Save(s Server) error {
 	if e := m.validate(s); e != nil {
 		return e
 	}
-
+	// Import issues fresh references. An ordinary edit must never redirect an existing one.
+	old := m.servers[s.ID]
+	if old.URL != s.URL {
+		for _, ref := range old.HeaderRefs {
+			for _, next := range s.HeaderRefs {
+				if ref == next {
+					return fmt.Errorf("authenticated endpoint changes require importing a new server")
+				}
+			}
+		}
+	}
 	if e := os.MkdirAll(m.directory, 0700); e != nil {
 		return e
 	}
@@ -305,7 +315,6 @@ func (m *Manager) Save(s Server) error {
 		return e
 	}
 
-	old := m.servers[s.ID]
 	finish, e = m.install(s)
 	if e != nil {
 		return e

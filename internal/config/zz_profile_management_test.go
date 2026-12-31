@@ -68,3 +68,21 @@ func TestNamedLaunchProfileCannotModifyPrivateOrExternalFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateNamedLaunchProfileRejectsPartialRename(t *testing.T) {
+	prefs := filepath.Join(t.TempDir(), "application.json")
+	p := DefaultProfile()
+	path, err := CreateNamedLaunchProfile(prefs, "Old", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Name = "New"
+	p.Generation.MaxTokens = -1
+	if UpdateNamedLaunchProfile(prefs, path, p) == nil {
+		t.Fatal("invalid update")
+	}
+	saved, err := LoadLaunchProfile(path, prefs)
+	if err != nil || saved.Name != "Old" {
+		t.Fatal(saved.Name, err)
+	}
+}

@@ -158,11 +158,12 @@ func (d Config) manageSession(req request) error {
 }
 
 type summary struct {
-	Workspace string    `json:"workspace"`
-	Pinned    bool      `json:"pinned,omitempty"`
-	ID        string    `json:"session_id"`
-	Title     string    `json:"title"`
-	Updated   time.Time `json:"updated"`
+	LaunchProfile string    `json:"launch_profile,omitempty"`
+	Workspace     string    `json:"workspace"`
+	Pinned        bool      `json:"pinned,omitempty"`
+	ID            string    `json:"session_id"`
+	Title         string    `json:"title"`
+	Updated       time.Time `json:"updated"`
 }
 
 // SearchSessions returns matching IDs without exporting transcripts to the renderer.
@@ -248,7 +249,7 @@ func (d Config) summaries(ctx context.Context, root, prefix, workspace, query st
 		if title == "" {
 			title = conversation.TitleFor(s.History)
 		}
-		rows = append(rows, summary{Workspace: s.Workspace, ID: id, Title: title, Updated: info.ModTime(), Pinned: conversation.SessionPinned(dir)})
+		rows = append(rows, summary{LaunchProfile: s.LaunchProfile, Workspace: s.Workspace, ID: id, Title: title, Updated: info.ModTime(), Pinned: conversation.SessionPinned(dir)})
 	}
 
 	return rows, nil

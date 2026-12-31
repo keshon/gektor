@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"os"
 	"strconv"
 
 	"github.com/keshon/gektor/internal/config"
@@ -87,7 +86,7 @@ func PageFields(profile config.Profile, section string, preferences config.Prefe
 		add("kind", "Provider", profile.Provider.Kind, false)
 		add("endpoint", "Backend URL", profile.Provider.URL, false)
 		add("model", "Model identifier", profile.Provider.Model, false)
-		mode, env := authenticationFields(profile.Provider)
+		mode, env := profile.Provider.AuthenticationFields()
 		add("auth", "Authentication", string(mode), false)
 		add("key-env", "API key environment variable", env, false)
 	case "network":
@@ -104,23 +103,4 @@ func samplingValue(value *float64) string {
 		return ""
 	}
 	return strconv.FormatFloat(*value, 'g', -1, 64)
-}
-
-func authenticationFields(provider config.Provider) (providers.KeyMode, string) {
-	if provider.KeyMode != "" {
-		return provider.KeyMode, provider.APIKeyEnv
-	}
-
-	d, err := providers.Lookup(provider.Kind)
-	if err != nil || d.Auth != providers.Bearer {
-		return providers.KeyNone, ""
-	}
-	mode := d.DefaultKeyMode(provider.URL, provider.APIKeyEnv)
-	if mode != "" {
-		return mode, provider.APIKeyEnv
-	}
-	if os.Getenv(d.DefaultKeyEnv) != "" {
-		return providers.KeyEnv, d.DefaultKeyEnv
-	}
-	return providers.KeySaved, ""
 }

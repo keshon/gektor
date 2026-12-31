@@ -3,7 +3,6 @@
 package settings
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/keshon/gektor/internal/config"
@@ -77,6 +76,7 @@ func (d *Draft) Dirty(active string, fields []form.Field) bool {
 // preferences and profile-copy controls are handled by the parent application.
 func (d *Draft) Resolve() (config.Profile, error) {
 	p := d.Base()
+	sections := make(map[string]map[string]string)
 	for _, section := range d.ChangedSections() {
 		if section == "workspace" || section == "network" {
 			continue
@@ -85,9 +85,10 @@ func (d *Draft) Resolve() (config.Profile, error) {
 		for _, field := range d.pages[section].current {
 			values[field.Key] = field.Value
 		}
-		if err := config.ApplySection(&p, section, values); err != nil {
-			return config.Profile{}, fmt.Errorf("%s: %w", section, err)
-		}
+		sections[section] = values
 	}
-	return p, p.Validate()
+	if err := config.ApplySections(&p, sections); err != nil {
+		return config.Profile{}, err
+	}
+	return p, nil
 }

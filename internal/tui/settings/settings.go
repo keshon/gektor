@@ -95,7 +95,7 @@ func (f *Model) Prepare(snapshot fieldform.Snapshot) fieldform.Presentation {
 						endpoint = current.Value
 					}
 				}
-				mode, env := authenticationFields(config.Provider{Kind: field.Value, URL: endpoint})
+				mode, env := (config.Provider{Kind: field.Value, URL: endpoint}).AuthenticationFields()
 				for j := range f.Fields {
 					switch f.Fields[j].Key {
 					case "auth":

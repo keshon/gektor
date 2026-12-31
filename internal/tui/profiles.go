@@ -20,6 +20,7 @@ func (m *Model) commitProfileEdit(edit *settings.EditSession, profile config.Pro
 		return nil
 	}
 
+	profile.Name = "" // Renaming is a separate action in the TUI.
 	private := edit.Destination == settings.ApplyPrivateProfile
 	active := m.application.Preferences.ProfilePath
 	if edit.ManageProfile && edit.ProfilePath != active {
@@ -44,7 +45,6 @@ func (m *Model) commitProfileEdit(edit *settings.EditSession, profile config.Pro
 	path := edit.ProfilePath
 	if private {
 		source := ""
-		profile.Name = ""
 		if config.NamedLaunchProfile(active, pref) {
 			profile.EditedFrom = m.profile.Profile.LaunchLabel(active)
 		} else if m.application.SessionProfile && config.IsAutomaticLaunchProfile(active) {

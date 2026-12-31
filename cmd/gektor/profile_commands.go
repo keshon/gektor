@@ -11,11 +11,12 @@ import (
 )
 
 // manageProfiles keeps profile validation and managed paths in the CLI.
-func manageProfiles(path string) error {
+func manageProfiles(path, startup string) error {
 	var q struct {
 		Action, Path string
-		Profile      config.Profile
-		Network      config.Network
+		Source, Name string
+		Sections     map[string]map[string]string
+		Network      *config.Network
 	}
 	if err := json.NewDecoder(os.Stdin).Decode(&q); err != nil {
 		return err
@@ -25,37 +26,57 @@ func manageProfiles(path string) error {
 		return err
 	}
 	paths := config.LaunchProfilePaths(path)
+	if startup != "" && !slices.Contains(paths, startup) {
+		paths = append(paths, startup)
+	}
+	load := func(file string) (config.Profile, error) {
+		if startup != "" && file == startup {
+			return config.Load(file)
+		}
+		return config.LoadLaunchProfile(file, path)
+	}
 	if q.Path != "" && !slices.Contains(paths, q.Path) {
 		return fmt.Errorf("unknown launch profile")
 	}
 	switch q.Action {
 	case "list", "":
 	case "save":
-		if err := q.Network.Validate(); err != nil {
-			return err
+		if q.Sections == nil {
+			return fmt.Errorf("profile sections required")
 		}
-		if err := q.Profile.Validate(); err != nil {
+		if q.Network != nil {
+			if err := q.Network.Validate(); err != nil {
+				return err
+			}
+		}
+		source := q.Path
+		if source == "" {
+			source = q.Source
+			if source != "" && !slices.Contains(paths, source) {
+				return fmt.Errorf("unknown source profile")
+			}
+		}
+		profile := config.DefaultProfile()
+		if source != "" {
+			profile, err = load(source)
+			if err != nil {
+				return err
+			}
+		}
+		profile.Name = q.Name
+		if err := config.ApplySections(&profile, q.Sections); err != nil {
 			return err
 		}
 		if q.Path == "" {
-			q.Path, err = config.CreateNamedLaunchProfile(path, q.Profile.Name, q.Profile)
+			q.Path, err = config.CreateNamedLaunchProfile(path, q.Name, profile)
 		} else {
-			old, loadErr := config.LoadLaunchProfile(q.Path, path)
-			if loadErr != nil {
-				return loadErr
-			}
-			if old.Name != q.Profile.Name {
-				err = config.RenameNamedLaunchProfile(path, q.Path, q.Profile.Name)
-			}
-			if err == nil {
-				err = config.UpdateNamedLaunchProfile(path, q.Path, q.Profile)
-			}
+			err = config.UpdateNamedLaunchProfile(path, q.Path, profile)
 		}
 		if err != nil {
 			return err
 		}
-		if prefs.Network != q.Network {
-			prefs.Network = q.Network
+		if q.Network != nil && prefs.Network != *q.Network {
+			prefs.Network = *q.Network
 			if err := config.SavePreferences(path, prefs); err != nil {
 				return err
 			}
@@ -81,9 +102,15 @@ func manageProfiles(path string) error {
 	base.Name = "Follow default"
 	rows := []choice{{Profile: base}}
 	active := 0
-	for _, file := range config.LaunchProfilePaths(path) {
-		profile, err := config.LoadLaunchProfile(file, path)
+	if q.Action == "save" && !slices.Contains(paths, q.Path) {
+		paths = append(paths, q.Path)
+	}
+	for _, file := range paths {
+		profile, err := load(file)
 		if err != nil {
+			if file == q.Path && q.Action != "delete" {
+				return err
+			}
 			continue
 		}
 		if file == q.Path {
@@ -94,5 +121,17 @@ func manageProfiles(path string) error {
 		}
 		rows = append(rows, choice{file, profile, config.NamedLaunchProfile(file, path) && config.ManagedLaunchProfile(file, path)})
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"providers": providers.Kinds(), "rows": rows, "active": active, "network": prefs.Network, "path": rows[active].Path})
+	for i := range rows {
+		provider := &rows[i].Profile.Provider
+		provider.KeyMode, provider.APIKeyEnv = provider.AuthenticationFields()
+	}
+	var catalog []map[string]any
+	for _, kind := range providers.Kinds() {
+		descriptor, err := providers.Lookup(kind)
+		if err != nil {
+			return err
+		}
+		catalog = append(catalog, map[string]any{"kind": kind, "account": descriptor.Auth == providers.ChatGPTAccount, "sampling": descriptor.Sampling, "reasoning": descriptor.Reasoning, "samplers": kind == "llama"})
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"providers": catalog, "rows": rows, "active": active, "network": prefs.Network, "path": rows[active].Path})
 }

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,24 @@ const (
 // Sections lists the pages the profile editor offers, in menu order.
 func Sections() []string {
 	return []string{SectionModel, SectionGeneration, SectionPrompts, SectionYou}
+}
+
+// ApplySections resolves provider-dependent settings against the new model.
+// Callers edit a private copy and only publish it after validation succeeds.
+func ApplySections(p *Profile, sections map[string]map[string]string) error {
+	applied := 0
+	for _, key := range Sections() {
+		if values, ok := sections[key]; ok {
+			if err := ApplySection(p, key, values); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+			applied++
+		}
+	}
+	if applied != len(sections) {
+		return fmt.Errorf("unknown profile section")
+	}
+	return p.Validate()
 }
 
 // ApplySection applies editor values to a staged profile. Callers should clone the
@@ -159,4 +178,24 @@ func applyGeneration(generation *Generation, values map[string]string, llama boo
 	}
 
 	return nil
+}
+
+// AuthenticationFields resolves editor defaults without exposing a key.
+func (provider Provider) AuthenticationFields() (providers.KeyMode, string) {
+	if provider.KeyMode != "" {
+		return provider.KeyMode, provider.APIKeyEnv
+	}
+
+	d, err := providers.Lookup(provider.Kind)
+	if err != nil || d.Auth != providers.Bearer {
+		return providers.KeyNone, ""
+	}
+	mode := d.DefaultKeyMode(provider.URL, provider.APIKeyEnv)
+	if mode != "" {
+		return mode, provider.APIKeyEnv
+	}
+	if os.Getenv(d.DefaultKeyEnv) != "" {
+		return providers.KeyEnv, d.DefaultKeyEnv
+	}
+	return providers.KeySaved, ""
 }

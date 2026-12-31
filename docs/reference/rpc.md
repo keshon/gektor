@@ -92,6 +92,10 @@ workspace to open a session. RPC `session.list` stays workspace-scoped.
 
 ### Manage saved sessions
 
+When a session has a saved profile, its summary includes `launch_profile`.
+Resume and fork require an RPC process launched with that profile.
+Older sessions without a binding use the current profile.
+
 Use IDs returned by `session.list`. Pinned sessions have `pinned: true`.
 While idle, rename a session, set its pinned state or permanently delete
 its saved directory. Ask the operator before sending a confirmed deletion.

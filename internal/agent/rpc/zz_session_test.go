@@ -222,3 +222,21 @@ func TestSessionManagement(t *testing.T) {
 		t.Fatal("not deleted")
 	}
 }
+
+func TestBoundProfileMismatch(t *testing.T) {
+	cfg := testServerConfig(t, &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}}}})
+	cfg.Run.Env.LaunchProfile = "local.json"
+	reply := requestResult(t, cfg, "run", map[string]string{"task": "private"})
+	id := reply["result"].(map[string]any)["session_id"].(string)
+	index, err := SessionIndex(t.Context(), cfg.Directory, cfg.Sessions)
+	if err != nil || !strings.Contains(string(index), "local.json") {
+		t.Fatal(string(index), err)
+	}
+	cfg.Run.Env.LaunchProfile = "other.json"
+	for _, method := range []string{"session.resume", "session.fork"} {
+		reply = requestResult(t, cfg, method, map[string]string{"session_id": id, "task": "next"})
+		if !strings.Contains(fmt.Sprint(reply["error"]), "profile") {
+			t.Errorf("%s ignored profile: %v", method, reply)
+		}
+	}
+}

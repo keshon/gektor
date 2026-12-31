@@ -31,6 +31,15 @@ func TestImportPersistsReferencesAndLifecycle(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	changed := s
+	changed.URL += "/other"
+	if err := m.Save(changed); err == nil {
+		t.Fatal("authenticated URL change accepted")
+	}
+	unchanged, err := m.Get(s.ID)
+	if err != nil || unchanged.URL != s.URL {
+		t.Fatal("failed edit changed the active server", err)
+	}
 	value, e := (credentials.Store{Directory: vault}).Resolve(s.HeaderRefs["Authorization"], s.URL, "Authorization")
 	if e != nil || value != "Bearer fixture-secret" {
 		t.Fatal("credential not restored", e)

@@ -214,10 +214,6 @@ func (m *Model) handleMCPAction(a mcpActionMsg) tea.Cmd {
 			if json.Unmarshal([]byte(v["envrefs"]), &next.EnvRefs) != nil {
 				return fmt.Errorf("environment references must be a JSON object")
 			}
-			if next.URL != s.URL && len(s.HeaderRefs) > 0 {
-				return fmt.Errorf("authenticated endpoint changes require importing a new server")
-			}
-
 			saveErr := m.mcp.Save(next)
 			if saveErr != nil {
 				return saveErr

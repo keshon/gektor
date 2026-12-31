@@ -357,6 +357,21 @@ func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitte
 
 	cfg := d.Run
 	cfg.Task = p.Task
+	var saved conversation.Snapshot
+	if method == "run" {
+		if strings.TrimSpace(p.Task) == "" || p.SessionID != "" {
+			return nil, fmt.Errorf("run needs a task and no session_id")
+		}
+	} else {
+		var err error
+		saved, err = d.snapshot(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if saved.LaunchProfile != "" && saved.LaunchProfile != cfg.Env.LaunchProfile {
+			return nil, fmt.Errorf("open this session with its saved launch profile before continuing")
+		}
+	}
 	cfg.Images = nil
 	for _, path := range p.Images {
 		if strings.HasPrefix(path, "data:image/png;base64,") {
@@ -375,18 +390,6 @@ func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitte
 			return nil, fmt.Errorf("image: %w", err)
 		}
 		cfg.Images = append(cfg.Images, full)
-	}
-	var saved conversation.Snapshot
-	if method == "run" {
-		if strings.TrimSpace(p.Task) == "" || p.SessionID != "" {
-			return nil, fmt.Errorf("run needs a task and no session_id")
-		}
-	} else {
-		var err error
-		saved, err = d.snapshot(p.SessionID)
-		if err != nil {
-			return nil, err
-		}
 	}
 	if method != "session.resume" {
 		if err := os.MkdirAll(d.Directory, 0700); err != nil {

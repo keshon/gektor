@@ -30,13 +30,19 @@ func CreateNamedLaunchProfile(preferences, name string, p Profile) (string, erro
 	return path, nil
 }
 
+// UpdateNamedLaunchProfile replaces settings and an optional new name atomically.
+// An empty name keeps the existing name.
 func UpdateNamedLaunchProfile(preferences, path string, p Profile) error {
 	current, err := editableLaunchProfile(preferences, path)
 	if err != nil {
 		return err
 	}
-	p.Name, p.EditedFrom = current.Name, ""
-	return replaceLaunchProfile(path, p)
+	p.EditedFrom = ""
+	if p.Name == "" || p.Name == current.Name {
+		p.Name = current.Name
+		return replaceLaunchProfile(path, p)
+	}
+	return saveNamed(preferences, path, p.Name, p)
 }
 
 func RenameNamedLaunchProfile(preferences, path, name string) error {
@@ -44,6 +50,11 @@ func RenameNamedLaunchProfile(preferences, path, name string) error {
 	if err != nil {
 		return err
 	}
+	return saveNamed(preferences, path, name, p)
+}
+
+func saveNamed(preferences, path, name string, p Profile) error {
+	var err error
 	p.Name, err = availableProfileName(preferences, name, path)
 	if err != nil {
 		return err

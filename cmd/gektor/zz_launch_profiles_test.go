@@ -245,3 +245,29 @@ func TestSessionLaunchProfileDoesNotReplaceDefault(t *testing.T) {
 		t.Fatal("temporary override would attach itself to an unprofiled session", err)
 	}
 }
+
+func TestProfileSectionsUseSharedSampling(t *testing.T) {
+	for _, kind := range []string{"llama", "openai", "kobold"} {
+		p := config.DefaultProfile()
+		p.Provider.Kind = kind
+		for _, temp := range []string{"0.65", "0", ""} {
+			err := config.ApplySections(&p, map[string]map[string]string{config.SectionGeneration: {"temperature": temp, "max": "512"}})
+			if err != nil {
+				t.Fatal(kind, err)
+			}
+			if (p.Generation.Sampling.Temperature != nil) != (kind == "llama" && temp == "0") || (p.Generation.Temperature == 0.65) != (temp == "0.65") {
+				t.Fatalf("%s %q: %+v", kind, temp, p.Generation)
+			}
+		}
+	}
+}
+
+func TestProfileSectionAccountAuth(t *testing.T) {
+	p := config.DefaultProfile()
+	err := config.ApplySections(&p, map[string]map[string]string{config.SectionModel: {
+		"kind": "chatgpt", "endpoint": "https://api.openai.com/v1", "model": "fixture", "auth": "none",
+	}})
+	if err != nil || p.Provider.KeyMode != "" {
+		t.Fatal(p.Provider, err)
+	}
+}
