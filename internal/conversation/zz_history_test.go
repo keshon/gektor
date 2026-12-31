@@ -70,3 +70,52 @@ func TestSearchHistoryFindsCallsAndRejectsInvalidPositions(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscriptKeepsFieldsAcrossPages(t *testing.T) {
+	long := strings.Repeat("\u754c", 2100)
+	s := New([]llm.Message{
+		{Role: llm.RoleSystem, Content: "system prompt"},
+		{Role: llm.RoleUser, Runtime: llm.RuntimeRecalledMemory, Content: "recalled fact"},
+		{Role: llm.RoleUser, Content: "read" + ReferenceStart + "private file" + ReferenceEnd, Images: []string{"private/image.png"}},
+		{Role: llm.RoleAssistant, Content: long + "<think>inline</think>", Reasoning: long, ToolCalls: []llm.ToolCall{
+			{ID: "first", Name: "one", Arguments: json.RawMessage(`{}`)},
+			{ID: "second", Name: "two", InputError: "bad JSON", RawArguments: long + "{"},
+		}},
+		{Role: llm.RoleTool, Content: "not run", ToolCallID: "first", ToolStatus: "skipped_for_input"},
+	})
+	rows, err := PageTranscript(s, 1, 5, 0)
+	if err != nil || len(rows) != 5 {
+		t.Fatal(err, len(rows))
+	}
+	if rows[0].Text != "" || rows[1].Text != "" || rows[2].Text != "read\n[image: image.png]" || rows[4].Status != "skipped_for_input" {
+		t.Fatal(rows[0], rows[1], rows[2], rows[4])
+	}
+	var body, reasoning, first, second, issue string
+	for row := rows[3]; ; {
+		if len(row.ToolCalls) != 2 || row.ToolCalls[1].ID != "second" {
+			t.Fatal("lost call identity")
+		}
+		body += row.Text
+		reasoning += row.Reasoning
+		first += row.ToolCalls[0].Args
+		second += row.ToolCalls[1].Args
+		issue += row.ToolCalls[1].InputError
+		if row.NextOffset == 0 {
+			break
+		}
+		if row.NextOffset <= row.Offset {
+			t.Fatal("stalled page")
+		}
+		page, err := PageTranscript(s, row.ID, 1, row.NextOffset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row = page[0]
+	}
+	if body != long || reasoning != long+"\n\ninline" || first != "{}" || second != long+"{" || issue != "bad JSON" {
+		t.Fatal("lost page content")
+	}
+	if !strings.Contains(ArchivedText(s.History[2]), "private file") {
+		t.Fatal("changed the archive")
+	}
+}

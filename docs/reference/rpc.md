@@ -62,6 +62,12 @@ result also contains `answer`. An error has an `error.message` instead.
   `last_request` for history and context inspection. Row IDs start at 1.
   Request at most 10 rows. For a truncated row, repeat its ID as `start`
   with `count:1` and its `next_offset` as `offset` (characters).
+- Set `structured: true` on every open request to render the conversation.
+  Each row keeps its archive ID. Empty rows preserve positions for hidden
+  prompts and recalled memory. Assistant rows separate `text`, `reasoning`
+  and `tool_calls`. Append continuation text and reasoning to the same row.
+  Append each call's `args` and `input_error` by array position. Pair results
+  with the latest unmatched call by `call_id`. Offsets belong to one format.
 - Resume writes to the original session. Fork starts a new task from the
   archived messages. Both take optional `task` and `images` and use the
   server's launch settings. Wait for one result before starting another run.

@@ -66,32 +66,10 @@ type runReceipt struct {
 // assistantBlocks normalizes both backend reasoning formats for display only.
 // Stored messages remain unchanged, including incomplete think regions.
 func assistantBlocks(content, reasoning string) []block {
-	var answer strings.Builder
-	thoughts := []string{}
-	if strings.TrimSpace(reasoning) != "" {
-		thoughts = append(thoughts, reasoning)
-	}
-	prev := 0
-	regions := llm.ThinkRegions(content)
-	for _, region := range regions {
-		answer.WriteString(content[prev:region[0]])
-		thought := content[region[0]:region[1]]
-		thought = strings.TrimPrefix(thought, "<think>")
-		thought = strings.TrimSuffix(thought, "</think>")
-		thought = strings.TrimSpace(thought)
-		if thought != "" {
-			thoughts = append(thoughts, thought)
-		}
-		prev = region[1]
-	}
-	answer.WriteString(content[prev:])
+	text, thought := conversation.DisplayAssistant(content, reasoning)
 	var blocks []block
-	if len(thoughts) > 0 {
-		blocks = append(blocks, thinkBlock(strings.Join(thoughts, "\n\n")))
-	}
-	text := answer.String()
-	if len(regions) > 0 {
-		text = strings.TrimSpace(text)
+	if thought != "" {
+		blocks = append(blocks, thinkBlock(thought))
 	}
 	if strings.TrimSpace(text) != "" {
 		blocks = append(blocks, answerBlock(text))

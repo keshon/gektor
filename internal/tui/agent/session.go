@@ -245,16 +245,7 @@ func tokenSpans(text string) []tokenSpan {
 
 // imageSuffix marks attached pictures on the echoed user block, so the
 // transcript shows what the model saw alongside the text.
-func imageSuffix(images []string) string {
-	if len(images) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	for _, p := range images {
-		b.WriteString("\n[image: " + filepath.Base(p) + "]")
-	}
-	return b.String()
-}
+func imageSuffix(images []string) string { return conversation.ImageSuffix(images) }
 
 // startRun resets run counters and executes run in the background,
 // delivering completion as doneMsg like the first run. Each run gets a

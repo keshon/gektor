@@ -42,10 +42,11 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 		return d.list(ctx, d.Run.Env.WS.Root(), "")
 	}
 	var p struct {
-		ID     string `json:"session_id"`
-		Start  int    `json:"start"`
-		Count  int    `json:"count"`
-		Offset int    `json:"offset"`
+		ID         string `json:"session_id"`
+		Start      int    `json:"start"`
+		Count      int    `json:"count"`
+		Offset     int    `json:"offset"`
+		Structured bool   `json:"structured"`
 	}
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		return nil, err
@@ -57,7 +58,11 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 	if p.Start == 0 {
 		p.Start = 1
 	}
-	rows, err := conversation.PageHistory(s, p.Start, p.Count, p.Offset)
+	page := conversation.PageHistory
+	if p.Structured {
+		page = conversation.PageTranscript
+	}
+	rows, err := page(s, p.Start, p.Count, p.Offset)
 	if err != nil {
 		return nil, err
 	}

@@ -11,14 +11,24 @@ import (
 
 // HistoryRow is one bounded excerpt from the original archive.
 type HistoryRow struct {
-	ID         int      `json:"id"`
-	Role       llm.Role `json:"role"`
-	Text       string   `json:"text"`
-	CallID     string   `json:"call_id,omitempty"`
-	Status     string   `json:"status,omitempty"`
-	Failed     *bool    `json:"failed,omitempty"`
-	NextOffset int      `json:"next_offset,omitempty"`
-	Offset     int      `json:"offset,omitempty"`
+	ID         int           `json:"id"`
+	Role       llm.Role      `json:"role"`
+	Text       string        `json:"text"`
+	CallID     string        `json:"call_id,omitempty"`
+	Status     string        `json:"status,omitempty"`
+	Failed     *bool         `json:"failed,omitempty"`
+	Reasoning  string        `json:"reasoning,omitempty"`
+	ToolCalls  []HistoryCall `json:"tool_calls,omitempty"`
+	NextOffset int           `json:"next_offset,omitempty"`
+	Offset     int           `json:"offset,omitempty"`
+}
+
+// HistoryCall keeps rejected arguments as display text, never executable JSON.
+type HistoryCall struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Args       string `json:"args"`
+	InputError string `json:"input_error,omitempty"`
 }
 
 // Bounds shared by archive browsing and search.
@@ -53,6 +63,15 @@ func ArchivedText(m llm.Message) string {
 // PageHistory is shared by interactive recovery and archive browsing.
 // Stable IDs index the original archive, never the compacted projection.
 func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
+	return pageHistory(s, start, count, offset, false)
+}
+
+// PageTranscript retains archive IDs while omitting internal prompts and recalled memory.
+func PageTranscript(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
+	return pageHistory(s, start, count, offset, true)
+}
+
+func pageHistory(s Snapshot, start, count, offset int, structured bool) ([]HistoryRow, error) {
 	if count == 0 {
 		count = historyDefaultCount
 	}
@@ -63,16 +82,20 @@ func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 	size := 0
 	for n := start - 1; n < min(start-1+count, len(s.History)); n++ {
 		m := s.History[n]
-		runes := []rune(ArchivedText(m))
-		if offset > len(runes) {
-			return nil, fmt.Errorf("offset exceeds message length")
+		row := HistoryRow{ID: n + 1, Role: m.Role, CallID: m.ToolCallID, Failed: m.ToolFailed, Status: m.ToolStatus, Offset: offset}
+		if structured {
+			row.display(m)
+		} else {
+			row.Text = ArchivedText(m)
 		}
-		end := min(offset+historyExcerptRunes, len(runes))
-		row := HistoryRow{ID: n + 1, Role: m.Role, Text: string(runes[offset:end]), CallID: m.ToolCallID, Failed: m.ToolFailed, Status: m.ToolStatus, Offset: offset}
-		if end < len(runes) {
-			row.NextOffset = end
+		err := row.excerpt()
+		if err != nil {
+			return nil, err
 		}
 		data, _ := json.Marshal(row)
+		if len(data) > historyResponseBytes {
+			return nil, fmt.Errorf("history row %d exceeds metadata limit", row.ID)
+		}
 		if size+len(data) > historyResponseBytes {
 			break
 		}
@@ -80,6 +103,62 @@ func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 		rows = append(rows, row)
 	}
 	return rows, nil
+}
+
+func (row *HistoryRow) display(m llm.Message) {
+	switch m.Role {
+	case llm.RoleUser:
+		if m.Runtime == llm.RuntimeRecalledMemory {
+			return
+		}
+		if m.Harness != "" || strings.HasPrefix(m.Content, llm.HarnessPrefix) {
+			row.Role = llm.RoleSystem
+		}
+		row.Text = DisplayInput(m.Content) + ImageSuffix(m.Images)
+	case llm.RoleAssistant:
+		row.Text, row.Reasoning = DisplayAssistant(m.Content, m.Reasoning)
+		for _, c := range m.ToolCalls {
+			args := string(c.Arguments)
+			if c.InputError != "" {
+				args = c.RawArguments
+			}
+			row.ToolCalls = append(row.ToolCalls, HistoryCall{ID: c.ID, Name: c.Name, Args: args, InputError: c.InputError})
+		}
+	case llm.RoleTool:
+		row.Text = m.Content
+	}
+}
+
+// One rune budget spans the entire row. Call slots stay stable across continuations.
+func (row *HistoryRow) excerpt() error {
+	position := 0
+	end := row.Offset + historyExcerptRunes
+	cut := func(text string) string {
+		start := position
+		position += utf8.RuneCountInString(text)
+		if position <= row.Offset || start >= end {
+			return ""
+		}
+		if start >= row.Offset && position <= end {
+			return text
+		}
+		runes := []rune(text)
+		return string(runes[max(0, row.Offset-start):min(len(runes), end-start)])
+	}
+	row.Text = cut(row.Text)
+	row.Reasoning = cut(row.Reasoning)
+	for i := range row.ToolCalls {
+		c := &row.ToolCalls[i]
+		c.Args = cut(c.Args)
+		c.InputError = cut(c.InputError)
+	}
+	if row.Offset > position {
+		return fmt.Errorf("offset exceeds message length")
+	}
+	if end < position {
+		row.NextOffset = end
+	}
+	return nil
 }
 
 // SearchHistory returns bounded excerpts around literal matches, with stable

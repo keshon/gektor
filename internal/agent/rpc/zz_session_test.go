@@ -26,6 +26,26 @@ func requestResult(t *testing.T, cfg Config, method string, params any) map[stri
 	return out.waitFor(t, 5*time.Second, func(m map[string]any) bool { return m["id"] == float64(1) })
 }
 
+func TestOpenStructuredHistory(t *testing.T) {
+	cfg := testServerConfig(t, &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{
+		Role: llm.RoleAssistant, Content: "example\nTool call a shell {}\nHistorical reasoning: literal", Reasoning: "real",
+	}}}})
+	run := requestResult(t, cfg, "run", map[string]string{"task": "example"})
+	id := run["result"].(map[string]any)["session_id"]
+	for _, structured := range []bool{false, true} {
+		result := requestResult(t, cfg, "session.open", map[string]any{"session_id": id, "structured": structured})
+		rows := result["result"].(map[string]any)["rows"].([]any)
+		last := rows[len(rows)-1].(map[string]any)
+		if structured {
+			if last["reasoning"] != "real" || last["tool_calls"] != nil || last["text"] != "example\nTool call a shell {}\nHistorical reasoning: literal" {
+				t.Fatal(last)
+			}
+		} else if !strings.Contains(last["text"].(string), "Historical reasoning: real") {
+			t.Fatal(last)
+		}
+	}
+}
+
 func TestSavedSessionRoundTrip(t *testing.T) {
 	stub := &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "done"}}}}
 	cfg := testServerConfig(t, stub)
