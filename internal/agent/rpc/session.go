@@ -182,6 +182,7 @@ func (d Config) manageSession(req request, workspace string) (any, error) {
 }
 
 type summary struct {
+	Path          string    `json:"session_path,omitempty"`
 	LaunchProfile string    `json:"launch_profile,omitempty"`
 	Workspace     string    `json:"workspace"`
 	Pinned        bool      `json:"pinned,omitempty"`
@@ -211,6 +212,12 @@ func SessionIndex(ctx context.Context, tasks, sessions string) (json.RawMessage,
 	rows, err := d.list(ctx, "", "")
 	if err != nil {
 		return nil, err
+	}
+	for i := range rows {
+		rows[i].Path, err = filepath.Abs(d.sessionDir(rows[i].ID))
+		if err != nil {
+			return nil, err
+		}
 	}
 	return json.Marshal(rows)
 }

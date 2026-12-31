@@ -112,6 +112,24 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	if err != nil || !strings.Contains(string(index), "tui:"+id) || strings.Contains(string(index), "archive_messages") {
 		t.Fatal(string(index), err)
 	}
+	var saved []struct {
+		ID   string `json:"session_id"`
+		Path string `json:"session_path"`
+	}
+	if err := json.Unmarshal(index, &saved); err != nil {
+		t.Fatal(err)
+	}
+	for key, root := range map[string]string{id: cfg.Directory, "tui:" + id: cfg.Sessions} {
+		var path string
+		for _, row := range saved {
+			if row.ID == key {
+				path = row.Path
+			}
+		}
+		if path != filepath.Join(root, id) {
+			t.Fatalf("session %q path = %q", key, path)
+		}
+	}
 	other := testServerConfig(t, stub)
 	other.Directory = cfg.Directory
 	other.Sessions = cfg.Sessions

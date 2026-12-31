@@ -81,7 +81,8 @@ result also contains `answer`. An error has an `error.message` instead.
 ### Operator inspection
 
 Use `gektor sessions list` for the local JSON index before choosing a workspace.
-It reads saved metadata without model startup. Start the server in the selected
+It includes the absolute session directory (`session_path`) without model startup.
+Use the directory name for display and the full `session_id` for RPC calls. Start the server in the selected
 workspace to open a session. RPC `session.list` stays workspace-scoped.
 
 - `session.compact` uses the TUI compaction policy and keeps the archive.
