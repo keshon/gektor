@@ -39,6 +39,14 @@ func manageProfiles(path, startup string) error {
 		return fmt.Errorf("unknown launch profile")
 	}
 	switch q.Action {
+	case "validate":
+		if q.Path == "" {
+			return fmt.Errorf("profile path required")
+		}
+		if _, err := load(q.Path); err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(true)
 	case "list", "":
 	case "save":
 		if q.Sections == nil {
