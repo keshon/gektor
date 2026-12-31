@@ -200,8 +200,8 @@ readLoop:
 				respond(req.ID, nil, fmt.Errorf("finish the active run before managing sessions"))
 				continue
 			}
-			err := d.manageSession(req)
-			respond(req.ID, struct{}{}, err)
+			result, err := d.manageSession(req)
+			respond(req.ID, result, err)
 		case "workflow.schema", "workflow.validate", "session.list", "session.open":
 			result, err := d.inspect(ctx, req)
 			respond(req.ID, result, err)

@@ -142,11 +142,19 @@ func TestLiveWorkersMessageCheckpointAndCollect(t *testing.T) {
 		}
 	}
 	state := filepath.Join(t.TempDir(), conversation.SnapshotFile)
+	parent := make(chan any, 1)
 	session, err := New(Config{
 		Task:      "Coordinate both audits",
 		Env:       env,
 		StateFile: state,
 		Events: eventVisitor(func(ev Event) {
+			if ev.Name == "child" && ev.Fields["kind"] == "status" && ev.Fields["call_id"] == first {
+				fields, _ := ev.Fields["fields"].(map[string]any)
+				select {
+				case parent <- fields["parent_call_id"]:
+				default:
+				}
+			}
 			if ev.Name == "child" && ev.Fields["kind"] == "message_queued" && ev.Fields["call_id"] == first {
 				close(release)
 			}
@@ -158,6 +166,14 @@ func TestLiveWorkersMessageCheckpointAndCollect(t *testing.T) {
 	answer, err := session.Run(ctx)
 	if err != nil || answer != "both audits finished" {
 		t.Fatalf("answer=%q err=%v", answer, err)
+	}
+	select {
+	case id := <-parent:
+		if id != "start-a" {
+			t.Fatalf("first worker parent = %v", id)
+		}
+	default:
+		t.Fatal("missing worker status")
 	}
 	_, err = os.Stat(filepath.Join(env.WS.Root(), "forbidden.txt"))
 	if !os.IsNotExist(err) || session.Report().Mutations != 0 {

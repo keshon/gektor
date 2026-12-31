@@ -209,8 +209,10 @@ func TestSessionManagement(t *testing.T) {
 		t.Fatal("missing confirmation")
 	}
 	p["confirm"] = true
-	if reply := requestResult(t, cfg, "session.compact", p); reply["error"] != nil {
-		t.Fatal(reply)
+	reply := requestResult(t, cfg, "session.compact", p)
+	counts, _ := reply["result"].(map[string]any)
+	if counts["before"] == nil || counts["after"] != counts["before"] {
+		t.Fatal("short session must report unchanged context size", reply)
 	}
 	if requestResult(t, other, "session.delete", p)["error"] == nil {
 		t.Fatal("deleted across workspaces")

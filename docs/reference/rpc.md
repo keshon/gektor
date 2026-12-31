@@ -73,6 +73,7 @@ It reads saved metadata without model startup. Start the server in the selected
 workspace to open a session. RPC `session.list` stays workspace-scoped.
 
 - `session.compact` uses the TUI compaction policy and keeps the archive.
+  The result reports active message counts `before` and `after`. Equal counts mean no reduction.
 - `agent.status`, `tools.list` and `memory.list` report the current launch,
   tool inventory and visible facts. Memory accepts an optional `query`.
 - `memory.manage` with an empty object returns entries, the text limit and undo
@@ -304,7 +305,11 @@ it arrives:
 call, followed by a limit notice if needed. They are not added to model history.
 Output buffered by a child process appears only when that process flushes it.
 
-`tool_finished` carries `call_id` before ordered result processing. The later
+`tool_finished` carries `call_id` before ordered result processing.
+
+The first background `child` status links the worker ID in `call_id` to
+the original tool call in `fields.parent_call_id`. Inline children use the parent call ID.
+
 `tool_result` carries `status` and a boolean `failed` independent of its text;
 older producers may omit `failed`. A status of `skipped_for_input` means new
 user input prevented the tool from starting (`failed: false`).

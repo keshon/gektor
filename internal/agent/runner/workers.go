@@ -119,7 +119,7 @@ func (g *workers) start(ctx context.Context, callID, task, role string, requeste
 	g.all = append(g.all, w)
 	g.mu.Unlock()
 
-	g.emit(w.id, workerRunning)
+	g.childEvent(w.id, "status", map[string]any{"text": string(workerRunning), "parent_call_id": callID})
 	g.launch(w, func() (string, error) { return w.agent.Run(work, task) })
 	return fmt.Sprintf("%s running (%d initial steps, %d cumulative ceiling). Use its ID with delegate_control.", id, steps, g.ceiling), nil
 }
@@ -156,10 +156,10 @@ func (g *workers) launch(w *worker, run func() (string, error)) {
 }
 
 func (g *workers) emit(id string, state workerState) {
-	g.childEvent(id, "status", string(state))
+	g.childEvent(id, "status", map[string]any{"text": string(state)})
 }
 
-func (g *workers) childEvent(id, kind, text string) {
+func (g *workers) childEvent(id, kind string, fields map[string]any) {
 	if g.env.ChildEvents == nil {
 		return
 	}
@@ -168,7 +168,7 @@ func (g *workers) childEvent(id, kind, text string) {
 		Fields: map[string]any{
 			"call_id": id,
 			"kind":    kind,
-			"fields":  map[string]any{"text": text},
+			"fields":  fields,
 		},
 	})
 }

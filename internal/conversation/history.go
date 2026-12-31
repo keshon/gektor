@@ -15,6 +15,7 @@ type HistoryRow struct {
 	Role       llm.Role `json:"role"`
 	Text       string   `json:"text"`
 	CallID     string   `json:"call_id,omitempty"`
+	Status     string   `json:"status,omitempty"`
 	Failed     *bool    `json:"failed,omitempty"`
 	NextOffset int      `json:"next_offset,omitempty"`
 	Offset     int      `json:"offset,omitempty"`
@@ -67,7 +68,7 @@ func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
 			return nil, fmt.Errorf("offset exceeds message length")
 		}
 		end := min(offset+historyExcerptRunes, len(runes))
-		row := HistoryRow{ID: n + 1, Role: m.Role, Text: string(runes[offset:end]), CallID: m.ToolCallID, Failed: m.ToolFailed, Offset: offset}
+		row := HistoryRow{ID: n + 1, Role: m.Role, Text: string(runes[offset:end]), CallID: m.ToolCallID, Failed: m.ToolFailed, Status: m.ToolStatus, Offset: offset}
 		if end < len(runes) {
 			row.NextOffset = end
 		}

@@ -113,7 +113,7 @@ func (d Config) readSnapshot(id string) (conversation.Snapshot, error) {
 	return s, nil
 }
 
-func (d Config) manageSession(req request) error {
+func (d Config) manageSession(req request) (any, error) {
 	var p struct {
 		ID      string `json:"session_id"`
 		Title   string `json:"title"`
@@ -122,38 +122,38 @@ func (d Config) manageSession(req request) error {
 	}
 	err := json.Unmarshal(req.Params, &p)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, err = d.snapshot(p.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	dir := d.sessionDir(p.ID)
 	switch req.Method {
 	case "session.rename":
 		title := conversation.TitleLine(p.Title)
 		if title == "" {
-			return fmt.Errorf("title required")
+			return nil, fmt.Errorf("title required")
 		}
-		return conversation.WriteSessionTitle(dir, title)
+		return struct{}{}, conversation.WriteSessionTitle(dir, title)
 	case "session.pin":
 		if p.Pinned == nil {
-			return fmt.Errorf("pinned required")
+			return nil, fmt.Errorf("pinned required")
 		}
-		return conversation.SetSessionPinned(dir, *p.Pinned)
+		return struct{}{}, conversation.SetSessionPinned(dir, *p.Pinned)
 	case "session.compact":
 		if !p.Confirm {
-			return fmt.Errorf("confirm compaction first")
+			return nil, fmt.Errorf("confirm compaction first")
 		}
-		_, _, _, err = agent.CompactFile(filepath.Join(dir, conversation.SnapshotFile), agent.DefaultCompactKeepSteps)
-		return err
+		before, after, _, err := agent.CompactFile(filepath.Join(dir, conversation.SnapshotFile), agent.DefaultCompactKeepSteps)
+		return map[string]int{"before": before, "after": after}, err
 	case "session.delete":
 		if !p.Confirm {
-			return fmt.Errorf("confirm deletion first")
+			return nil, fmt.Errorf("confirm deletion first")
 		}
-		return conversation.RemoveSession(dir)
+		return struct{}{}, conversation.RemoveSession(dir)
 	default:
-		return fmt.Errorf("unknown session operation")
+		return nil, fmt.Errorf("unknown session operation")
 	}
 }
 

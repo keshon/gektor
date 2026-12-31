@@ -45,7 +45,7 @@ func (g *workers) control(ctx context.Context, cmd agent.WorkerCommand) (string,
 		if err != nil {
 			return "", err
 		}
-		g.childEvent(w.id, "message_queued", "Follow-up queued")
+		g.childEvent(w.id, "message_queued", map[string]any{"text": "Follow-up queued"})
 		return w.id + " follow-up queued", nil
 	case "extend":
 		runErr := w.err
