@@ -203,7 +203,7 @@ readLoop:
 			}
 			result, err := d.manageSession(req, d.Run.Env.WS.Root())
 			respond(req.ID, result, err)
-		case "workflow.schema", "workflow.validate", "session.list", "session.open":
+		case "workflow.schema", "workflow.validate", "session.list", "session.open", "session.image":
 			result, err := d.inspect(ctx, req)
 			respond(req.ID, result, err)
 		case "input.submit", "input.list", "input.edit", "input.remove", "input.steering":

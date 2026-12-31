@@ -68,6 +68,12 @@ result also contains `answer`. An error has an `error.message` instead.
   and `tool_calls`. Append continuation text and reasoning to the same row.
   Append each call's `args` and `input_error` by array position. Pair results
   with the latest unmatched call by `call_id`. Offsets belong to one format.
+- Add `attachments: true` to structured opens for user `images` (ID and name)
+  instead of inline image labels. Keep the first excerpt's images on continuation.
+  Fetch a preview with `session.image` using `session_id` and `attachment`
+  (for example `attachment:1`). The result is a PNG data URL up to 420 pixels
+  on the longest side. Pass `full: true` for the stored original. Missing
+  snapshots and workspace-only paths are unavailable. Keep displaying the text.
 - Resume writes to the original session. Fork starts a new task from the
   archived messages. Both take optional `task` and `images` and use the
   server's launch settings. Wait for one result before starting another run.

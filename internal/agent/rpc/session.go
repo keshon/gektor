@@ -42,11 +42,14 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 		return d.list(ctx, d.Run.Env.WS.Root(), "")
 	}
 	var p struct {
-		ID         string `json:"session_id"`
-		Start      int    `json:"start"`
-		Count      int    `json:"count"`
-		Offset     int    `json:"offset"`
-		Structured bool   `json:"structured"`
+		ID          string `json:"session_id"`
+		Start       int    `json:"start"`
+		Count       int    `json:"count"`
+		Offset      int    `json:"offset"`
+		Structured  bool   `json:"structured"`
+		Attachments bool   `json:"attachments"`
+		Attachment  string `json:"attachment"`
+		Full        bool   `json:"full"`
 	}
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		return nil, err
@@ -58,11 +61,15 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 	if p.Start == 0 {
 		p.Start = 1
 	}
-	page := conversation.PageHistory
-	if p.Structured {
-		page = conversation.PageTranscript
+	if req.Method == "session.image" {
+		return s.SessionImage(ctx, d.Sessions, p.Attachment, p.Full)
 	}
-	rows, err := page(s, p.Start, p.Count, p.Offset)
+	var rows []conversation.HistoryRow
+	if p.Structured {
+		rows, err = conversation.PageTranscript(ctx, s, p.Start, p.Count, p.Offset, p.Attachments)
+	} else {
+		rows, err = conversation.PageHistory(s, p.Start, p.Count, p.Offset)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -83,7 +83,7 @@ func TestTranscriptKeepsFieldsAcrossPages(t *testing.T) {
 		}},
 		{Role: llm.RoleTool, Content: "not run", ToolCallID: "first", ToolStatus: "skipped_for_input"},
 	})
-	rows, err := PageTranscript(s, 1, 5, 0)
+	rows, err := PageTranscript(t.Context(), s, 1, 5, 0, false)
 	if err != nil || len(rows) != 5 {
 		t.Fatal(err, len(rows))
 	}
@@ -106,7 +106,7 @@ func TestTranscriptKeepsFieldsAcrossPages(t *testing.T) {
 		if row.NextOffset <= row.Offset {
 			t.Fatal("stalled page")
 		}
-		page, err := PageTranscript(s, row.ID, 1, row.NextOffset)
+		page, err := PageTranscript(t.Context(), s, row.ID, 1, row.NextOffset, false)
 		if err != nil {
 			t.Fatal(err)
 		}

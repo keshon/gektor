@@ -1,6 +1,7 @@
 package conversation
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,16 +12,17 @@ import (
 
 // HistoryRow is one bounded excerpt from the original archive.
 type HistoryRow struct {
-	ID         int           `json:"id"`
-	Role       llm.Role      `json:"role"`
-	Text       string        `json:"text"`
-	CallID     string        `json:"call_id,omitempty"`
-	Status     string        `json:"status,omitempty"`
-	Failed     *bool         `json:"failed,omitempty"`
-	Reasoning  string        `json:"reasoning,omitempty"`
-	ToolCalls  []HistoryCall `json:"tool_calls,omitempty"`
-	NextOffset int           `json:"next_offset,omitempty"`
-	Offset     int           `json:"offset,omitempty"`
+	ID         int              `json:"id"`
+	Images     []llm.Attachment `json:"images,omitempty"`
+	Role       llm.Role         `json:"role"`
+	Text       string           `json:"text"`
+	CallID     string           `json:"call_id,omitempty"`
+	Status     string           `json:"status,omitempty"`
+	Failed     *bool            `json:"failed,omitempty"`
+	Reasoning  string           `json:"reasoning,omitempty"`
+	ToolCalls  []HistoryCall    `json:"tool_calls,omitempty"`
+	NextOffset int              `json:"next_offset,omitempty"`
+	Offset     int              `json:"offset,omitempty"`
 }
 
 // HistoryCall keeps rejected arguments as display text, never executable JSON.
@@ -63,15 +65,29 @@ func ArchivedText(m llm.Message) string {
 // PageHistory is shared by interactive recovery and archive browsing.
 // Stable IDs index the original archive, never the compacted projection.
 func PageHistory(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
-	return pageHistory(s, start, count, offset, false)
+	return pageHistory(s, start, count, offset, false, nil)
 }
 
 // PageTranscript retains archive IDs while omitting internal prompts and recalled memory.
-func PageTranscript(s Snapshot, start, count, offset int) ([]HistoryRow, error) {
-	return pageHistory(s, start, count, offset, true)
+// A nil image index preserves the original text-only attachment labels.
+func PageTranscript(ctx context.Context, s Snapshot, start, count, offset int, attachments bool) ([]HistoryRow, error) {
+	var images map[string]llm.Attachment
+	if attachments {
+		ctx = llm.WithAttachments(ctx, s.History)
+		images = make(map[string]llm.Attachment)
+		for _, ref := range llm.Attachments(ctx) {
+			path, err := llm.ResolveAttachment(ctx, ref.ID)
+			if err != nil {
+				return nil, err
+			}
+			images[path] = ref
+		}
+	}
+
+	return pageHistory(s, start, count, offset, true, images)
 }
 
-func pageHistory(s Snapshot, start, count, offset int, structured bool) ([]HistoryRow, error) {
+func pageHistory(s Snapshot, start, count, offset int, structured bool, images map[string]llm.Attachment) ([]HistoryRow, error) {
 	if count == 0 {
 		count = historyDefaultCount
 	}
@@ -84,7 +100,7 @@ func pageHistory(s Snapshot, start, count, offset int, structured bool) ([]Histo
 		m := s.History[n]
 		row := HistoryRow{ID: n + 1, Role: m.Role, CallID: m.ToolCallID, Failed: m.ToolFailed, Status: m.ToolStatus, Offset: offset}
 		if structured {
-			row.display(m)
+			row.display(m, images)
 		} else {
 			row.Text = ArchivedText(m)
 		}
@@ -105,7 +121,7 @@ func pageHistory(s Snapshot, start, count, offset int, structured bool) ([]Histo
 	return rows, nil
 }
 
-func (row *HistoryRow) display(m llm.Message) {
+func (row *HistoryRow) display(m llm.Message, images map[string]llm.Attachment) {
 	switch m.Role {
 	case llm.RoleUser:
 		if m.Runtime == llm.RuntimeRecalledMemory {
@@ -114,7 +130,14 @@ func (row *HistoryRow) display(m llm.Message) {
 		if m.Harness != "" || strings.HasPrefix(m.Content, llm.HarnessPrefix) {
 			row.Role = llm.RoleSystem
 		}
-		row.Text = DisplayInput(m.Content) + ImageSuffix(m.Images)
+		row.Text = DisplayInput(m.Content)
+		if images == nil || row.Role != llm.RoleUser {
+			row.Text += ImageSuffix(m.Images)
+		} else if row.Offset == 0 {
+			for _, path := range m.Images {
+				row.Images = append(row.Images, images[path])
+			}
+		}
 	case llm.RoleAssistant:
 		row.Text, row.Reasoning = DisplayAssistant(m.Content, m.Reasoning)
 		for _, c := range m.ToolCalls {

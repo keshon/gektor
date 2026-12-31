@@ -174,14 +174,19 @@ func SnapshotImageFile(source *os.File, path, dir string) (string, error) {
 // arrive resolved (workspace escape already checked at attach time);
 // this checks existence, size, and format only.
 func EncodeImageFile(path string) (string, error) {
-	if err := ValidateImage(path); err != nil {
-		return "", err
-	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+	return EncodeImage(f, path)
+}
+
+// EncodeImage reads a newly opened, caller-owned image without reopening its path.
+func EncodeImage(f *os.File, path string) (string, error) {
+	if err := ValidateImageFile(f, path); err != nil {
+		return "", err
+	}
 	mime, err := ImageMIME(f)
 	if err != nil {
 		return "", err

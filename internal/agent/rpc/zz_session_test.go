@@ -1,9 +1,13 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -300,5 +304,67 @@ func TestBoundProfileMismatch(t *testing.T) {
 		if !strings.Contains(fmt.Sprint(reply["error"]), "profile") {
 			t.Errorf("%s ignored profile: %v", method, reply)
 		}
+	}
+}
+
+func TestSessionImage(t *testing.T) {
+	cfg := testServerConfig(t, &stubChat{responses: []llm.ChatResponse{{Message: llm.Message{Role: llm.RoleAssistant, Content: "ok"}}}})
+	cfg.Sessions = filepath.Join(t.TempDir(), "sessions")
+	cfg.Run.Env.Vision = true
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 800, 400))); err != nil {
+		t.Fatal(err)
+	}
+	src := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes())
+	run := requestResult(t, cfg, "run", map[string]any{"task": "photo", "images": []string{src}})
+	id := run["result"].(map[string]any)["session_id"]
+	opened := requestResult(t, cfg, "session.open", map[string]any{"session_id": id, "structured": true, "attachments": true})
+	rows := opened["result"].(map[string]any)["rows"].([]any)
+	var found bool
+	for _, item := range rows {
+		row := item.(map[string]any)
+		if refs, ok := row["images"].([]any); ok {
+			found = row["text"] == "photo" && refs[0].(map[string]any)["id"] == "attachment:1"
+		}
+	}
+	if !found {
+		t.Fatal("missing image", rows)
+	}
+	get := func(ref string, full bool) map[string]any {
+		return requestResult(t, cfg, "session.image", map[string]any{"session_id": id, "attachment": ref, "full": full})
+	}
+	if get("attachment:1", true)["result"] != src {
+		t.Fatal("original not restored")
+	}
+	thumb := get("attachment:1", false)["result"].(string)
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(thumb, "data:image/png;base64,"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || size.Width >= 800 || size.Width != size.Height*2 {
+		t.Fatal(size, err)
+	}
+	for _, bad := range []string{"attachment:2", "../secret.png", "attachment:0"} {
+		if get(bad, false)["error"] == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+
+	other := testServerConfig(t, &stubChat{})
+	other.Directory, other.Sessions = cfg.Directory, cfg.Sessions
+	denied := requestResult(t, other, "session.image", map[string]any{"session_id": id, "attachment": "attachment:1"})
+	if denied["error"] == nil {
+		t.Fatal("image crossed workspaces")
+	}
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(cfg.Sessions), "images", "clipboard-*.png"))
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if get("attachment:1", false)["error"] == nil {
+		t.Fatal("missing image returned")
 	}
 }
