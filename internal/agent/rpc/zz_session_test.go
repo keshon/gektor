@@ -87,6 +87,19 @@ func TestSavedSessionRoundTrip(t *testing.T) {
 	if err := os.Rename(filepath.Join(cfg.Directory, fork["session_id"].(string)), filepath.Join(cfg.Sessions, id)); err != nil {
 		t.Fatal(err)
 	}
+	pin, err := json.Marshal(map[string]any{"session_id": "tui:" + id, "pinned": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ManageSession(cfg.Directory, cfg.Sessions, "other", "session.pin", pin); err == nil {
+		t.Fatal("accepted wrong workspace")
+	}
+	if _, err := ManageSession(cfg.Directory, cfg.Sessions, cfg.Run.Env.WS.Root(), "session.compact", pin); err == nil {
+		t.Fatal("allowed compaction through library")
+	}
+	if _, err := ManageSession(cfg.Directory, cfg.Sessions, cfg.Run.Env.WS.Root(), "session.pin", pin); err != nil {
+		t.Fatal(err)
+	}
 	tui := map[string]string{"session_id": "tui:" + id, "task": "from desktop"}
 	if call("session.resume", tui)["session_id"] != "tui:"+id || call("session.open", p)["total"] != after["total"] {
 		t.Fatal("session roots collided")

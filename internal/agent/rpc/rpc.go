@@ -201,7 +201,7 @@ readLoop:
 				respond(req.ID, nil, fmt.Errorf("finish the active run before managing sessions"))
 				continue
 			}
-			result, err := d.manageSession(req)
+			result, err := d.manageSession(req, d.Run.Env.WS.Root())
 			respond(req.ID, result, err)
 		case "workflow.schema", "workflow.validate", "session.list", "session.open":
 			result, err := d.inspect(ctx, req)
@@ -365,7 +365,7 @@ func (d Config) prepare(req request, hub *runner.GateHub, emitter *events.Emitte
 		}
 	} else {
 		var err error
-		saved, err = d.snapshot(p.SessionID)
+		saved, err = d.snapshot(p.SessionID, d.Run.Env.WS.Root())
 		if err != nil {
 			return nil, err
 		}

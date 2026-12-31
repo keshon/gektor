@@ -46,6 +46,17 @@ type launchRequest struct {
 }
 
 func runApplication(args []string) error {
+	if len(args) == 4 && args[0] == "sessions" && args[1] == "manage" {
+		var params json.RawMessage
+		if err := json.NewDecoder(os.Stdin).Decode(&params); err != nil {
+			return err
+		}
+		result, err := rpc.ManageSession(userdirs.Sub("tasks"), userdirs.Sub("sessions"), args[3], args[2], params)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	}
 	if len(args) == 3 && args[0] == "sessions" && args[1] == "search" {
 		hits, err := rpc.SearchSessions(context.Background(), userdirs.Sub("tasks"), userdirs.Sub("sessions"), args[2])
 		if err != nil {

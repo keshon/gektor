@@ -51,7 +51,7 @@ func (d Config) inspect(ctx context.Context, req request) (any, error) {
 	if err := json.Unmarshal(req.Params, &p); err != nil {
 		return nil, err
 	}
-	s, err := d.snapshot(p.ID)
+	s, err := d.snapshot(p.ID, d.Run.Env.WS.Root())
 	if err != nil {
 		return nil, err
 	}
@@ -82,12 +82,12 @@ func (d Config) sessionDir(id string) string {
 }
 
 // Only the launched workspace's own task IDs are valid. Never accept snapshot paths.
-func (d Config) snapshot(id string) (conversation.Snapshot, error) {
+func (d Config) snapshot(id, workspace string) (conversation.Snapshot, error) {
 	s, err := d.readSnapshot(id)
 	if err != nil {
 		return conversation.Snapshot{}, err
 	}
-	if s.Workspace != d.Run.Env.WS.Root() {
+	if s.Workspace != workspace {
 		return conversation.Snapshot{}, fmt.Errorf("session unavailable in this workspace")
 	}
 	return s, nil
@@ -118,7 +118,19 @@ func (d Config) readSnapshot(id string) (conversation.Snapshot, error) {
 	return s, nil
 }
 
-func (d Config) manageSession(req request) (any, error) {
+// ManageSession applies local library edits without changing an agent's workspace.
+// The workspace is checked against the saved session and never used as a path.
+func ManageSession(tasks, sessions, workspace, method string, params json.RawMessage) (any, error) {
+	switch method {
+	case "session.rename", "session.pin", "session.delete":
+	default:
+		return nil, fmt.Errorf("unknown library operation")
+	}
+	d := Config{Directory: tasks, Sessions: sessions}
+	return d.manageSession(request{Method: method, Params: params}, workspace)
+}
+
+func (d Config) manageSession(req request, workspace string) (any, error) {
 	var p struct {
 		ID      string `json:"session_id"`
 		Title   string `json:"title"`
@@ -129,7 +141,7 @@ func (d Config) manageSession(req request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = d.snapshot(p.ID)
+	_, err = d.snapshot(p.ID, workspace)
 	if err != nil {
 		return nil, err
 	}
